@@ -1,6 +1,6 @@
 # 听一听 · api-enhanced 接口对接说明
 
-API 文档：[NetStart 网易云 API](https://apis.netstart.cn/music/#/) · 默认：`https://apic.netstart.cn/music`（备用：`apis.netstart.cn/music` 等）
+API 文档：[NeteaseCloudMusicApi](https://binaryify.github.io/NeteaseCloudMusicApi/) · 默认：`https://api.7boe.top`（备用：NetStart / focalors 等社区节点）
 
 所有需登录接口均在 Query 带 `cookie`（项目里由 `ncmApiGet` 自动附加）。
 
@@ -82,8 +82,8 @@ GET {BASE}/playlist/detail?id=3778678&cookie=...
 ## 环境变量
 
 ```env
-VITE_NETEASE_API_BASE=https://apic.netstart.cn/music
+VITE_NETEASE_API_BASE=https://api.7boe.top
 VITE_NETEASE_API_MODE=ncm
 ```
 
-**公共 API 说明**：NetStart 为第三方社区服务（原版 Binaryify API），播放接口会自动回退 `/song/url`。不保证长期可用；长期上线建议自建国内 API。
+**公共 API 说明**：默认使用 `api.7boe.top` 等第三方社区节点（兼容 Binaryify / api-enhanced 路径），播放接口会自动回退 `/song/url`。不保证长期可用；长期上线建议自建国内 API。

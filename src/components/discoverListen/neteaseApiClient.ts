@@ -12,13 +12,14 @@ export { hydrateNeteaseLoginCookie }
  * 均为第三方服务，不保证长期可用；登录 Cookie 会经过对应服务器。
  */
 export const PUBLIC_NCM_FALLBACK_BASES = [
+  'https://api.7boe.top',
   'https://apic.netstart.cn/music',
   'https://apis.netstart.cn/music',
   'https://docs-neteasecloudmusicapi.focalors.ltd',
   'https://api-enhanced-smoky-five.vercel.app',
 ] as const
 
-/** 未配置 VITE_NETEASE_API_BASE 时使用 NetStart 公共实例 */
+/** 未配置 VITE_NETEASE_API_BASE 时使用当前可用的公共实例 */
 const DEFAULT_BASE = PUBLIC_NCM_FALLBACK_BASES[0]
 
 /** 探测到可用公共节点后缓存，减少重复切换 */
