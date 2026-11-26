@@ -698,6 +698,21 @@ function hasRealStyleBlock(html: string): boolean {
   return css.length >= 40 && /[{;:]/.test(css)
 }
 
+/** body 里 class= 出现次数（含 className） */
+function countClassAttrs(html: string): number {
+  return (String(html || '').match(/\bclass(?:Name)?\s*=/gi) ?? []).length
+}
+
+/** 是否有足够的 inline style= 可撑起纯内联排版 */
+function hasSubstantialInlineStyles(html: string): boolean {
+  let total = 0
+  for (const m of String(html || '').matchAll(/\bstyle\s*=\s*(["'])([\s\S]*?)\1/gi)) {
+    total += String(m[2] || '').replace(/\s+/g, ' ').trim().length
+    if (total >= 40) return true
+  }
+  return false
+}
+
 /**
  * <style> 是否缺失/空。
  * 铁律：body 里用了 class=，head 就必须有非空 <style> 写对应选择器。
