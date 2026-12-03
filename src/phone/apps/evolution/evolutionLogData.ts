@@ -59,7 +59,7 @@ function d(full: string): UpdateDetail {
 export const EVOLUTION_LOG: VersionRecord[] = [
   {
     version: 'V1.4.4',
-    date: '2026.11.27',
+    date: '2026.12.3',
     title:
       '多款聊天气泡主题 · 线下约会换装与边出边显 · 备份更稳 · 世界书可导入导出 · 外链表情包修复',
     briefSections: [
