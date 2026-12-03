@@ -272,6 +272,7 @@ export function summarizeChatReplyLanguageSettings(params: {
   replyVoiceLanguage?: string
   translationSyncEnabled?: boolean
   translationLanguage?: string
+  translationAutoExpand?: boolean
 }): string {
   const textLang = weChatChatLanguageLabel(params.replyOutputLanguage)
   const voiceLang = weChatChatLanguageLabel(
@@ -283,6 +284,7 @@ export function summarizeChatReplyLanguageSettings(params: {
       : [`文字 ${textLang}`, `语音 ${voiceLang}`]
   if (params.translationSyncEnabled) {
     bits.push(`翻译→${weChatChatLanguageLabel(params.translationLanguage)}`)
+    if (params.translationAutoExpand) bits.push('自动展开')
   }
   return bits.join(' · ')
 }

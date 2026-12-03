@@ -1,4 +1,4 @@
-import { Pressable } from './Pressable'
+import { ElasticCapsuleSwitch } from './ElasticCapsuleSwitch'
 
 type Props = {
   checked: boolean
@@ -8,7 +8,7 @@ type Props = {
   disabled?: boolean
 }
 
-/** 极简开关，与主题色协调 */
+/** 极简开关，与主题色协调；弹性拉长动效 */
 export function SettingToggle({
   checked,
   onChange,
@@ -35,26 +35,21 @@ export function SettingToggle({
           </p>
         ) : null}
       </div>
-      <Pressable
-        type="button"
-        role="switch"
-        aria-checked={checked}
+      <ElasticCapsuleSwitch
+        checked={checked}
+        onChange={onChange}
         disabled={disabled}
-        onClick={() => !disabled && onChange(!checked)}
-        className="relative mt-0.5 h-7 w-12 shrink-0 rounded-full transition-colors"
-        style={{
-          background: checked ? 'var(--phone-text)' : 'var(--phone-surface-muted)',
-          boxShadow: 'inset 0 0 0 1px var(--phone-border)',
-        }}
-      >
-        <span
-          className="absolute top-0.5 block h-6 w-6 rounded-full shadow-sm transition-[left] duration-200"
-          style={{
-            left: checked ? 'calc(100% - 1.65rem)' : '0.125rem',
-            background: 'var(--phone-surface)',
-          }}
-        />
-      </Pressable>
+        aria-label={label}
+        className="mt-0.5"
+        width={48}
+        height={28}
+        thumbSize={24}
+        thumbInset={2}
+        onColor="var(--phone-text)"
+        offColor="var(--phone-surface-muted)"
+        thumbColor="var(--phone-surface)"
+        trackStyle={{ boxShadow: 'inset 0 0 0 1px var(--phone-border)' }}
+      />
     </div>
   )
 }

@@ -333,7 +333,7 @@ export function WeChatBubbleMetricsPanel({
       <div className="mt-3 flex flex-col gap-3">
         <MetricBlock
           title="头像大小"
-          hint="头像边长。微信经典默认 42，其它模版默认 40。"
+          hint="头像边长。各模版默认约 48（纯黑 44）。"
           min={28}
           max={64}
           unit="px"

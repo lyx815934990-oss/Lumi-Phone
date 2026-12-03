@@ -56,6 +56,13 @@ export const WECHAT_CHAT_SKIN_DEFAULTS = {
   specialListenTitle: '#2D2422',
   specialListenMuted: '#78716c',
   specialListenAccent: '#57534e',
+  specialGameBg: '#ffffff',
+  specialGameBorder: 'rgba(0,0,0,0.08)',
+  specialGameTitle: '#191919',
+  specialGameMuted: '#8e8e8e',
+  specialGameAccent: '#D4AF37',
+  specialCallAccent: '#34C759',
+  specialClaimAccent: '#D4AF37',
 } as const
 
 const SKIN_VAR_MAP: Record<keyof typeof WECHAT_CHAT_SKIN_DEFAULTS, string> = {
@@ -110,6 +117,13 @@ const SKIN_VAR_MAP: Record<keyof typeof WECHAT_CHAT_SKIN_DEFAULTS, string> = {
   specialListenTitle: '--wx-special-listen-title',
   specialListenMuted: '--wx-special-listen-muted',
   specialListenAccent: '--wx-special-listen-accent',
+  specialGameBg: '--wx-special-game-bg',
+  specialGameBorder: '--wx-special-game-border',
+  specialGameTitle: '--wx-special-game-title',
+  specialGameMuted: '--wx-special-game-muted',
+  specialGameAccent: '--wx-special-game-accent',
+  specialCallAccent: '--wx-special-call-accent',
+  specialClaimAccent: '--wx-special-claim-accent',
 }
 
 export type WeChatChatSkinResolved = {
@@ -153,6 +167,7 @@ export function weChatChatSkinCssProperties(
       if (
         !cssVar.startsWith('--wx-chat-') &&
         !cssVar.startsWith('--wx-special-') &&
+        !cssVar.startsWith('--wx-pay-') &&
         cssVar !== '--wx-timestamp-text'
       ) {
         continue
@@ -181,6 +196,7 @@ export function mergeWeChatChatSkinOverrides(
     if (
       !cssVar.startsWith('--wx-chat-') &&
       !cssVar.startsWith('--wx-special-') &&
+      !cssVar.startsWith('--wx-pay-') &&
       cssVar !== '--wx-timestamp-text'
     ) {
       continue

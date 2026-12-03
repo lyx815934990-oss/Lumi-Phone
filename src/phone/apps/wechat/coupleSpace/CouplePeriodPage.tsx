@@ -33,6 +33,7 @@ import {
   type ReactNode,
 } from 'react'
 
+import { ElasticCapsuleSwitch } from '../../../components/ElasticCapsuleSwitch'
 import { useCurrentApiConfig } from '../../api/ApiSettingsContext'
 import { personaDb } from '../newFriendsPersona/idb'
 import { fetchCouplePeriodCharCare } from './couplePeriodCharAi'
@@ -269,15 +270,16 @@ function PeriodSettingsSheet({
                   经期进行中时每天到点由 {charName} 留下一句；不在情侣空间也会触发；错过则上线后补一次
                 </p>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={auto}
-                className={`cs-period-switch ${auto ? 'cs-period-switch--on' : ''}`}
-                onClick={() => setAuto((v) => !v)}
-              >
-                <span className="cs-period-switch__knob" />
-              </button>
+              <ElasticCapsuleSwitch
+                checked={auto}
+                onChange={setAuto}
+                width={48}
+                height={28}
+                thumbSize={22}
+                thumbInset={3}
+                onColor="#d99c90"
+                offColor="#e5d6cf"
+              />
             </div>
 
             {auto ? (

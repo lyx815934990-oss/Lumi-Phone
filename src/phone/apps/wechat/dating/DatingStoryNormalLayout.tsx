@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { hexAndOpacityToRgba } from '../danmakuResolve'
 import type { DanmakuOverlayBullet } from '../DanmakuOverlay'
 import { personaDb } from '../newFriendsPersona/idb'
@@ -40,7 +40,12 @@ import {
   PlotInjectRail,
   savePlotInjectRailVisible,
 } from '../../../../storyRpg/components/navigation/PlotInjectRail'
-import type { DanmakuBullet, DirectorActionId, StoryRpgSettings } from '../../../../storyRpg/types'
+import type { DanmakuBullet, DirectorActionId, StoryNode, StoryRpgSettings } from '../../../../storyRpg/types'
+import {
+  DATING_STREAM_DRAFT_NODE_ID,
+  getDatingPlotStreamDraft,
+  subscribeDatingPlotStreamDraft,
+} from './datingPlotStreamDraft'
 import { buildStoryRpgThemeStyle } from '../../../../storyRpg/theme/storyRpgThemeBridge'
 import { buildStoryFloorEntries, countAiFloors } from '../../../../storyRpg/utils/storyFloorEntries'
 import {
@@ -264,12 +269,64 @@ export function DatingStoryNormalLayout({ actions, danmakuBullets = [] }: Props)
     }
   }, [baseNodes, currentCharacter?.id])
 
+  const draftCharId = currentCharacter?.id?.trim() || ''
+  const streamDraft = useSyncExternalStore(
+    subscribeDatingPlotStreamDraft,
+    () => (draftCharId ? getDatingPlotStreamDraft(draftCharId) : null),
+    () => null,
+  )
+
+  const feedNodes = useMemo(() => {
+    if (!streamDraft) {
+      return nodes.filter((n) => n.id !== DATING_STREAM_DRAFT_NODE_ID)
+    }
+    // 思维链未闭合：只显示占位，不把英文场记/规划原文铺进正文（否则切 VN 重生成会像「剧情变成英文分析」）
+    const draftBody = streamDraft.thinkingOnly
+      ? streamDraft.rawAccum.trim() || streamDraft.chainOfThought
+        ? '（思维链生成中…）'
+        : '（准备生成…）'
+      : streamDraft.visibleContent ||
+        (streamDraft.rawAccum.trim() ? '（正文整理中…）' : '（准备生成…）')
+    const draftPatch: Pick<
+      StoryNode,
+      'content' | 'chainOfThought' | 'createdAt' | 'isStreamingDraft' | 'summary' | 'summaryBody'
+    > = {
+      content: draftBody,
+      chainOfThought: streamDraft.chainOfThought,
+      createdAt: streamDraft.updatedAt,
+      isStreamingDraft: true,
+      summary: undefined,
+      summaryBody: undefined,
+    }
+    if (streamDraft.replacePlotId) {
+      let hit = false
+      const mapped = nodes.map((n) => {
+        if (n.id !== streamDraft.replacePlotId) return n
+        hit = true
+        return {
+          ...n,
+          ...draftPatch,
+          kind: 'ai' as const,
+        }
+      })
+      if (hit) return mapped.filter((n) => n.id !== DATING_STREAM_DRAFT_NODE_ID)
+    }
+    const withoutDraft = nodes.filter((n) => n.id !== DATING_STREAM_DRAFT_NODE_ID)
+    const draftNode: StoryNode = {
+      id: DATING_STREAM_DRAFT_NODE_ID,
+      kind: 'ai',
+      storyTimeLabel: '',
+      ...draftPatch,
+    }
+    return [...withoutDraft, draftNode]
+  }, [nodes, streamDraft])
+
   const settings: StoryRpgSettings = useMemo(
     () => ({
       mode: currentArchive.modePreference,
       danmakuEnabled: !!currentArchive.offlineDanmakuEnabled,
       thinkingChainEnabled: actions.thinkingChainEnabled,
-      plotSseEnabled: actions.plotSseEnabled !== false,
+      plotSseEnabled: actions.plotSseEnabled === true,
       consolePromptsEnabled: currentArchive.consolePromptsEnabled !== false,
       autoUserReaction: currentArchive.godPerspective ? false : actions.autoUserReaction,
       commentModeEnabled: currentArchive.commentModeEnabled === true,
@@ -317,7 +374,7 @@ export function DatingStoryNormalLayout({ actions, danmakuBullets = [] }: Props)
       side: !!currentArchive.mainCharacterOffstage,
       parallel: !!currentArchive.generateParallelOnSend,
       'if-line': !!currentArchive.generateIfLineOnSend,
-      sse: actions.plotSseEnabled !== false,
+      sse: actions.plotSseEnabled === true,
     }),
     [
       actions.plotSseEnabled,
@@ -343,7 +400,7 @@ export function DatingStoryNormalLayout({ actions, danmakuBullets = [] }: Props)
         commentModeEnabled: currentArchive.commentModeEnabled === true,
         plotArtifactVisualEnabled: currentArchive.plotArtifactVisualEnabled === true,
         thinkingChainEnabled: actions.thinkingChainEnabled !== false,
-        plotSseEnabled: actions.plotSseEnabled !== false,
+        plotSseEnabled: actions.plotSseEnabled === true,
         consolePromptsEnabled: currentArchive.consolePromptsEnabled !== false,
         offlineDanmakuEnabled: !!currentArchive.offlineDanmakuEnabled,
       }),
@@ -448,7 +505,7 @@ export function DatingStoryNormalLayout({ actions, danmakuBullets = [] }: Props)
           actions.setGenerateIfLineOnSend(!currentArchive.generateIfLineOnSend)
           break
         case 'sse':
-          actions.setPlotSseEnabled(!(actions.plotSseEnabled !== false))
+          // 流式只跟 API 设置页；胶囊点击不再强行开关
           break
         case 'continue':
           actions.openContinueProbe('normal')
@@ -678,7 +735,7 @@ export function DatingStoryNormalLayout({ actions, danmakuBullets = [] }: Props)
       />
       <StoryFeed
         scrollRef={feedScrollRef}
-        nodes={nodes}
+        nodes={feedNodes}
         settings={settings}
         characterName={currentCharacter.realName?.trim() || '角色'}
         characterAvatarUrl={actions.displayAvatarUrl}
@@ -798,6 +855,7 @@ export function DatingStoryNormalLayout({ actions, danmakuBullets = [] }: Props)
         onOpenChange={(open) => {
           if (!open) setDimensionTarget(null)
         }}
+        characterId={currentCharacter?.id || ''}
         plot={dimensionPlot}
         kind={dimensionTarget?.kind ?? 'parallel'}
         perspective={actions.perspective}
@@ -809,6 +867,7 @@ export function DatingStoryNormalLayout({ actions, danmakuBullets = [] }: Props)
         defaultOutputFormat={
           currentArchive.datingIfOutputFormat === 'html' ? 'html' : 'prose'
         }
+        defaultIfInjectOptions={currentArchive.datingIfInjectOptions}
         onGenerate={handleGenerateDimension}
         onPersistLengthTarget={(chars) => {
           if (!dimensionTarget) return
@@ -817,8 +876,11 @@ export function DatingStoryNormalLayout({ actions, danmakuBullets = [] }: Props)
         onPersistOutputFormat={(fmt) => {
           actions.persistIfOutputFormat(fmt)
         }}
+        onPersistIfInjectOptions={(opts) => {
+          actions.persistIfInjectOptions(opts)
+        }}
         busy={dimensionBusy || actions.loading}
-        themeStyle={themeStyle}
+        themeStyle={{ ...themeStyle, ...plotFontCssVars }}
       />
       <MemoryTutorialModal
         open={tutorialOpen}

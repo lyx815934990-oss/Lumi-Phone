@@ -1,20 +1,37 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Download, Eraser, RotateCcw, Upload } from 'lucide-react'
+import { Copy, Download, Eraser, FileJson, RotateCcw, Upload } from 'lucide-react'
 import { clearAllUserData } from './clearAllUserData'
-import { PLATINUM } from './constants'
+import { LUMI_ARCHIVE_IMPORT_BEGIN_EVENT, PLATINUM } from './constants'
 import {
   cleanupRedundantLocalData,
   formatFreedBytes,
 } from './cleanupRedundantLocalData'
 import {
   buildLumiArchiveDownloadFilename,
+  convertLegacyJsonBlobToV3Lumi,
   defaultLumiArchiveBaseName,
   downloadBlob,
   estimateLocalStorageChars,
   exportDataToFile,
-  importDataFromFile,
+  importDataFromFileBlob,
 } from './exportImport'
+import { copyLegacyConvertAiPrompt } from './legacyConvertAiPrompt'
+
+/** 超过此体积：导入前提示较耗内存（不再强制整页刷新） */
+const LARGE_IMPORT_WARN_BYTES = 25 * 1024 * 1024
+/** 超过此体积：转换/导入旧 JSON 自动精简（去字体/大图/语音），避免内存爆 */
+const LEGACY_JSON_AUTO_SLIM_BYTES = 40 * 1024 * 1024
+
+const CONVERT_LINES = ['Streaming legacy JSON...', 'Sharding into v3 pack...', 'Conversion ready.']
+
+function dispatchArchiveImportBegin() {
+  try {
+    window.dispatchEvent(new CustomEvent(LUMI_ARCHIVE_IMPORT_BEGIN_EVENT))
+  } catch {
+    /* ignore */
+  }
+}
 
 const EXPORT_LINES = ['Packaging memories...', 'Compressing timelines...', 'Archive sealed.']
 const IMPORT_LINES = ['Unpacking archive...', 'Rebinding local state...', 'Memory merge complete.']
@@ -86,12 +103,15 @@ export function MigrationPanel() {
   const [importConfirmOpen, setImportConfirmOpen] = useState(false)
   const [importSuccessOpen, setImportSuccessOpen] = useState(false)
   const [importSuccessDetail, setImportSuccessDetail] = useState('')
-  const [pendingImportText, setPendingImportText] = useState<string | null>(null)
+  /** 大备份不进 useState；ZIP 必须保留 File，确认后再 arrayBuffer 分流 */
+  const pendingImportFileRef = useRef<File | null>(null)
+  const [pendingImportLabel, setPendingImportLabel] = useState('')
   const [exportNameOpen, setExportNameOpen] = useState(false)
   const [exportNameDraft, setExportNameDraft] = useState('')
   const exportNameInputRef = useRef<HTMLInputElement>(null)
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false)
-  const [busy, setBusy] = useState<'export' | 'import' | 'cleanup' | 'clear' | null>(null)
+  const [busy, setBusy] = useState<'export' | 'import' | 'cleanup' | 'clear' | 'convert' | null>(null)
+  const convertInputRef = useRef<HTMLInputElement>(null)
   const lineTimer = useRef<number>(0)
 
   const clearLineTimers = () => {
@@ -190,7 +210,7 @@ export function MigrationPanel() {
       const msg = e instanceof Error ? e.message : '清理失败'
       if (/quota|setItem|Storage/i.test(msg)) {
         window.alert(
-          '本机小仓库（localStorage）空间不够，约会剧情已改存 IndexedDB。\n请再点一次「压缩本机数据」清理旧副本；数据不会因此丢失。',
+          '设置区（localStorage）空间不够，约会剧情已改存 IndexedDB。\n请再点一次「清理本机冗余缓存」清理旧副本；主数据不会因此丢失。',
         )
       } else {
         window.alert(msg)
@@ -252,31 +272,59 @@ export function MigrationPanel() {
   }, [])
 
   const executeImport = useCallback(async () => {
-    const text = pendingImportText
+    const file = pendingImportFileRef.current
     setImportConfirmOpen(false)
-    setPendingImportText(null)
-    if (!text) return
+    pendingImportFileRef.current = null
+    setPendingImportLabel('')
+    if (!file) return
+
+    dispatchArchiveImportBegin()
     setBusy('import')
+    setCeremonyLines(IMPORT_LINES)
+    setLineIdx(0)
+    setCeremonyOpen(true)
+    clearLineTimers()
+    lineTimer.current = window.setInterval(() => {
+      setLineIdx((i) => Math.min(i + 1, IMPORT_LINES.length - 1))
+    }, 1200)
+
     try {
-      const result = await importDataFromFile(text)
+      const result = await importDataFromFileBlob(file)
+      clearLineTimers()
+      setCeremonyOpen(false)
       await finishImportCeremony()
-      const parts = [`已恢复 ${result.keysRestored} 项本地键`]
-      if (result.indexedDbRestored) parts.push('并已写入 IndexedDB 快照')
+      const parts: string[] = []
+      if (result.indexedDbRestored) {
+        parts.push('已写入 IndexedDB 主库（聊天 / 人设 / 媒体等）')
+      }
+      if (result.keysRestored > 0) {
+        parts.push(`另恢复 ${result.keysRestored} 项设置键（localStorage）`)
+      } else if (!result.indexedDbRestored) {
+        parts.push('未写入任何数据')
+      }
+      if (result.convertedFromLegacyJson) {
+        parts.push(`已自动将旧版 JSON（v${result.legacyJsonVersion ?? '?'}）转为 v3 分片包`)
+      } else if (result.format === 'zip') {
+        parts.push('格式为 Lumi v3 分片包')
+      }
       if (result.keysSkippedIdbMirror > 0) {
-        parts.push(`${result.keysSkippedIdbMirror} 项大键已改由 IndexedDB 承载（未再写入小仓库）`)
+        parts.push(`${result.keysSkippedIdbMirror} 项大媒体键已落在 IndexedDB，未再塞进 localStorage`)
       }
       if (result.keysSkippedQuota > 0) {
         parts.push(
-          `${result.keysSkippedQuota} 项因本机小仓库空间不足已跳过（聊天/人设等主数据不受影响，可再点「压缩本机数据」腾空间）`,
+          `${result.keysSkippedQuota} 项设置键因 localStorage 空间不足已跳过（主数据在 IndexedDB，可再点「清理本机冗余缓存」腾空间）`,
         )
       }
-      setImportSuccessDetail(`${parts.join('，')}。相关界面将自动同步，无需重启。`)
+      parts.push('相关界面将自动同步，无需刷新页面')
+      setImportSuccessDetail(`${parts.join('。')}。`)
       setImportSuccessOpen(true)
     } catch (e) {
+      clearLineTimers()
+      setCeremonyOpen(false)
       const raw = e instanceof Error ? e.message : '导入失败'
       if (/quota|exceeded|存储空间|空间不足/i.test(raw)) {
         window.alert(
-          '本机小仓库（localStorage）空间不足，部分数据未能写入。\n请先点「压缩本机数据 · 清理冗余缓存」，再重新导入。\n若已写入 IndexedDB，刷新后通讯录等主数据仍可能已恢复。',
+          '部分设置键未能写入 localStorage（空间不足）。\n聊天 / 人设等主数据走 IndexedDB，通常仍已恢复。\n可先点「清理本机冗余缓存」再重试导入设置项。',
         )
       } else {
         window.alert(raw)
@@ -284,7 +332,61 @@ export function MigrationPanel() {
     } finally {
       setBusy(null)
     }
-  }, [finishImportCeremony, pendingImportText])
+  }, [finishImportCeremony])
+
+  const executeConvertOnly = useCallback(async (file: File) => {
+    dispatchArchiveImportBegin()
+    setBusy('convert')
+    setCeremonyLines(CONVERT_LINES)
+    setLineIdx(0)
+    setCeremonyOpen(true)
+    clearLineTimers()
+    lineTimer.current = window.setInterval(() => {
+      setLineIdx((i) => Math.min(i + 1, CONVERT_LINES.length - 1))
+    }, 1100)
+
+    try {
+      const slim = file.size >= LEGACY_JSON_AUTO_SLIM_BYTES
+      const { blob, filename, fromVersion, slimDropped } = await convertLegacyJsonBlobToV3Lumi(file, {
+        slim,
+      })
+      clearLineTimers()
+      setCeremonyOpen(false)
+      await downloadBlob(blob, filename)
+      const slimNote = slim
+        ? `\n已自动精简（去掉字体/大图/语音等 ${slimDropped} 项），聊天与人设保留。`
+        : ''
+      window.alert(
+        `已流式转为 v3 分片包（源 v${fromVersion}）并开始下载：\n${filename}${slimNote}\n\n请用「恢复导入」选择这份 .lumi（不要再选原 .json）。`,
+      )
+    } catch (e) {
+      clearLineTimers()
+      setCeremonyOpen(false)
+      const raw = e instanceof Error ? e.message : '转换失败'
+      const wantPrompt = window.confirm(
+        `${raw}\n\n手机浏览器转大档容易闪退。\n点「确定」复制提示词：打开豆包/ChatGPT/Kimi → 上传旧 .json → 粘贴提示词，让 AI 直接给你下载 .lumi。`,
+      )
+      if (wantPrompt) {
+        const ok = await copyLegacyConvertAiPrompt()
+        window.alert(
+          ok
+            ? '提示词已复制。打开豆包（或任意 AI）→ 上传你的旧 .json → 粘贴提示词发送，等 AI 给你下载 .lumi，再回 Lumi 恢复导入。'
+            : '复制失败，请点下方按钮手动复制提示词。',
+        )
+      }
+    } finally {
+      setBusy(null)
+    }
+  }, [])
+
+  const copyAiConvertPrompt = useCallback(async () => {
+    const ok = await copyLegacyConvertAiPrompt()
+    window.alert(
+      ok
+        ? '已复制。\n1. 打开豆包 / ChatGPT / Kimi 等\n2. 上传你的旧 .json\n3. 粘贴提示词发送\n4. 下载 AI 给的 .lumi\n5. 回 Lumi → 数据中心 → 恢复导入（只选 .lumi）'
+        : '复制失败，请检查剪贴板权限后重试。',
+    )
+  }, [])
 
   useEffect(() => () => clearLineTimers(), [])
 
@@ -294,7 +396,7 @@ export function MigrationPanel() {
         open={ceremonyOpen}
         lines={ceremonyLines}
         activeLine={lineIdx}
-        lightweight={busy === 'export'}
+        lightweight={busy === 'export' || busy === 'import' || busy === 'convert'}
       />
 
       {exportNameOpen ? (
@@ -373,7 +475,14 @@ export function MigrationPanel() {
               检测到世界线变动
             </p>
             <p className="mt-2 text-[13px] leading-relaxed" style={{ color: PLATINUM.ash }}>
-              将覆盖本机 localStorage；若归档为 v2，还会按快照清空并重写已接入的 IndexedDB 主库。是否确认？
+              主数据写入 IndexedDB（聊天 / 人设 / 媒体等）；设置类小键再写入 localStorage。若是旧版整包
+              JSON，会先自动转为 v3 分片包再写入。
+              {pendingImportLabel ? (
+                <span className="mt-1.5 block" style={{ color: PLATINUM.ink }}>
+                  当前文件：{pendingImportLabel}
+                </span>
+              ) : null}
+              是否确认？
             </p>
             <div className="mt-5 flex gap-2">
               <button
@@ -382,7 +491,8 @@ export function MigrationPanel() {
                 style={{ borderColor: PLATINUM.line, color: PLATINUM.ink }}
                 onClick={() => {
                   setImportConfirmOpen(false)
-                  setPendingImportText(null)
+                  pendingImportFileRef.current = null
+                  setPendingImportLabel('')
                 }}
               >
                 取消
@@ -416,7 +526,7 @@ export function MigrationPanel() {
               导入数据成功
             </p>
             <p className="mt-2 text-[13px] leading-relaxed" style={{ color: PLATINUM.ash }}>
-              {importSuccessDetail || '备份已写入本机，无需重启系统。'}
+              {importSuccessDetail || '备份已写入本机。'}
             </p>
             <div className="mt-5">
               <button
@@ -488,8 +598,11 @@ export function MigrationPanel() {
         }}
       >
         <Eraser className="size-4" style={{ color: PLATINUM.gold }} />
-        {busy === 'cleanup' ? '正在压缩本机数据…' : '压缩本机数据 · 清理冗余缓存'}
+        {busy === 'cleanup' ? '正在清理本机冗余…' : '清理本机冗余缓存（不是压缩备份文件）'}
       </button>
+      <p className="px-1 text-center text-[10px] leading-relaxed" style={{ color: PLATINUM.ash }}>
+        只删可重建缓存 / 无人引用附图字体，不会把备份文件变小。超大旧 .json 请用下方「复制提示词」丢给豆包等 AI 转成 .lumi。
+      </p>
 
       <button
         type="button"
@@ -504,7 +617,7 @@ export function MigrationPanel() {
         }}
       >
         <Download className="size-4" style={{ color: PLATINUM.gold }} />
-        备份导出 · JSON 数据包
+        备份导出 · Lumi 数据包
       </button>
 
       <label
@@ -523,25 +636,109 @@ export function MigrationPanel() {
         恢复导入 · Restore
         <input
           type="file"
-          accept=".lumi,.json,application/json"
+          accept=".lumi,.json,application/json,application/octet-stream"
           className="hidden"
           onChange={(e) => {
             const input = e.currentTarget
             const f = input.files?.[0]
             input.value = ''
             if (!f) return
-            void (async () => {
-              try {
-                const text = await f.text()
-                setPendingImportText(text)
-                setImportConfirmOpen(true)
-              } catch {
-                window.alert('无法读取所选文件。')
-              }
-            })()
+            const mb = f.size / (1024 * 1024)
+            const looksJson =
+              /\.json$/i.test(f.name) || f.type === 'application/json' || f.type === 'text/json'
+            if (looksJson && f.size >= LARGE_IMPORT_WARN_BYTES) {
+              const slimHint =
+                f.size >= LEGACY_JSON_AUTO_SLIM_BYTES
+                  ? '将流式转换并自动精简（去字体/大图/语音），主数据写入 IndexedDB。\n'
+                  : '将流式转为 v3 再写入 IndexedDB。\n'
+              const ok = window.confirm(
+                `该文件是约 ${mb.toFixed(0)} MB 的旧版整包 JSON。\n\n` +
+                  slimHint +
+                  `手机上若仍吃力，可先用下方「转换旧 JSON 为 .lumi」只转不导入。\n\n仍要直接导入？`,
+              )
+              if (!ok) return
+            } else if (f.size >= LARGE_IMPORT_WARN_BYTES) {
+              const ok = window.confirm(
+                `该备份约 ${mb.toFixed(0)} MB，导入较慢且可能较耗内存。\n\n` +
+                  `导入时会先卸掉后台微信，完成后界面会自动同步，无需刷新页面。\n\n仍要继续？`,
+              )
+              if (!ok) return
+            } else if (looksJson) {
+              // 小体积旧 JSON：提示会自动转码，无需用户先手动转换
+              setPendingImportLabel(`${f.name} · ${mb.toFixed(1)} MB · 将自动转 v3`)
+            }
+            dispatchArchiveImportBegin()
+            pendingImportFileRef.current = f
+            if (!looksJson) setPendingImportLabel(`${f.name} · ${mb.toFixed(1)} MB`)
+            else if (f.size >= LEGACY_JSON_AUTO_SLIM_BYTES) {
+              setPendingImportLabel(`${f.name} · ${mb.toFixed(1)} MB · 流式转 v3 + 精简`)
+            } else if (f.size >= LARGE_IMPORT_WARN_BYTES) {
+              setPendingImportLabel(`${f.name} · ${mb.toFixed(1)} MB · 流式转 v3`)
+            }
+            setImportConfirmOpen(true)
           }}
         />
       </label>
+
+      <label
+        className={`flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border py-3.5 text-[14px] font-semibold ${
+          busy || clearConfirmOpen || exportNameOpen ? 'pointer-events-none opacity-50' : ''
+        }`}
+        style={{
+          borderColor: PLATINUM.line,
+          color: PLATINUM.ink,
+          background: 'rgba(255,255,255,0.55)',
+          boxShadow: '0 6px 24px rgba(28,28,30,0.04)',
+        }}
+      >
+        <FileJson className="size-4" style={{ color: PLATINUM.gold }} />
+        {busy === 'convert' ? '正在转换旧 JSON…' : '转换旧 JSON 为 .lumi · 不导入'}
+        <input
+          ref={convertInputRef}
+          type="file"
+          accept=".json,application/json,text/json"
+          className="hidden"
+          onChange={(e) => {
+            const input = e.currentTarget
+            const f = input.files?.[0]
+            input.value = ''
+            if (!f) return
+            const mb = f.size / (1024 * 1024)
+            if (f.size >= LEGACY_JSON_AUTO_SLIM_BYTES) {
+              const ok = window.confirm(
+                `该 JSON 约 ${mb.toFixed(0)} MB，手机浏览器很容易闪退。\n\n` +
+                  `更稳：点下方复制提示词 → 打开豆包等 AI → 上传这个 .json + 粘贴提示词，让 AI 直接给你 .lumi。\n\n仍要在浏览器里硬转？`,
+              )
+              if (!ok) return
+            } else if (f.size >= LARGE_IMPORT_WARN_BYTES) {
+              const ok = window.confirm(
+                `该 JSON 约 ${mb.toFixed(0)} MB，将流式转换并下载 .lumi（不写入本机）。\n\n继续？`,
+              )
+              if (!ok) return
+            }
+            void executeConvertOnly(f)
+          }}
+        />
+      </label>
+
+      <button
+        type="button"
+        disabled={busy !== null || exportNameOpen || clearConfirmOpen}
+        onClick={() => void copyAiConvertPrompt()}
+        className="flex w-full items-center justify-center gap-2 rounded-2xl border py-3.5 text-[14px] font-semibold transition-opacity disabled:opacity-50"
+        style={{
+          borderColor: PLATINUM.line,
+          color: PLATINUM.ink,
+          background: 'rgba(255,255,255,0.55)',
+          boxShadow: '0 6px 24px rgba(28,28,30,0.04)',
+        }}
+      >
+        <Copy className="size-4" style={{ color: PLATINUM.gold }} />
+        复制提示词 · 丢给豆包等 AI 转成 .lumi
+      </button>
+      <p className="px-1 text-center text-[10px] leading-relaxed" style={{ color: PLATINUM.ash }}>
+        手机打开豆包 / ChatGPT / Kimi → 上传旧 .json → 粘贴提示词 → 下载 AI 生成的 .lumi → 回这里「恢复导入」。
+      </p>
 
       <button
         type="button"

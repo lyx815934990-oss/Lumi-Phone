@@ -41,6 +41,7 @@ import {
   PLOT_HTML_VISUAL_PRESETS,
   normalizePlotHtmlVisualPresetId,
 } from '../../../phone/apps/wechat/dating/datingPlotHtmlVisualPresets'
+import { ElasticCapsuleSwitch } from '../../../phone/components/ElasticCapsuleSwitch'
 import { BottomSheet } from '../ui/BottomSheet'
 import { CapsuleSwitch } from '../ui/CapsuleSwitch'
 
@@ -162,21 +163,18 @@ function CompactSwitch({
   return (
     <label className="flex shrink-0 cursor-pointer items-center gap-2">
       {label ? <span className="text-[12px] text-[var(--sr-text-muted)]">{label}</span> : null}
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        onClick={() => onCheckedChange(!checked)}
-        className={`relative inline-flex h-[22px] w-[40px] shrink-0 items-center rounded-full transition-colors duration-300 ${
-          checked ? 'bg-[var(--sr-gold)]' : 'bg-[var(--sr-border)]'
-        }`}
-      >
-        <span
-          className={`inline-block size-[18px] rounded-full bg-[var(--sr-gold-on,#0f0f13)] shadow transition-transform duration-300 ${
-            checked ? 'translate-x-[19px]' : 'translate-x-0.5'
-          }`}
-        />
-      </button>
+      <ElasticCapsuleSwitch
+        checked={checked}
+        onChange={onCheckedChange}
+        aria-label={label}
+        width={40}
+        height={22}
+        thumbSize={18}
+        thumbInset={2}
+        onColor="var(--sr-gold)"
+        offColor="var(--sr-border)"
+        thumbColor="var(--sr-gold-on,#0f0f13)"
+      />
     </label>
   )
 }
@@ -461,9 +459,16 @@ export function AdvancedControlSheet({
           </div>
           <div {...coachTargetProps('ac-sse')}>
             <CapsuleSwitch
-              label="SSE 流式"
-              checked={settings.plotSseEnabled !== false}
-              onCheckedChange={(v) => patchSettings({ plotSseEnabled: v })}
+              label={
+                settings.plotSseEnabled
+                  ? 'SSE 流式（已开·跟 API）'
+                  : 'SSE 流式（已关·跟 API）'
+              }
+              checked={settings.plotSseEnabled === true}
+              disabled
+              onCheckedChange={() => {
+                /* 只读：请到 API 设置页开关「流式输出」 */
+              }}
             />
           </div>
           <div {...coachTargetProps('ac-interrupt')}>

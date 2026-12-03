@@ -1,4 +1,5 @@
 import { CloudSun, X } from 'lucide-react'
+import { ElasticCapsuleSwitch } from '../../../components/ElasticCapsuleSwitch'
 import { Pressable } from '../../../components/Pressable'
 import {
   DEFAULT_SUN_AZIMUTH,
@@ -171,21 +172,16 @@ export function OutdoorEnvironmentPanel() {
 
             <label className="flex items-center justify-between gap-3 text-[11px] text-white/70">
               <span>打雷闪电</span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={rainThunder}
-                className="relative h-6 w-11 shrink-0 rounded-full transition-colors"
-                style={{
-                  background: rainThunder ? 'rgba(44,111,173,0.85)' : 'rgba(255,255,255,0.15)',
-                }}
-                onClick={() => setRainThunder(!rainThunder)}
-              >
-                <span
-                  className="absolute top-0.5 size-5 rounded-full bg-white transition-transform"
-                  style={{ left: rainThunder ? 22 : 2 }}
-                />
-              </button>
+              <ElasticCapsuleSwitch
+                checked={rainThunder}
+                onChange={setRainThunder}
+                width={44}
+                height={24}
+                thumbSize={20}
+                thumbInset={2}
+                onColor="rgba(44,111,173,0.85)"
+                offColor="rgba(255,255,255,0.15)"
+              />
             </label>
           </div>
         ) : null}

@@ -1,4 +1,5 @@
 import { ChevronRight, Globe } from 'lucide-react'
+import { ElasticCapsuleSwitch } from '../../../../components/ElasticCapsuleSwitch'
 import { INK_KICKER, INK_SECTION, INK_TITLE } from './personaEditorTabs'
 
 export function WorldBackgroundTab({
@@ -26,17 +27,17 @@ export function WorldBackgroundTab({
 
       <div className="mb-6 flex items-center justify-between gap-3">
         <span className="text-[12px] text-[#6A6E76]">注入 AI 上下文</span>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={enabled}
-          onClick={onToggleEnabled}
-          className={`relative h-7 w-[46px] shrink-0 rounded-full p-1 transition-colors ${enabled ? 'bg-[#1E2024]' : 'bg-[#D2D0CB]'}`}
-        >
-          <span
-            className={`block h-5 w-5 rounded-full bg-[#F8F7F4] transition-transform ${enabled ? 'translate-x-5' : 'translate-x-0'}`}
-          />
-        </button>
+        <ElasticCapsuleSwitch
+          checked={enabled}
+          onToggle={onToggleEnabled}
+          width={46}
+          height={28}
+          thumbSize={20}
+          thumbInset={4}
+          onColor="#1E2024"
+          offColor="#D2D0CB"
+          thumbColor="#F8F7F4"
+        />
       </div>
 
       <button

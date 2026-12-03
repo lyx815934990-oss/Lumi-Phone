@@ -119,6 +119,16 @@ import {
   openAiCompatibleChatLenient,
 } from '../newFriendsPersona/ai'
 import {
+  beginDatingPlotStreamDraft,
+  clearDatingPlotStreamDraft,
+  updateDatingPlotStreamDraftRaw,
+} from './datingPlotStreamDraft'
+import {
+  beginDatingPlotDimensionStreamDraft,
+  clearDatingPlotDimensionStreamDraft,
+  updateDatingPlotDimensionStreamDraftRaw,
+} from './datingPlotDimensionStreamDraft'
+import {
   formatApiClientError,
   isAbortError,
   isTransientNetworkError,
@@ -154,6 +164,7 @@ import {
   clampDatingPlotSummaryInjectRounds,
   datingContextCharBudgetsFromTokens,
   isDatingPlotSseEnabled,
+  normalizeDatingIfInjectOptions,
   normalizeDatingPlotContextInjectMode,
   parsePlotDimensionLengthTarget,
   DATING_AI_DEFAULT_CONTEXT_TOKENS,
@@ -161,6 +172,7 @@ import {
   DATING_PLOT_PREPARE_TIMEOUT_MS,
   DATING_PLOT_CONTEXT_INJECT_MODE_DEFAULT,
   DATING_PLOT_SUMMARY_INJECT_ROUNDS_DEFAULT,
+  type DatingIfInjectOptions,
   type DatingPlotContextInjectMode,
 } from './types'
 import { extractTimelineDeltaFromMemoryJsonText, extractTimelineSnapshotTextFromAiTextRaw } from './datingPlotTimelineSnapshot'
@@ -242,7 +254,12 @@ import {
 import { diagnoseIfHtmlRejectReason } from './datingPlotHtmlVisual'
 import { buildVnBackgroundPromptBlock } from './vnBackgroundCatalog'
 import { buildVnAtmospherePromptBlock } from './vnAtmospherePromptBlock'
-import { buildVnBgmPromptBlock } from './vnBgmCatalog'
+import {
+  buildVnBgmHardConstraintLine,
+  buildVnBgmPromptBlock,
+  extractRecentVnBgmNamesFromPlots,
+} from './vnBgmCatalog'
+import { buildVnWardrobePromptBlock } from './vnSpriteWardrobeCatalog'
 import { buildDatingPlayerInputSemanticsBlock } from './formatDatingPlayerInputForPrompt'
 import { buildDatingPlayerControlTags } from './datingPlayerControlTags'
 import { DATING_INNER_OS_MARKUP_RULE } from './offlineDatingMustInjectPrompts'
@@ -371,7 +388,7 @@ function datingPlotDeliveryWarning(gen: {
     return '正文被网关/模型侧输出上限掐断（本客户端未设字数上限）。请检查中转线路的 max_tokens / 上下文限制。'
   }
   if (gen.streamPartialKept) {
-    return '生成链路中途断开，已保留收到的正文（可能未写满目标字数）。可继续下一轮，或对本条点「重新回复」。'
+    return '响应接收中途断开，已尽量保留收到的正文（可能未写满）。可继续下一轮，或对本条点「重新回复」。'
   }
   return undefined
 }
@@ -692,6 +709,8 @@ type Ctx = {
   persistPlotDimensionLengthTarget: (kind: PlotDimensionKind, chars: number) => void
   /** 记住 IF 面板默认输出格式（纯文本 / HTML） */
   persistIfOutputFormat: (format: import('./types').PlotDimensionOutputFormat) => void
+  /** 记住 IF 面板可选上下文勾选（近端线上/线下 / NPC） */
+  persistIfInjectOptions: (opts: DatingIfInjectOptions) => void
   /** 线下普通模式：每轮 AI 后是否拉取弹幕 */
   setOfflineDanmakuEnabled: (enabled: boolean) => void
   /** 持久化当前角色的剧情生成目标字数（与 DatingStoryPage 输入框同步） */
@@ -1137,7 +1156,7 @@ function mergeArchives(chars: CharacterInfo[], parsed: unknown | null): Archives
         plotSseEnabled:
           typeof (saved as { plotSseEnabled?: unknown }).plotSseEnabled === 'boolean'
             ? (saved as { plotSseEnabled: boolean }).plotSseEnabled
-            : merged[c.id].plotSseEnabled !== false,
+            : isDatingPlotSseEnabled(merged[c.id].plotSseEnabled),
         consolePromptsEnabled:
           typeof (saved as { consolePromptsEnabled?: unknown }).consolePromptsEnabled === 'boolean'
             ? (saved as { consolePromptsEnabled: boolean }).consolePromptsEnabled
@@ -1193,6 +1212,10 @@ function mergeArchives(chars: CharacterInfo[], parsed: unknown | null): Archives
           if (raw === 'html' || raw === 'prose') return raw
           return merged[c.id].datingIfOutputFormat ?? 'prose'
         })(),
+        datingIfInjectOptions: normalizeDatingIfInjectOptions(
+          (saved as { datingIfInjectOptions?: unknown }).datingIfInjectOptions ??
+            merged[c.id].datingIfInjectOptions,
+        ),
         datingParallelLengthTargetChars: (() => {
           const raw = (saved as { datingParallelLengthTargetChars?: unknown }).datingParallelLengthTargetChars
           if (typeof raw !== 'number' || !Number.isFinite(raw)) {
@@ -1340,6 +1363,7 @@ function resolveDatingPlotApiConfig(apiConfig: {
   apiKey?: string
   modelId?: string
   maxTokens?: number
+  streamEnabled?: boolean
 }) {
   const { maxTokens: _omitMax, ...rest } = apiConfig
   void _omitMax
@@ -1441,7 +1465,13 @@ const DATING_REGENERATE_DEFAULT_BIAS =
   '【重新生成】须与上一版在**用词、开场动作、桥段顺序、道具与换场**上明显区分，禁止同义洗稿或微调后复读；本轮以玩家填写的生成偏向为**内容最高优先级**（在不捏造与已定事实明文冲突的前提下重写场面）。'
 
 async function requestDatingPlotCompletion(params: {
-  apiConfig: { apiUrl?: string; apiKey?: string; modelId?: string; maxTokens?: number }
+  apiConfig: {
+    apiUrl?: string
+    apiKey?: string
+    modelId?: string
+    maxTokens?: number
+    streamEnabled?: boolean
+  }
   messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>
   slimMessages: Array<{ role: 'system' | 'user'; content: string }>
   /** 不传 / 不设则不限时，一直等到模型返回 */
@@ -1458,8 +1488,12 @@ async function requestDatingPlotCompletion(params: {
   requiredExtrasHint?: string
   /** 主线目标字数：抬本轮输出上限，一次写满 */
   lengthTargetChars?: number
-  /** 是否 SSE；缺省 true。不再强制 stream:true */
+  /**
+   * @deprecated 保留字段以免旧调用报错；实际是否流式只跟 API `streamEnabled`。
+   */
   plotSseEnabled?: boolean
+  /** API 开流式时：边收边回调累计正文，供打字机 UI */
+  onStreamAccum?: (accum: { content: string; reasoning: string }) => void
 }): Promise<string> {
   const thinkingOn = params.presetOnly ? null : params.thinkingChainEnabled !== false
   const extrasHint = String(params.requiredExtrasHint || '').trim()
@@ -1483,13 +1517,16 @@ async function requestDatingPlotCompletion(params: {
     params.charUserNames,
   )
   const chatCfg = resolveDatingPlotApiConfig(params.apiConfig)
-  // SSE 由场控「SSE流式」开关决定，不再强制 stream:true
+  // 跟 API 设置页「流式输出」：开=真流式请求+打字机；关=整包非流式请求。
   // max_tokens: null = 请求体不写输出上限；模型吐多少客户端就展示多少
+  void params.plotSseEnabled
+  const streamOn = chatCfg.streamEnabled === true
   const sampling = {
     temperature: params.isRegenerate ? 0.84 : 0.68,
-    stream: isDatingPlotSseEnabled(params.plotSseEnabled),
     signal: params.signal,
     max_tokens: null,
+    stream: streamOn,
+    ...(streamOn && params.onStreamAccum ? { onStreamAccum: params.onStreamAccum } : {}),
   }
   let lastErr: Error | null = null
   let secondPassUser = retryUser
@@ -1726,7 +1763,7 @@ function createDefaultArchive(character: CharacterInfo): CharacterArchive {
     plotPace: createDefaultDatingPlotPaceSettings(),
     autoUserReaction: false,
     thinkingChainEnabled: true,
-    plotSseEnabled: true,
+    plotSseEnabled: false,
     consolePromptsEnabled: true,
     commentModeEnabled: false,
     plotArtifactVisualEnabled: false,
@@ -1862,56 +1899,82 @@ async function enrichAiPlotWithOptionalDimensions(params: {
     plotSseEnabled: isDatingPlotSseEnabled(params.archiveSnap.plotSseEnabled),
   }
 
+  const dimStreamOn = apiCfg?.streamEnabled === true
+  const makeDimStreamAccum = (dimKind: PlotDimensionKind) =>
+    dimStreamOn
+      ? (accum: { content: string; reasoning: string }) => {
+          const content = String(accum.content ?? '')
+          const reasoning = String(accum.reasoning ?? '').trim()
+          const raw =
+            reasoning && !/<thinking\b/i.test(content) && !/<think\b/i.test(content)
+              ? `<thinking>\n${reasoning}\n</thinking>\n${content}`
+              : content
+          updateDatingPlotDimensionStreamDraftRaw(params.char.id, plot.id, dimKind, raw)
+        }
+      : undefined
+
   if (wantParallel) {
     const dimStartedAt = Date.now()
-    const rawContent = await generateDatingPlotDimensionAi({
-      ...genBase,
-      kind: 'parallel',
-      lengthTargetChars: parallelLengthTarget,
-    })
-    const finalized = await finalizeDatingDimensionTranslations({
-      content: rawContent,
-      languageSettings,
-      apiConfig: apiCfg as import('../../api/types').ApiConfig | null,
-      translationRuntime: params.translationRuntime,
-      speakerName: params.char.realName,
-      listenerName,
-      listenerGender: listenerGenderForTr,
-    })
-    const parallelEventBase = {
-      content: finalized.content,
-      writingGuide: '',
-      lengthTargetChars: parallelLengthTarget,
-      outputLanguage: languageSettings.plotOutputLanguage,
-      dialogueLanguage: languageSettings.dialogueLanguage ?? undefined,
-      innerOsLanguage: languageSettings.innerOsLanguage ?? undefined,
-      dialogueTranslations: finalized.dialogueTranslations,
-      innerOsTranslations: finalized.innerOsTranslations,
-      updatedAt: Date.now(),
-      generationDurationMs: Math.max(0, Date.now() - dimStartedAt),
-    }
-    const timelineDelta = await resolveParallelEventSummaryDelta({
-      apiConfig: apiCfg,
-      mainCharacterId: params.char.id,
-      plot: { ...plot, parallelEvent: parallelEventBase },
-      anchorPlotBody: params.anchorBody,
-    })
-    plot = {
-      ...plot,
-      parallelEvent: {
-        ...parallelEventBase,
-        ...(timelineDelta ? { timelineDelta } : {}),
-      },
+    if (dimStreamOn) beginDatingPlotDimensionStreamDraft(params.char.id, plot.id, 'parallel')
+    try {
+      const rawContent = await generateDatingPlotDimensionAi({
+        ...genBase,
+        kind: 'parallel',
+        lengthTargetChars: parallelLengthTarget,
+        onStreamAccum: makeDimStreamAccum('parallel'),
+      })
+      const finalized = await finalizeDatingDimensionTranslations({
+        content: rawContent,
+        languageSettings,
+        apiConfig: apiCfg as import('../../api/types').ApiConfig | null,
+        translationRuntime: params.translationRuntime,
+        speakerName: params.char.realName,
+        listenerName,
+        listenerGender: listenerGenderForTr,
+      })
+      const parallelEventBase = {
+        content: finalized.content,
+        writingGuide: '',
+        lengthTargetChars: parallelLengthTarget,
+        outputLanguage: languageSettings.plotOutputLanguage,
+        dialogueLanguage: languageSettings.dialogueLanguage ?? undefined,
+        innerOsLanguage: languageSettings.innerOsLanguage ?? undefined,
+        dialogueTranslations: finalized.dialogueTranslations,
+        innerOsTranslations: finalized.innerOsTranslations,
+        updatedAt: Date.now(),
+        generationDurationMs: Math.max(0, Date.now() - dimStartedAt),
+      }
+      const timelineDelta = await resolveParallelEventSummaryDelta({
+        apiConfig: apiCfg,
+        mainCharacterId: params.char.id,
+        plot: { ...plot, parallelEvent: parallelEventBase },
+        anchorPlotBody: params.anchorBody,
+      })
+      plot = {
+        ...plot,
+        parallelEvent: {
+          ...parallelEventBase,
+          ...(timelineDelta ? { timelineDelta } : {}),
+        },
+      }
+    } finally {
+      clearDatingPlotDimensionStreamDraft(params.char.id, plot.id, 'parallel')
     }
   }
   if (wantIf) {
     const dimStartedAt = Date.now()
+    if (dimStreamOn) beginDatingPlotDimensionStreamDraft(params.char.id, plot.id, 'if')
     try {
       const rawContent = await generateDatingPlotDimensionAi({
         ...genBase,
         kind: 'if',
         writingGuide: ifWritingGuide,
         lengthTargetChars: ifLengthTarget,
+        playerIdentity,
+        ifInjectOptions: normalizeDatingIfInjectOptions(params.archiveSnap.datingIfInjectOptions),
+        outputFormat:
+          params.archiveSnap.datingIfOutputFormat === 'html' ? 'html' : 'prose',
+        onStreamAccum: makeDimStreamAccum('if'),
       })
       const ifHtml = normalizePlotDimensionHtmlContent(rawContent, ifWritingGuide)
       const finalized = ifHtml
@@ -1943,6 +2006,8 @@ async function enrichAiPlotWithOptionalDimensions(params: {
     } catch (e) {
       // 主线剧情已落库；IF 可玩门闸失败不拖垮整轮发送
       console.warn('[dating] IF line skipped (playable HTML gate)', e)
+    } finally {
+      clearDatingPlotDimensionStreamDraft(params.char.id, plot.id, 'if')
     }
   }
   return plot
@@ -2377,7 +2442,7 @@ function buildPlayerIdentityPromptBlock(
 
 async function generateDatingAi(
   character: CharacterInfo,
-  apiConfig: { apiUrl?: string; apiKey?: string; modelId?: string } | null,
+  apiConfig: { apiUrl?: string; apiKey?: string; modelId?: string; streamEnabled?: boolean } | null,
   history: PlotItem[],
   prompt: string,
   userText: string | undefined,
@@ -2421,7 +2486,12 @@ async function generateDatingAi(
   },
   playerIdentity?: PlayerIdentity | null,
   genOptions?: NarrativeGenOptions,
-  datingExtras?: { unifiedMemoryAppendix?: string; regeneratingWorldBookBaseline?: boolean },
+  datingExtras?: {
+    unifiedMemoryAppendix?: string
+    regeneratingWorldBookBaseline?: boolean
+    /** API 开流式时：重新生成覆盖该剧情 id；新发送省略 */
+    streamDraftReplacePlotId?: string | null
+  },
   signal?: AbortSignal,
 ): Promise<DatingAiGenResult> {
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
@@ -2689,23 +2759,48 @@ ${body}`
     `允许写法仅为「完整真实姓名」或「完整真实姓名+称呼后缀」（结构示例：姓名二字或三字 +「老师」）；**禁止**照抄本提示中的任何示范姓名——须按本轮场景与世界观**现编**不重复的常用姓名，且勿复用上一轮或固定套路名。` +
     `若世界书/人脉已给出该 NPC 姓名，必须沿用原文，禁止另起一名。`
   const vnBackgroundRule = isVnMode ? buildVnBackgroundPromptBlock() : ''
-  const vnBgmRule = isVnMode ? buildVnBgmPromptBlock() : ''
+  const vnRecentBgmNames = isVnMode ? extractRecentVnBgmNamesFromPlots(history, 14) : []
+  const vnBgmRule = isVnMode ? buildVnBgmPromptBlock(vnRecentBgmNames) : ''
   const vnAtmosphereRule = isVnMode ? buildVnAtmospherePromptBlock() : ''
   const vnVoiceParamsRule = isVnMode && !vnVoiceDisabled
     ? `11) 【VN对白语音参数·隐藏块】为了让前端能“只调用一次模型”就拿到整段对白的语音合成参数，你必须在正文输出完毕后，追加一个隐藏参数块：
    - 先输出一行：\`【VN语音参数】\`
    - 再输出一段 JSON 数组（一行即可，不要 Markdown），每项格式：\`{"idx":数字,"emotion":"...","tone":"..."}\`
-     - idx：对应本段 VN 正文中**会显示为气泡**的【旁白】【内心】【对白】行序号，从 0 开始递增。**不要**把 BGM、【背景】、\`【VN雨】\`、\`【VN抖】\` 等控制/氛围独立行计入 idx。
+     - idx：对应本段 VN 正文中**会显示为气泡**的【旁白】【内心】【对白】行序号，从 0 开始递增。**不要**把 BGM、【背景】、\`【VN雨】\`、\`【VN抖】\`、\`【立绘表情】\`、\`【立绘服装】\` 等控制/氛围独立行计入 idx。
      - emotion 仅可选：happy,sad,angry,fearful,disgusted,surprised,calm,fluent,whisper
+     - **立绘联动**：同一 emotion 也会驱动**内置**立绘表情切换（happy→开心、sad→难过、angry→生气、surprised→惊讶、fearful→害怕、whisper/fluent/calm→平静或沉思）。**用户自定义情绪/动作立绘**（如「咬唇」）必须另写 \`【立绘表情】自定义名\`，不要用本块 emotion 冒充。请按该句真实情绪填写，勿一律 calm。
      - tone 仅可选：clear-throat,laughs,chuckle,coughs,groans,breath,pant,inhale,exhale,gasps,sniffs,sighs,snorts,burps,lip-smacking,humming,hissing,emm,sneezes
      - 你只能基于“该行 + 上文最近 5 个气泡行”来判断（不要看更早内容）。
      - 只为**出声对白**输出参数（正文以「【对白】姓名：…」开头，或兼容旧稿的整行「姓名：…」且无【旁白】【内心】前缀）；**不要**为「【旁白】」「【内心】」及闪回/背景/BGM 控制行写项。
    - 最后输出一行：\`【VN语音参数结束】\`
    - 严格要求：这个隐藏块**不计入**正文目标字数；正文的字数/节奏必须先满足规则，再输出隐藏块。`
     : ''
+  const vnSpriteLookActors = [
+    { id: character.id, name: character.realName },
+    { id: '__user__', name: userDisplayName || '你' },
+  ]
+  if (isVnMode) {
+    const vnNpcRows = await personaDb.listNpcsFor(character.id).catch(() => [])
+    for (const n of vnNpcRows || []) {
+      const nid = String(n.id || '').trim()
+      const nname = String(n.name || '').trim() || 'NPC'
+      if (!nid || nid === character.id) continue
+      if (vnSpriteLookActors.some((a) => a.id === nid)) continue
+      vnSpriteLookActors.push({ id: nid, name: nname })
+    }
+  }
+  const vnSpriteLookRule = isVnMode ? buildVnWardrobePromptBlock(vnSpriteLookActors) : ''
   const vnFormatRule = isVnMode
     ? `【VN模式专用输出格式（最高优先级）】
 客户端**仅按行首标签**切分气泡类型，**不对正文做「像对白还是像内心」的语义猜测**；你必须用下列标签标明每一行，否则「姓名：」出现在【旁白】里可能被误解析为对白并错误出现姓名条。
+
+${buildVnBgmHardConstraintLine()}
+
+【铁则·禁止把场记当剧情】
+- \`<content>\` / 正文区**只允许**下方「三标签」剧情行与约定控制行（【背景】/闪回/雨抖/BGM/立绘服装·表情/语音参数块）。
+- **禁止**输出英文规划/自检/索引说明（如 Analyzing、I'm deciding、bubble indexing、character count、within the【对白】tag 等）；这些若需要只能写在 \`<thinking>\` 内。
+- **禁止**在正文里用自然语言讨论「该如何写【对白】/如何拆气泡」；直接写定稿行。
+- 每一可见气泡行必须以 \`【旁白】\` / \`【对白】\` / \`【内心】\`（或 \`【内心｜姓名】\`）**行首**开头；无标签且无「姓名：」的裸英文行会被客户端丢弃。
 
 【三标签｜每行必须以之一开头（整行一条气泡）】
 - \`【旁白】\` + 镜头/客观叙述正文：本行**之后**写正文；**禁止**在本行使用「姓名：」说话人前缀；**禁止**在旁白正文写「${userDisplayName}（你）」这类冗余嵌套。${
@@ -2726,8 +2821,8 @@ ${body}`
 - 玩家与 NPC 轮替口播须**分行**，每行各带【对白】（或旧稿姓名：）；**禁止**「${character.realName}：${userDisplayName}（你）：…」单行双前缀。
 
 3) **一行一个气泡（对白/内心）**：每条【对白】与【内心】仍须单独成行；换行即新气泡。
-4) **【旁白】字数硬约束（约 25 字 / 条）**：每条 \`【旁白】\` **行内正文**（标签后到换行前）目标 **22～28 汉字**，**上限不宜超过约 32 字**；必须在**句号、问号、叹号**处优先收束；不得已再用**逗号、顿号**处断开。**禁止**把两三句旁白糊在同一行（客户端仍会尝试按句自动拆条，但模型自行分行可减少语气被切断）。
-5) **旧稿无标签旁白**：整行无【对白】【内心】且无「姓名：」时视为旁白，同样遵守上条长度。
+4) **【旁白】/【对白】少字多句（约 18～26 字 / 条）**：每条 \`【旁白】\` 与 \`【对白】姓名：…\` 的**行内正文**目标 **18～26 汉字**，**上限约 30 字**；必须在**句号、问号、叹号**处优先收束；不得已再用**逗号、顿号、分号**处断开成下一行（对白续行须再写完整 \`【对白】姓名：…\`）。**禁止**把两三句糊在同一行；客户端会按句读自动拆条，但**禁止**在字/词中间切断。
+5) **旧稿无标签旁白**：整行无【对白】【内心】且无「姓名：」时视为旁白，同样遵守上条长度。**内心**仍按第 2 条写够字数（≥40）；若单行过长，**客户端会按句读自动拆成多条内心气泡**（与旁白/对白同逻辑，不在字中切断），也可主动写成多行 \`【内心｜姓名】\`。
 6) **折行续写**：续行必须自带类型标签（【旁白】/【内心】/【对白】）或旧稿「姓名：」；**禁止**只输出后半句接上一对白——无标签且无「姓名：」的行将整行按【旁白】解析。
 7) 禁止序号、禁止 Markdown 代码围栏、禁止输出本说明的复述；正文内少用与「【」冲突的装饰。
 8) 插叙/闪回/回忆段必须用成对控制行包裹：
@@ -2755,7 +2850,7 @@ ${body}`
    - 【旁白】行禁止第一人称「我/我们/咱」作主语叙述动作、心理、感受。
    - 第一人称心理、情绪**必须**写在【内心】行；口播**必须**写在【对白】行；禁止把心理长段混在【旁白】里。
    - 若出现「闪回段旁白 + 第一人称」冲突，以本条为绝对优先：改写成第三人称【旁白】或拆成【内心】。
-${vnVoiceParamsRule ? `${vnVoiceParamsRule}\n` : ''}${vnBackgroundRule ? `${vnBackgroundRule}\n` : ''}${vnBgmRule ? `${vnBgmRule}\n` : ''}${vnAtmosphereRule ? `${vnAtmosphereRule}\n` : ''}`.trim()
+${vnVoiceParamsRule ? `${vnVoiceParamsRule}\n` : ''}${vnSpriteLookRule ? `${vnSpriteLookRule}\n` : ''}${vnBgmRule ? `${vnBgmRule}\n` : ''}${vnBackgroundRule ? `${vnBackgroundRule}\n` : ''}${vnAtmosphereRule ? `${vnAtmosphereRule}\n` : ''}`.trim()
     : ''
   const offlineLastCalendarAnchorEarly = resolveStoryCalendarAnchorFromPlotItems(history)
   const storyNowLabelEarly =
@@ -3618,20 +3713,44 @@ ${vnVoiceParamsRule ? `${vnVoiceParamsRule}\n` : ''}${vnBackgroundRule ? `${vnBa
   const requiredExtrasParts: string[] = []
   if (consolePromptsOn && commentModeEnabled) requiredExtrasParts.push('【读者评论】…【读者评论结束】')
   if (consolePromptsOn && plotArtifactVisualEnabled) requiredExtrasParts.push('【小剧场】…【小剧场结束】')
-  const out = await requestDatingPlotCompletion({
-    apiConfig: apiConfig!,
-    messages,
-    slimMessages,
-    timeoutPromise,
-    signal,
-    charUserNames,
-    isRegenerate: datingExtras?.regeneratingWorldBookBaseline === true,
-    thinkingChainEnabled,
-    presetOnly: !consolePromptsOn,
-    requiredExtrasHint: requiredExtrasParts.join(' + '),
-    lengthTargetChars: targetChars,
-    plotSseEnabled,
-  })
+  // API 设置页「流式输出」开 → 流式请求 + 打字机；关 → 非流式整包
+  const typewriterOn = apiConfig?.streamEnabled === true
+  const draftCharId = character.id?.trim() || ''
+  if (typewriterOn && draftCharId) {
+    beginDatingPlotStreamDraft(draftCharId, datingExtras?.streamDraftReplacePlotId)
+  }
+  let out: string
+  try {
+    out = await requestDatingPlotCompletion({
+      apiConfig: apiConfig!,
+      messages,
+      slimMessages,
+      timeoutPromise,
+      signal,
+      charUserNames,
+      isRegenerate: datingExtras?.regeneratingWorldBookBaseline === true,
+      thinkingChainEnabled,
+      presetOnly: !consolePromptsOn,
+      requiredExtrasHint: requiredExtrasParts.join(' + '),
+      lengthTargetChars: targetChars,
+      plotSseEnabled,
+      onStreamAccum:
+        typewriterOn && draftCharId
+          ? (accum) => {
+              const content = String(accum.content ?? '')
+              const reasoning = String(accum.reasoning ?? '').trim()
+              const raw =
+                reasoning && !/<thinking\b/i.test(content) && !/<think\b/i.test(content)
+                  ? `<thinking>\n${reasoning}\n</thinking>\n${content}`
+                  : content
+              updateDatingPlotStreamDraftRaw(draftCharId, raw)
+            }
+          : undefined,
+    })
+  } catch (e) {
+    if (typewriterOn && draftCharId) clearDatingPlotStreamDraft(draftCharId)
+    throw e
+  }
   // 必须在后续记忆/翻译等二次请求前读取，否则旗标会被清掉
   const streamPartialKept = consumeLastOpenAiChatStreamPartialFlag()
   const outputTruncatedByLimit = consumeLastOpenAiChatOutputTruncatedByLimitFlag()
@@ -4721,6 +4840,16 @@ export function DatingProvider({ children }: { children: ReactNode }) {
     [currentCharacter.id, patchArchive],
   )
 
+  const persistIfInjectOptions = useCallback(
+    (opts: DatingIfInjectOptions) => {
+      const charId = currentCharacter.id
+      if (!charId) return
+      const next = normalizeDatingIfInjectOptions(opts)
+      patchArchive(charId, (p) => ({ ...p, datingIfInjectOptions: next }))
+    },
+    [currentCharacter.id, patchArchive],
+  )
+
   const setOfflineDanmakuEnabled = useCallback(
     (enabled: boolean) => {
       const charId = currentCharacter.id
@@ -5091,6 +5220,10 @@ export function DatingProvider({ children }: { children: ReactNode }) {
 
       beginDatingPlotGeneration(charId)
       beginDatingPlotContentHint(charId)
+      // 流式：一发就挂打字机占位，避免记忆准备阶段长时间空白
+      if (apiConfig?.streamEnabled === true) {
+        beginDatingPlotStreamDraft(charId)
+      }
       const plotAbortSignal = getDatingPlotGenerationSignal(charId)
       void (async () => {
         let aiAppended = false
@@ -5220,6 +5353,7 @@ export function DatingProvider({ children }: { children: ReactNode }) {
             lastDateAt: Date.now(),
             pendingBranches: [],
           }))
+          clearDatingPlotStreamDraft(charId)
           endDatingPlotContentHint(charId)
           aiAppended = true
 
@@ -5476,6 +5610,7 @@ export function DatingProvider({ children }: { children: ReactNode }) {
             message: formatApiClientError(e, '剧情生成失败，请稍后重试。'),
           })
         } finally {
+          clearDatingPlotStreamDraft(charId)
           endDatingPlotContentHint(charId)
           endDatingPlotGeneration(charId)
         }
@@ -6032,6 +6167,9 @@ export function DatingProvider({ children }: { children: ReactNode }) {
       setRegeneratingPlotId(plotId)
       beginDatingPlotGeneration(charId)
       beginDatingPlotContentHint(charId)
+      if (apiConfig?.streamEnabled === true) {
+        beginDatingPlotStreamDraft(charId, plotId)
+      }
       const plotAbortSignal = getDatingPlotGenerationSignal(charId)
       void (async () => {
       try {
@@ -6199,7 +6337,7 @@ export function DatingProvider({ children }: { children: ReactNode }) {
           { ...onlineCtx, initialBias: String(bias || '').trim() || undefined },
           playerIdentity,
           mergedRegenOpts,
-          turnExtras,
+          { ...turnExtras, streamDraftReplacePlotId: plotId },
           plotAbortSignal,
         )
         const generationDurationMsRegen = Math.max(0, Date.now() - genStartedAtRegen)
@@ -6276,6 +6414,7 @@ export function DatingProvider({ children }: { children: ReactNode }) {
           plots: p.plots.map((x, i) => (i === idx ? nextPlot : x)),
           pendingBranches: [],
         }))
+        clearDatingPlotStreamDraft(charId)
         endDatingPlotContentHint(charId)
 
         const langNormRegen = normalizeDatingLanguageSettings({
@@ -6534,6 +6673,7 @@ export function DatingProvider({ children }: { children: ReactNode }) {
           message: formatApiClientError(e, '重新生成失败，请稍后重试。'),
         })
       } finally {
+        clearDatingPlotStreamDraft(charId)
         setRegeneratingPlotId(null)
         endDatingPlotContentHint(charId)
         endDatingPlotGeneration(charId)
@@ -6624,131 +6764,157 @@ export function DatingProvider({ children }: { children: ReactNode }) {
               ? 'html'
               : 'prose'
           : undefined
-      const rawContent = await generateDatingPlotDimensionAi({
-        kind,
-        character: char,
-        anchorPlotBody: anchorBody,
-        tailContext: tail,
-        writingGuide,
-        lengthTargetChars,
-        godPerspective: archive.godPerspective,
-        mainCharacterOffstage: !!archive.mainCharacterOffstage,
-        perspective,
-        apiConfig: apiCfg,
-        playerIdentityCardName: playerName,
-        outputLanguage: languageSettings.plotOutputLanguage,
-        isVnMode: archive.modePreference === 'vn',
-        languageSettings,
-        stylePrompt: styleTuning.stylePrompt.trim() || undefined,
-        referenceSnippet: styleTuning.referenceSnippet.trim() || undefined,
-        lifeContext: lifeContext ?? undefined,
-        consolePromptsEnabled: archive.consolePromptsEnabled !== false,
-        plotSseEnabled: isDatingPlotSseEnabled(archive.plotSseEnabled),
-        outputFormat: resolvedFormat,
-        askContinueAfterTruncate: askContinueAfterTruncate ?? null,
-      })
-      const guideTrim = String(writingGuide ?? '').trim()
-      const dimHtml =
-        kind === 'if' && resolvedFormat === 'html'
-          ? normalizePlotDimensionHtmlContent(rawContent, guideTrim)
-          : null
-      const parsedDimLen = parsePlotDimensionLengthTarget(lengthTargetChars, 500)
-      // HTML 模式未过门闸：仍落库原文，方便点「源码」复制排查（不丢模型输出）
-      if (kind === 'if' && resolvedFormat === 'html' && !dimHtml) {
-        const draft = String(rawContent || '').trim()
-        if (!draft) {
-          throw new Error('未得到完整可显示的 HTML（模型未返回正文）。请重试。')
+      const dimStreamOn = apiCfg?.streamEnabled === true
+      if (dimStreamOn) {
+        beginDatingPlotDimensionStreamDraft(charId, plotId, kind)
+      }
+      const dimOnStreamAccum = dimStreamOn
+        ? (accum: { content: string; reasoning: string }) => {
+            const content = String(accum.content ?? '')
+            const reasoning = String(accum.reasoning ?? '').trim()
+            const raw =
+              reasoning && !/<thinking\b/i.test(content) && !/<think\b/i.test(content)
+                ? `<thinking>\n${reasoning}\n</thinking>\n${content}`
+                : content
+            updateDatingPlotDimensionStreamDraftRaw(charId, plotId, kind, raw)
+          }
+        : undefined
+      try {
+        const rawContent = await generateDatingPlotDimensionAi({
+          kind,
+          character: char,
+          anchorPlotBody: anchorBody,
+          tailContext: tail,
+          writingGuide,
+          lengthTargetChars,
+          godPerspective: archive.godPerspective,
+          mainCharacterOffstage: !!archive.mainCharacterOffstage,
+          perspective,
+          apiConfig: apiCfg,
+          playerIdentityCardName: playerName,
+          outputLanguage: languageSettings.plotOutputLanguage,
+          isVnMode: archive.modePreference === 'vn',
+          languageSettings,
+          stylePrompt: styleTuning.stylePrompt.trim() || undefined,
+          referenceSnippet: styleTuning.referenceSnippet.trim() || undefined,
+          lifeContext: lifeContext ?? undefined,
+          consolePromptsEnabled: archive.consolePromptsEnabled !== false,
+          plotSseEnabled: isDatingPlotSseEnabled(archive.plotSseEnabled),
+          outputFormat: resolvedFormat,
+          askContinueAfterTruncate: askContinueAfterTruncate ?? null,
+          onStreamAccum: dimOnStreamAccum,
+          ...(kind === 'if'
+            ? {
+                playerIdentity,
+                ifInjectOptions: normalizeDatingIfInjectOptions(archive.datingIfInjectOptions),
+              }
+            : {}),
+        })
+        const guideTrim = String(writingGuide ?? '').trim()
+        const dimHtml =
+          kind === 'if' && resolvedFormat === 'html'
+            ? normalizePlotDimensionHtmlContent(rawContent, guideTrim)
+            : null
+        const parsedDimLen = parsePlotDimensionLengthTarget(lengthTargetChars, 500)
+        // HTML 模式未过门闸：仍落库原文，方便点「源码」复制排查（不丢模型输出）
+        if (kind === 'if' && resolvedFormat === 'html' && !dimHtml) {
+          const draft = String(rawContent || '').trim()
+          if (!draft) {
+            throw new Error('未得到完整可显示的 HTML（模型未返回正文）。请重试。')
+          }
+          const rejectReason =
+            diagnoseIfHtmlRejectReason(draft) || '输出不是可显示的完整 HTML'
+          const rejectedArtifact: PlotDimensionArtifact = {
+            content: draft,
+            writingGuide: guideTrim,
+            outputFormat: 'html',
+            lengthTargetChars: parsedDimLen,
+            outputLanguage: languageSettings.plotOutputLanguage,
+            updatedAt: Date.now(),
+            generationDurationMs: Math.max(0, Date.now() - dimStartedAt),
+          }
+          await applyArchivePatch(charId, (p) => ({
+            ...p,
+            datingIfLengthTargetChars: parsedDimLen,
+            datingIfOutputFormat: 'html',
+            plots: p.plots.map((x) => (x.id === plotId ? { ...x, ifLine: rejectedArtifact } : x)),
+          }))
+          throw new Error(
+            `${rejectReason}。已保存源码，请点「源码」复制后发给我；也可缩短引导后重试。`,
+          )
         }
-        const rejectReason =
-          diagnoseIfHtmlRejectReason(draft) || '输出不是可显示的完整 HTML'
-        const rejectedArtifact: PlotDimensionArtifact = {
-          content: draft,
+        const finalized = dimHtml
+          ? { content: dimHtml, dialogueTranslations: undefined, innerOsTranslations: undefined }
+          : await finalizeDatingDimensionTranslations({
+              content: rawContent,
+              languageSettings,
+              apiConfig: apiCfg as import('../../api/types').ApiConfig | null,
+              translationRuntime: translationRuntimeRef.current,
+              speakerName: char.realName,
+              listenerName: playerName || '用户',
+              listenerGender: listenerGenderForTr,
+            })
+        const parallelArtifactBase: PlotDimensionArtifact = {
+          content: finalized.content,
           writingGuide: guideTrim,
-          outputFormat: 'html',
+          ...(resolvedFormat ? { outputFormat: resolvedFormat } : {}),
           lengthTargetChars: parsedDimLen,
           outputLanguage: languageSettings.plotOutputLanguage,
+          dialogueLanguage: languageSettings.dialogueLanguage ?? undefined,
+          innerOsLanguage: languageSettings.innerOsLanguage ?? undefined,
+          dialogueTranslations: finalized.dialogueTranslations,
+          innerOsTranslations: finalized.innerOsTranslations,
           updatedAt: Date.now(),
           generationDurationMs: Math.max(0, Date.now() - dimStartedAt),
         }
-        await applyArchivePatch(charId, (p) => ({
+        // 先落库正文，避免时间轴二次请求失败把已生成内容一起丢掉
+        const patch =
+          kind === 'parallel'
+            ? { parallelEvent: parallelArtifactBase }
+            : { ifLine: parallelArtifactBase }
+        let nextStore = await applyArchivePatch(charId, (p) => ({
           ...p,
-          datingIfLengthTargetChars: parsedDimLen,
-          datingIfOutputFormat: 'html',
-          plots: p.plots.map((x) => (x.id === plotId ? { ...x, ifLine: rejectedArtifact } : x)),
+          ...(kind === 'if'
+            ? {
+                datingIfLengthTargetChars: parsedDimLen,
+                ...(resolvedFormat ? { datingIfOutputFormat: resolvedFormat } : {}),
+              }
+            : { datingParallelLengthTargetChars: parsedDimLen }),
+          plots: p.plots.map((x) => (x.id === plotId ? { ...x, ...patch } : x)),
         }))
-        throw new Error(
-          `${rejectReason}。已保存源码，请点「源码」复制后发给我；也可缩短引导后重试。`,
-        )
-      }
-      const finalized = dimHtml
-        ? { content: dimHtml, dialogueTranslations: undefined, innerOsTranslations: undefined }
-        : await finalizeDatingDimensionTranslations({
-            content: rawContent,
-            languageSettings,
-            apiConfig: apiCfg as import('../../api/types').ApiConfig | null,
-            translationRuntime: translationRuntimeRef.current,
-            speakerName: char.realName,
-            listenerName: playerName || '用户',
-            listenerGender: listenerGenderForTr,
-          })
-      const parallelArtifactBase: PlotDimensionArtifact = {
-        content: finalized.content,
-        writingGuide: guideTrim,
-        ...(resolvedFormat ? { outputFormat: resolvedFormat } : {}),
-        lengthTargetChars: parsedDimLen,
-        outputLanguage: languageSettings.plotOutputLanguage,
-        dialogueLanguage: languageSettings.dialogueLanguage ?? undefined,
-        innerOsLanguage: languageSettings.innerOsLanguage ?? undefined,
-        dialogueTranslations: finalized.dialogueTranslations,
-        innerOsTranslations: finalized.innerOsTranslations,
-        updatedAt: Date.now(),
-        generationDurationMs: Math.max(0, Date.now() - dimStartedAt),
-      }
-      // 先落库正文，避免时间轴二次请求失败把已生成内容一起丢掉
-      const patch =
-        kind === 'parallel'
-          ? { parallelEvent: parallelArtifactBase }
-          : { ifLine: parallelArtifactBase }
-      let nextStore = await applyArchivePatch(charId, (p) => ({
-        ...p,
-        ...(kind === 'if'
-          ? {
-              datingIfLengthTargetChars: parsedDimLen,
-              ...(resolvedFormat ? { datingIfOutputFormat: resolvedFormat } : {}),
+        if (kind === 'parallel') {
+          try {
+            const timelineDelta = await resolveParallelEventSummaryDelta({
+              apiConfig: apiCfg,
+              mainCharacterId: charId,
+              plot: { ...plot, parallelEvent: parallelArtifactBase },
+              anchorPlotBody: anchorBody,
+            })
+            if (timelineDelta) {
+              const withDelta: PlotDimensionArtifact = { ...parallelArtifactBase, timelineDelta }
+              nextStore = await applyArchivePatch(charId, (p) => ({
+                ...p,
+                plots: p.plots.map((x) =>
+                  x.id === plotId ? { ...x, parallelEvent: withDelta } : x,
+                ),
+              }))
             }
-          : { datingParallelLengthTargetChars: parsedDimLen }),
-        plots: p.plots.map((x) => (x.id === plotId ? { ...x, ...patch } : x)),
-      }))
-      if (kind === 'parallel') {
-        try {
-          const timelineDelta = await resolveParallelEventSummaryDelta({
-            apiConfig: apiCfg,
-            mainCharacterId: charId,
-            plot: { ...plot, parallelEvent: parallelArtifactBase },
-            anchorPlotBody: anchorBody,
-          })
-          if (timelineDelta) {
-            const withDelta: PlotDimensionArtifact = { ...parallelArtifactBase, timelineDelta }
-            nextStore = await applyArchivePatch(charId, (p) => ({
-              ...p,
-              plots: p.plots.map((x) =>
-                x.id === plotId ? { ...x, parallelEvent: withDelta } : x,
-              ),
-            }))
-          }
-          const nextPlots = nextStore[charId]?.plots ?? []
-          const rebuild = await rebuildStoryTimelineFromDatingPlots(charId, nextPlots, {
-            apiConfig: apiCfg,
-          })
-          if (rebuild.parallelSummaryPlotIds.includes(plotId)) {
-            const plotWithParallel = nextPlots.find((p) => p.id === plotId)
-            if (plotWithParallel) {
-              await notifyParallelSummaryTableWritten(char.realName, charId, plotWithParallel)
+            const nextPlots = nextStore[charId]?.plots ?? []
+            const rebuild = await rebuildStoryTimelineFromDatingPlots(charId, nextPlots, {
+              apiConfig: apiCfg,
+            })
+            if (rebuild.parallelSummaryPlotIds.includes(plotId)) {
+              const plotWithParallel = nextPlots.find((p) => p.id === plotId)
+              if (plotWithParallel) {
+                await notifyParallelSummaryTableWritten(char.realName, charId, plotWithParallel)
+              }
             }
+          } catch (e) {
+            console.warn('[dating] parallel timeline side-effects failed (正文已保存)', e)
           }
-        } catch (e) {
-          console.warn('[dating] parallel timeline side-effects failed (正文已保存)', e)
         }
+      } finally {
+        clearDatingPlotDimensionStreamDraft(charId, plotId, kind)
       }
     },
     [apiConfig, applyArchivePatch, currentArchive, currentCharacter],
@@ -6782,6 +6948,7 @@ export function DatingProvider({ children }: { children: ReactNode }) {
     setGenerateIfLineOnSend,
     persistPlotDimensionLengthTarget,
     persistIfOutputFormat,
+    persistIfInjectOptions,
     setOfflineDanmakuEnabled,
     setDatingLengthTargetChars,
     setDatingMaxContextTokens,

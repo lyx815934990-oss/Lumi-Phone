@@ -68,6 +68,38 @@ function startOfDay(ts: number) {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
 }
 
+/** 聊天日分割线文案：固定「YYYY年M月D日」 */
+export function formatWeChatDayDividerLabel(messageTimeMs: number): string {
+  const d = new Date(messageTimeMs)
+  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`
+}
+
+/**
+ * Discord 跨日时间戳/分割线：
+ * - 今天 / 昨天 → `今天 HH:mm` / `昨天 HH:mm`
+ * - 超过 1 个自然日 → `YYYY年M月D日 HH:mm`
+ */
+export function formatDiscordDayTimestamp(messageTimeMs: number, currentTimeMs: number): string {
+  const target = new Date(messageTimeMs)
+  const hhmm = `${pad2(target.getHours())}:${pad2(target.getMinutes())}`
+  const dayDiff = Math.round((startOfDay(currentTimeMs) - startOfDay(messageTimeMs)) / 86400000)
+  if (dayDiff === 0) return `今天 ${hhmm}`
+  if (dayDiff === 1) return `昨天 ${hhmm}`
+  return `${target.getFullYear()}年${target.getMonth() + 1}月${target.getDate()}日 ${hhmm}`
+}
+
+/**
+ * Discord 等主题：仅在日历日切换时插入分割线（含会话首条）。
+ * 与 5 分钟时间戳条互斥使用。
+ */
+export function shouldRenderWeChatDayDivider(
+  previousShownTimeMs: number | null,
+  currentMessageTimeMs: number,
+): boolean {
+  if (previousShownTimeMs == null) return true
+  return startOfDay(previousShownTimeMs) !== startOfDay(currentMessageTimeMs)
+}
+
 export function normalizeWeChatTimeConfig(input?: Partial<WeChatTimeConfig> | null): WeChatTimeConfig {
   const now = Date.now()
   const mode = input?.mode === 'custom' ? 'custom' : 'system'

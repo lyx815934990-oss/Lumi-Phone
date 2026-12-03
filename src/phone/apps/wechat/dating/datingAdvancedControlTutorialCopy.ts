@@ -33,7 +33,7 @@ export const DATING_ADVANCED_CONTROL_TUTORIAL_SECTIONS: DatingAdvancedControlTut
   },
   {
     title: 'SSE 流式',
-    body: '控制本角色线下剧情 / IF / 平行怎么收模型输出。开启：边生成边收字，长文更不易整段白等，断线时尽量保留已收到半成品。关闭：等整包返回再落库。只改约会存档，不必回 API 设置页。底部胶囊「SSE流式」可一键切换。',
+    body: '跟 API 设置页「流式输出」：开=请求走流式且正文边出边显；关=请求整包返回且等齐后一次显示。请到 API 设置页切换。',
   },
   {
     title: '抢话与否',

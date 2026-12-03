@@ -185,8 +185,28 @@ export function getConversationFlushContext(conversationKey: string): Conversati
   return flushContextByKey.get(k) ?? null
 }
 
+function liveSnapshotMatchesKey(
+  key: string,
+  liveSnapshot: ConversationFlushContext | null,
+  identityCharId?: string,
+  identityGroupId?: string,
+): boolean {
+  if (!liveSnapshot) return false
+  if (normKey(liveSnapshot.conversationKey) === key) return true
+  if (identityCharId) {
+    const livePeer =
+      liveSnapshot.personaCharacterId.trim() || liveSnapshot.conversationCharacterId.trim()
+    if (livePeer && livePeer === identityCharId) return true
+  }
+  if (identityGroupId && liveSnapshot.roomType === 'group' && liveSnapshot.groupId === identityGroupId) {
+    return true
+  }
+  return false
+}
+
 /**
  * 后台 flush 时绑定发起会话的 character/key，避免用户已切到其它角色后回落到当前可见 props。
+ * 私聊 peer id 一律以会话键解析结果为准，防止快切 A/B 时快照短暂写错人设导致「A 的话由 B 发出」。
  */
 export function resolveBoundConversationFlushContext(
   flushConversationKey: string,
@@ -195,51 +215,73 @@ export function resolveBoundConversationFlushContext(
   allowLiveFallback: boolean,
 ): ConversationFlushContext {
   const key = normKey(flushConversationKey)
-  if (stored && normKey(stored.conversationKey) === key) return { ...stored, conversationKey: key }
-
   const identity = resolveWeChatStorageConversationIdentity(key)
+  const storedOk = !!(stored && normKey(stored.conversationKey) === key)
+
   if (identity?.kind === 'private') {
+    const liveOk = liveSnapshotMatchesKey(key, liveSnapshot, identity.characterId)
     return {
       conversationKey: key,
       conversationCharacterId: identity.characterId,
       personaCharacterId: identity.characterId,
       roomType: 'private',
       groupId: null,
-      playerIdentityId: identity.sessionPlayerId,
-      peerNotifyTitle: stored?.peerNotifyTitle ?? liveSnapshot?.peerNotifyTitle ?? '对方',
+      playerIdentityId: identity.sessionPlayerId || (storedOk ? stored!.playerIdentityId : '') || '__none__',
+      peerNotifyTitle:
+        (storedOk ? stored!.peerNotifyTitle : '') ||
+        (liveOk ? liveSnapshot!.peerNotifyTitle : '') ||
+        '对方',
       useLumiProjectAssistantPrompt:
-        stored?.useLumiProjectAssistantPrompt ?? liveSnapshot?.useLumiProjectAssistantPrompt ?? false,
-      isSelfMemoChat: stored?.isSelfMemoChat ?? liveSnapshot?.isSelfMemoChat ?? false,
+        (storedOk ? stored!.useLumiProjectAssistantPrompt : undefined) ??
+        (liveOk ? liveSnapshot!.useLumiProjectAssistantPrompt : undefined) ??
+        false,
+      isSelfMemoChat:
+        (storedOk ? stored!.isSelfMemoChat : undefined) ??
+        (liveOk ? liveSnapshot!.isSelfMemoChat : undefined) ??
+        false,
     }
   }
+
   if (identity?.kind === 'group') {
+    const liveOk = liveSnapshotMatchesKey(key, liveSnapshot, undefined, identity.groupId)
     return {
       conversationKey: key,
       conversationCharacterId:
-        stored?.conversationCharacterId ?? liveSnapshot?.conversationCharacterId ?? '',
-      personaCharacterId: stored?.personaCharacterId ?? liveSnapshot?.personaCharacterId ?? '',
+        (storedOk ? stored!.conversationCharacterId : '') ||
+        (liveOk ? liveSnapshot!.conversationCharacterId : '') ||
+        '',
+      personaCharacterId:
+        (storedOk ? stored!.personaCharacterId : '') ||
+        (liveOk ? liveSnapshot!.personaCharacterId : '') ||
+        '',
       roomType: 'group',
       groupId: identity.groupId,
-      playerIdentityId: identity.sessionPlayerId,
-      peerNotifyTitle: stored?.peerNotifyTitle ?? liveSnapshot?.peerNotifyTitle ?? '群聊',
+      playerIdentityId: identity.sessionPlayerId || (storedOk ? stored!.playerIdentityId : '') || '__none__',
+      peerNotifyTitle:
+        (storedOk ? stored!.peerNotifyTitle : '') ||
+        (liveOk ? liveSnapshot!.peerNotifyTitle : '') ||
+        '群聊',
       useLumiProjectAssistantPrompt: false,
       isSelfMemoChat: false,
     }
   }
-  if (allowLiveFallback && liveSnapshot) {
+
+  if (storedOk) return { ...stored!, conversationKey: key }
+
+  if (allowLiveFallback && liveSnapshot && normKey(liveSnapshot.conversationKey) === key) {
     return { ...liveSnapshot, conversationKey: key }
   }
-  if (stored) return { ...stored, conversationKey: key }
+
   return {
     conversationKey: key,
-    conversationCharacterId: liveSnapshot?.conversationCharacterId ?? '',
-    personaCharacterId: liveSnapshot?.personaCharacterId ?? '',
-    roomType: liveSnapshot?.roomType ?? 'private',
-    groupId: liveSnapshot?.groupId ?? null,
-    playerIdentityId: liveSnapshot?.playerIdentityId ?? '__none__',
-    peerNotifyTitle: liveSnapshot?.peerNotifyTitle ?? '对方',
-    useLumiProjectAssistantPrompt: liveSnapshot?.useLumiProjectAssistantPrompt ?? false,
-    isSelfMemoChat: liveSnapshot?.isSelfMemoChat ?? false,
+    conversationCharacterId: '',
+    personaCharacterId: '',
+    roomType: 'private',
+    groupId: null,
+    playerIdentityId: '__none__',
+    peerNotifyTitle: '对方',
+    useLumiProjectAssistantPrompt: false,
+    isSelfMemoChat: false,
   }
 }
 

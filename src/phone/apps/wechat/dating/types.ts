@@ -81,9 +81,12 @@ export function clampDatingPlotSummaryInjectRounds(raw: number): number {
   )
 }
 
-/** 线下剧情 SSE：显式 false 才关；缺省 / 未写视为开 */
+/**
+ * 线下场控「SSE」存档位（兼容旧数据 / UI 胶囊）。
+ * 实际请求是否流式只跟 API 设置页 `streamEnabled`，本函数不决定请求。
+ */
 export function isDatingPlotSseEnabled(raw: unknown): boolean {
-  return raw !== false
+  return raw === true
 }
 
 /**
@@ -172,8 +175,7 @@ export type NarrativeGenOptions = {
    */
   thinkingChainEnabled?: boolean
   /**
-   * 线下剧情是否走 SSE 流式。缺省 true。
-   * 关则整包返回（与 API 设置页「流式」无关，仅本角色约会存档）。
+   * 线下场控「SSE」存档位（UI/兼容）。实际是否流式只跟 API 设置页 `streamEnabled`。
    */
   plotSseEnabled?: boolean
   /**
@@ -398,6 +400,59 @@ export type PlotDimensionKind = 'parallel' | 'if'
 /** IF 线输出形态：纯文本剧情 / 完整 HTML 网页 */
 export type PlotDimensionOutputFormat = 'prose' | 'html'
 
+/** IF 线下近端剧情：注入原文或摘要 */
+export type DatingIfOfflineRecentMode = 'full_text' | 'summary'
+
+/**
+ * IF 线可选上下文（面板勾选；固定注入不含在此）。
+ * 轮数均只计 **AI 输出轮**，不含用户输入轮。
+ */
+export type DatingIfInjectOptions = {
+  /** 参考最近线上私聊（AI 轮） */
+  onlineRecentEnabled?: boolean
+  /** 线上 AI 轮数 1～30，默认 3 */
+  onlineRecentAiRounds?: number
+  /** 参考最近线下剧情（AI 轮） */
+  offlineRecentEnabled?: boolean
+  /** 线下 AI 轮数 1～30，默认 3 */
+  offlineRecentAiRounds?: number
+  /** 线下：原文 / 摘要 */
+  offlineRecentMode?: DatingIfOfflineRecentMode
+  /** 注入 NPC 人脉完整人设 */
+  npcNetworkEnabled?: boolean
+}
+
+export const DATING_IF_RECENT_AI_ROUNDS_MIN = 1
+export const DATING_IF_RECENT_AI_ROUNDS_MAX = 30
+export const DATING_IF_RECENT_AI_ROUNDS_DEFAULT = 3
+
+export function clampDatingIfRecentAiRounds(raw: unknown, fallback = DATING_IF_RECENT_AI_ROUNDS_DEFAULT): number {
+  const n = typeof raw === 'number' ? raw : Number(String(raw ?? '').trim())
+  if (!Number.isFinite(n)) return fallback
+  return Math.max(
+    DATING_IF_RECENT_AI_ROUNDS_MIN,
+    Math.min(DATING_IF_RECENT_AI_ROUNDS_MAX, Math.round(n)),
+  )
+}
+
+export function normalizeDatingIfInjectOptions(
+  raw: unknown,
+): Required<DatingIfInjectOptions> {
+  const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+  return {
+    onlineRecentEnabled: o.onlineRecentEnabled === true,
+    onlineRecentAiRounds: clampDatingIfRecentAiRounds(o.onlineRecentAiRounds),
+    offlineRecentEnabled: o.offlineRecentEnabled === true,
+    offlineRecentAiRounds: clampDatingIfRecentAiRounds(o.offlineRecentAiRounds),
+    offlineRecentMode: o.offlineRecentMode === 'summary' ? 'summary' : 'full_text',
+    npcNetworkEnabled: o.npcNetworkEnabled === true,
+  }
+}
+
+export function defaultDatingIfInjectOptions(): Required<DatingIfInjectOptions> {
+  return normalizeDatingIfInjectOptions(null)
+}
+
 export type PlotDimensionArtifact = {
   content: string
   writingGuide: string
@@ -468,7 +523,7 @@ export type CharacterArchive = {
    */
   thinkingChainEnabled?: boolean
   /**
-   * 线下剧情 SSE 流式。缺省 true；关则整包返回。仅影响约会剧情 / IF / 平行，不改 API 设置页全局流式。
+   * 线下场控「SSE」存档位（UI/兼容）。实际是否流式只跟 API 设置页 `streamEnabled`。
    */
   plotSseEnabled?: boolean
   /**
@@ -502,6 +557,8 @@ export type CharacterArchive = {
   datingIfLengthTargetChars?: number
   /** IF 线面板输出格式：纯文本 / HTML（HTML 不限字数） */
   datingIfOutputFormat?: PlotDimensionOutputFormat
+  /** IF 线可选上下文勾选（最近剧情 / NPC 人脉等） */
+  datingIfInjectOptions?: DatingIfInjectOptions
   /** 平行事件面板「目标字数」；与主线独立 */
   datingParallelLengthTargetChars?: number
   /**

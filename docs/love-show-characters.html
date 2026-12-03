@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>幻境引擎 · 恋综角色人设集</title>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --ink:#1a1420; --muted:#6a5f6e; --line:#e4d6dc; --coral:#d4566a; --coral-deep:#b13a52;
+      --navy:#243044; --gold:#b8895a; --mint:#3d7a72; --blush:#f7e8ea;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:"Noto Sans SC",sans-serif;color:var(--ink);background:#d8cfd4;
+      -webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .page{width:297mm;min-height:210mm;margin:10px auto;padding:11mm 13mm;position:relative;overflow:hidden;
+      background:radial-gradient(800px 400px at 0 0,#ffe8ec 0%,transparent 55%),
+        radial-gradient(700px 380px at 100% 100%,#e8eef6 0%,transparent 50%),
+        linear-gradient(165deg,#fffaf8,#f6eef2);box-shadow:0 12px 32px rgba(26,20,32,.08);
+      page-break-after:always;break-after:page}
+    .page:last-child{page-break-after:auto}
+    .page::before{content:"";position:absolute;inset:6.5mm;border:1px solid rgba(212,86,106,.22);pointer-events:none}
+    h1,h2,h3{font-family:"Noto Serif SC",serif;margin:0}
+    .eyebrow{font-size:10px;letter-spacing:.16em;color:var(--coral-deep);font-weight:700;text-transform:uppercase}
+    .title{margin-top:4px;font-size:26px;color:var(--navy)}
+    .sub{margin-top:5px;font-size:12px;color:var(--muted);line-height:1.55;max-width:70ch}
+    .head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:10px}
+    .meta{text-align:right;font-size:10.5px;color:var(--muted);line-height:1.5}
+    .grid2{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+    .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+    .card{background:rgba(255,255,255,.86);border:1px solid var(--line);border-radius:13px;padding:10px 11px}
+    .card h3{font-size:14px;color:var(--navy);margin-bottom:4px}
+    .name-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+    .name-row h3{font-size:16px}
+    .tag{display:inline-block;padding:2px 7px;border-radius:999px;font-size:9.5px;font-weight:700;background:var(--blush);color:var(--coral-deep);margin-right:3px}
+    .tag.n{background:#e8eef6;color:var(--navy)}
+    .tag.g{background:#f4ebe0;color:#8a6238}
+    .tag.m{background:#e4f1ef;color:var(--mint)}
+    .kv{display:grid;grid-template-columns:52px 1fr;gap:2px 6px;font-size:10.5px;margin:5px 0 6px;color:var(--muted)}
+    .kv b{color:var(--navy);font-weight:700}
+    .sec{font-size:10.5px;color:var(--muted);line-height:1.48;margin:3px 0}
+    .sec strong{color:var(--navy)}
+    .label{font-size:10px;letter-spacing:.08em;color:var(--coral-deep);font-weight:700;margin-top:5px}
+    .foot{margin-top:8px;padding-top:6px;border-top:1px dashed #dcc8cf;display:flex;justify-content:space-between;font-size:9.5px;color:var(--muted)}
+    .brand{font-family:"Noto Serif SC",serif;font-weight:700;color:var(--navy)}
+    @page{size:A4 landscape;margin:0}
+    @media print{body{background:#fff}.page{margin:0;box-shadow:none}}
+  </style>
+</head>
+<body>
+
+<!-- COVER -->
+<section class="page">
+  <div class="head">
+    <div>
+      <div class="eyebrow">Character Bible</div>
+      <h1 class="title">恋综角色人设集 · 除 User 外全员</h1>
+      <p class="sub">录制席 8 人 = User + 可攻略 7（4男3女）。另含演播室吐槽嘉宾 5 人、制作组核心 NPC。每人含身份、MBTI、取向、口语/行为习惯、闪光点与矛盾点。</p>
+    </div>
+    <div class="meta"><strong>幻境引擎 · Love Show</strong><br/>人设白皮书 v1<br/>横向 A4</div>
+  </div>
+  <div class="grid3" style="margin-top:8px">
+    <div class="card"><h3>可攻略男 ×4</h3><p class="sec">沈予舟 · 顾野 · 梁知夏 · <strong>陆景深（新增）</strong></p></div>
+    <div class="card"><h3>可攻略女 ×3</h3><p class="sec">乔晚星 · 唐可微 · 温以安</p></div>
+    <div class="card"><h3>演播室 ×5 + 制作组</h3><p class="sec">五位吐槽嘉宾；导演秦川、PD 小林、场控阿泽</p></div>
+  </div>
+  <div class="card" style="margin-top:9px">
+    <h3>人设写作原则</h3>
+    <p class="sec">① 每人至少一个<strong>闪光点</strong>与一个<strong>会伤人的矛盾点</strong>　② 口语习惯可被观众/弹幕模仿　③ 行为习惯能在自由阶段被偶遇验证　④ 性取向服务「可攻略玩家 + 可能互攻」　⑤ 上节目真实目的 ≠ 对外人设</p>
+  </div>
+  <div class="foot"><span class="brand">幻境引擎 · Love Show</span><span>00 · 目录总览</span></div>
+</section>
+
+<!-- M1 沈予舟 -->
+<section class="page">
+  <div class="head"><div><div class="eyebrow">Romanceable · Male 01</div><h1 class="title" style="font-size:24px">可攻略男嘉宾 · 人设卡</h1></div><div class="meta">01 / 可攻略男</div></div>
+  <div class="grid2">
+    <div class="card">
+      <div class="name-row"><h3>沈予舟</h3><div><span class="tag">男</span><span class="tag n">INTJ</span><span class="tag g">可攻略</span></div></div>
+      <div class="kv">
+        <b>年龄</b><span>28</span>
+        <b>职业</b><span>精品战略咨询顾问 / 前投行分析师</span>
+        <b>身份</b><span>节目「精英冷感男主」人选；圈外嘉宾</span>
+        <b>取向</b><span>双性恋（偏精神吸引，不轻易承认）</span>
+        <b>对外</b><span>清冷、高效、不恋战</span>
+        <b>真实</b><span>怕失控；用理性掩盖恐惧被丢下</span>
+      </div>
+      <div class="label">闪光点</div>
+      <p class="sec">危机里极稳；会默默记你随口说过的忌口与截止日期；吵架从不抬杠抬到人身，只拆逻辑。</p>
+      <div class="label">矛盾点</div>
+      <p class="sec"><strong>嘴上说「都行」心里已经排好最优解</strong>；把关心做成建议清单，容易让对方觉得被管理；对喜欢的人更冷，因为怕暴露需求。</p>
+      <div class="label">口语习惯</div>
+      <p class="sec">「结论先说。」「我理解你的感受，但事实是——」少用语气词；偶尔冒出过时职场黑话自己也嫌弃：「这个…口径先对齐。」紧张时会问「你现在需要我做什么？」而不是「你还好吗？」</p>
+      <div class="label">行为习惯</div>
+      <p class="sec">袖口挽得整整齐齐；背包里永远有充电宝与创可贴；听人说话时微微侧头；被夸奖会先否认再沉默两秒；自由阶段爱去天台回邮件，其实是躲镜头。</p>
+      <div class="label">上节目目的</div>
+      <p class="sec">公司公关安排「柔化形象」；私心是验证自己是否还能认真喜欢一个人。</p>
+      <div class="label">互攻倾向</div>
+      <p class="sec">易被<strong>乔晚星</strong>的锋利吸引；与<strong>陆景深</strong>互相看不顺眼却又互相欣赏能力，容易演变成竞品式拉扯。</p>
+    </div>
+    <div class="card">
+      <div class="name-row"><h3>顾野</h3><div><span class="tag">男</span><span class="tag n">ESFP</span><span class="tag g">可攻略</span></div></div>
+      <div class="kv">
+        <b>年龄</b><span>25</span>
+        <b>职业</b><span>自由滑板运动员 / 运动品牌兼职主理内容</span>
+        <b>身份</b><span>阳光荷尔蒙担当；粉丝缘最好之一</span>
+        <b>取向</b><span>异性恋为主，对「心动」界限模糊（可走双性向事件）</span>
+        <b>对外</b><span>人来疯、讲义气、好追</span>
+        <b>真实</b><span>怕安静；用热闹填补不被认真对待的经验</span>
+      </div>
+      <div class="label">闪光点</div>
+      <p class="sec">谁被孤立他第一个递水；镜头前敢出丑；承诺过的局一定会到，迟到也打电话报备。</p>
+      <div class="label">矛盾点</div>
+      <p class="sec"><strong>热得快也冷得慌</strong>——热情被解读成轻浮；吃醋了不说，只会突然约全员出去玩；认真喜欢时反而爱讲笑话打岔。</p>
+      <div class="label">口语习惯</div>
+      <p class="sec">「真的假的？」「来嘛来嘛。」「我错了我错了——我还没说完你先听我说！」口头禅「稳住」；心虚时连叫对方昵称或姓。</p>
+      <div class="label">行为习惯</div>
+      <p class="sec">坐不住，转瓶盖、拍桌沿；紧张抓后脖颈；会把外套随手给旁边的人；手机壁纸是狗；录制间隙做拉伸。</p>
+      <div class="label">上节目目的</div>
+      <p class="sec">伤愈复出需要曝光；也想证明自己不只是「气氛组」。</p>
+      <div class="label">互攻倾向</div>
+      <p class="sec">易围着<strong>唐可微</strong>转；与<strong>梁知夏</strong>互相照顾像损友，可能被剪成「假兄弟真暧昧」。</p>
+    </div>
+  </div>
+  <div class="foot"><span class="brand">幻境引擎 · Love Show</span><span>01 · 沈予舟 / 顾野</span></div>
+</section>
+
+<!-- M2 梁知夏 陆景深 -->
+<section class="page">
+  <div class="head"><div><div class="eyebrow">Romanceable · Male 02–03</div><h1 class="title" style="font-size:24px">可攻略男嘉宾 · 续</h1></div><div class="meta">02 / 可攻略男</div></div>
+  <div class="grid2">
+    <div class="card">
+      <div class="name-row"><h3>梁知夏</h3><div><span class="tag">男</span><span class="tag n">INFP</span><span class="tag g">可攻略</span></div></div>
+      <div class="kv">
+        <b>年龄</b><span>26</span>
+        <b>职业</b><span>独立书店主理人 / 偶写专栏</span>
+        <b>身份</b><span>文艺温柔型；弹幕「可以托付」</span>
+        <b>取向</b><span>双性恋（对情绪细腻者无性别滤镜）</span>
+        <b>对外</b><span>好说话、会听、不争</span>
+        <b>真实</b><span>边界感差；习惯自我消化到突然消失</span>
+      </div>
+      <div class="label">闪光点</div>
+      <p class="sec">记住每个人点过的咖啡；冲突里当翻译官；会留下手写便条而不是仅发消息。</p>
+      <div class="label">矛盾点</div>
+      <p class="sec"><strong>太懂事以至于不诚实</strong>；不想让任何人难受，结果谁都模棱两可；生闷气时读一晚上书不回消息，对方以为被弃。</p>
+      <div class="label">口语习惯</div>
+      <p class="sec">「没事的。」「你慢慢说。」句尾常带「吧/呀」；引用歌词或诗却不好意思承认：「随便看看的。」生气时仍温柔：「我可能需要一点时间。」</p>
+      <div class="label">行为习惯</div>
+      <p class="sec">指尖转笔；把袖口揉皱；听人诉苦身体前倾；宿舍角落摆小型香薰；自由阶段爱去图书馆点。</p>
+      <div class="label">上节目目的</div>
+      <p class="sec">书店现金流压力；朋友报名「拉他出来见人」；私心想被坚定选择一次。</p>
+      <div class="label">互攻倾向</div>
+      <p class="sec">易被<strong>温以安</strong>的松弛治愈；与<strong>顾野</strong>形成照拂线；可能暗恋式关注 User 却不敢抢。</p>
+    </div>
+    <div class="card">
+      <div class="name-row"><h3>陆景深</h3><div><span class="tag">男</span><span class="tag n">ENTJ</span><span class="tag g">新增</span></div></div>
+      <div class="kv">
+        <b>年龄</b><span>29</span>
+        <b>职业</b><span>综艺策划出身的新生代导演 / 本季「特别选手」</span>
+        <b>身份</b><span>懂规则的破壁者；半圈内</span>
+        <b>取向</b><span>双性恋（坦然，不拿取向当人设）</span>
+        <b>对外</b><span>会玩、会带节奏、镜头绝对醒着</span>
+        <b>真实</b><span>厌恶被当工具人；一边利用节目一边厌恶节目</span>
+      </div>
+      <div class="label">闪光点</div>
+      <p class="sec">能瞬间看穿局；护人时敢当众撕制作组体面；私下教不会说话的人「怎么对着镜头不崩」。</p>
+      <div class="label">矛盾点</div>
+      <p class="sec"><strong>太会玩导致难辨真心</strong>；习惯先下注再谈感情；对沈予舟式「干净精英」又刺又馋；把暧昧当策略时会伤到认真的人。</p>
+      <div class="label">口语习惯</div>
+      <p class="sec">「好玩。」「你信这个？」短句多；突然认真时语速放慢：「我这句不是节目效果。」爱给人起临时代号。</p>
+      <div class="label">行为习惯</div>
+      <p class="sec">录制前后看监视器习惯；手指敲节拍；把嘉宾水杯按「谁需要被照顾」重排；夜聊时抽烟（节目里改嚼口香糖）。</p>
+      <div class="label">上节目目的</div>
+      <p class="sec">明线：体验选手侧；暗线：为下个项目采风，也想看自己会不会栽。</p>
+      <div class="label">互攻倾向</div>
+      <p class="sec">与<strong>沈予舟</strong>强互攻/互撕；对<strong>乔晚星</strong>棋逢对手；可能诱导矩阵走向以「好看」优先——玩家可拆穿。</p>
+    </div>
+  </div>
+  <div class="foot"><span class="brand">幻境引擎 · Love Show</span><span>02 · 梁知夏 / 陆景深</span></div>
+</section>
+
+<!-- F 乔晚星 唐可微 -->
+<section class="page">
+  <div class="head"><div><div class="eyebrow">Romanceable · Female 01–02</div><h1 class="title" style="font-size:24px">可攻略女嘉宾 · 人设卡</h1></div><div class="meta">03 / 可攻略女</div></div>
+  <div class="grid2">
+    <div class="card">
+      <div class="name-row"><h3>乔晚星</h3><div><span class="tag">女</span><span class="tag n">ENTP</span><span class="tag g">可攻略</span></div></div>
+      <div class="kv">
+        <b>年龄</b><span>27</span>
+        <b>职业</b><span>刑事方向律师助理转商业律师</span>
+        <b>身份</b><span>御姐锋利担当；弹幕「女王」</span>
+        <b>取向</b><span>双性恋（对强者有兴趣，不分性别）</span>
+        <b>对外</b><span>强势、果断、不吃软饭叙事</span>
+        <b>真实</b><span>渴望被接住；强势是职业盔甲</span>
+      </div>
+      <div class="label">闪光点</div>
+      <p class="sec">辩论场上能护人护到底；私下帮人改简历到凌晨；对弱者不嘲讽，只给方案。</p>
+      <div class="label">矛盾点</div>
+      <p class="sec"><strong>爱即控制欲初现</strong>；用质询问好「你去哪了」；看不起「只会撒娇」却又羡慕对方能示弱；吃醋会变成优雅阴阳。</p>
+      <div class="label">口语习惯</div>
+      <p class="sec">「证据呢？」「你可以，但后果你想清楚。」笑的时候才会说「行吧」；罕见软话：「我就问一句，你别紧张。」</p>
+      <div class="label">行为习惯</div>
+      <p class="sec">指甲护理极整齐；单手转笔；听废话时微笑点头其实在走神；压力大时整理桌面到偏执。</p>
+      <div class="label">上节目目的</div>
+      <p class="sec">律所品牌合作；也想在非法庭场合练习「不赢也可以」的关系。</p>
+      <div class="label">互攻倾向</div>
+      <p class="sec">与<strong>沈予舟/陆景深</strong>强拉扯；对<strong>唐可微</strong>又宠又嫌「太吵」——可能发展雌竞或姐妹同盟。</p>
+    </div>
+    <div class="card">
+      <div class="name-row"><h3>唐可微</h3><div><span class="tag">女</span><span class="tag n">ENFP</span><span class="tag g">可攻略</span></div></div>
+      <div class="kv">
+        <b>年龄</b><span>23</span>
+        <b>职业</b><span>舞蹈生 / 短视频创作者</span>
+        <b>身份</b><span>甜美 vivacious；流量密码</span>
+        <b>取向</b><span>异性恋（可触发对温以安的崇拜型暧昧事件）</span>
+        <b>对外</b><span>甜、真、社交牛逼症</span>
+        <b>真实</b><span>很会表演「真」；怕被看穿在演生活</span>
+      </div>
+      <div class="label">闪光点</div>
+      <p class="sec">能把冷场救活；对工作人员也道谢；竞技时爆发力惊人，不只是花瓶。</p>
+      <div class="label">矛盾点</div>
+      <p class="sec"><strong>甜是武器也是牢笼</strong>；习惯性卖萌换资源；认真时怕自己「不可爱了」被弃；吃醋会公开宣战，杀伤力大。</p>
+      <div class="label">口语习惯</div>
+      <p class="sec">「呀」「超级超级」叠词；撒娇拖尾音；翻脸时突然短句：「你最好解释清楚。」爱给人取叠字昵称。</p>
+      <div class="label">行为习惯</div>
+      <p class="sec">对镜检查表情；背包零食分享强迫症；紧张转戒指；胜负欲上来会咬吸管。</p>
+      <div class="label">上节目目的</div>
+      <p class="sec">涨粉与商单；私心想谈一段「镜头外也成立」的恋爱。</p>
+      <div class="label">互攻倾向</div>
+      <p class="sec">缠<strong>顾野</strong>；忌惮<strong>乔晚星</strong>；可能与 User 组成「对手兼搭档」高糖线。</p>
+    </div>
+  </div>
+  <div class="foot"><span class="brand">幻境引擎 · Love Show</span><span>03 · 乔晚星 / 唐可微</span></div>
+</section>
+
+<!-- F 温以安 -->
+<section class="page">
+  <div class="head"><div><div class="eyebrow">Romanceable · Female 03</div><h1 class="title" style="font-size:24px">可攻略女嘉宾 · 温以安</h1></div><div class="meta">04 / 可攻略女</div></div>
+  <div class="grid2">
+    <div class="card">
+      <div class="name-row"><h3>温以安</h3><div><span class="tag">女</span><span class="tag n">ISFJ</span><span class="tag g">可攻略</span></div></div>
+      <div class="kv">
+        <b>年龄</b><span>26</span>
+        <b>职业</b><span>三甲医院护士 / 休息期兼职健康科普</span>
+        <b>身份</b><span>治愈系；「想被她照顾」</span>
+        <b>取向</b><span>双性恋（慢热，确认安全感后才开放）</span>
+        <b>对外</b><span>温柔、懂事、好相处</span>
+        <b>真实</b><span>职业倦怠边缘；温柔下有清晰底线，越线就冷</span>
+      </div>
+      <div class="label">闪光点</div>
+      <p class="sec">突发事件里最冷静的医护思维；会给低血糖的人塞糖；不背后说人，但会当面轻轻制止冒犯。</p>
+      <div class="label">矛盾点</div>
+      <p class="sec"><strong>照顾成瘾</strong>——用付出换关系稳定；被依赖久了会累却不说；一旦认定被骗，拉黑得干净漂亮。</p>
+      <div class="label">口语习惯</div>
+      <p class="sec">「先喝点水。」「没关系哦。」真正生气：「我们到此为止比较好。」很少提高音量。</p>
+      <div class="label">行为习惯</div>
+      <p class="sec">消毒湿巾随时有；帮人按穴位；夜班后遗症：凌晨清醒；自由阶段去医务点帮忙当彩蛋触发器。</p>
+      <div class="label">上节目目的</div>
+      <p class="sec">科室推荐「大众科普形象」；想强制休假谈一段不被铃声打断的关系。</p>
+      <div class="label">互攻倾向</div>
+      <p class="sec">易与<strong>梁知夏</strong>互相疗愈；被<strong>顾野</strong>吵到又心软；对 User 是「细水长流」型高难度攻略。</p>
+    </div>
+    <div class="card">
+      <h3>七人关系速记（不含 User）</h3>
+      <p class="sec"><strong>沈予舟 ↔ 陆景深</strong>：精英 vs 破壁，最强互攻/互撕候选。</p>
+      <p class="sec"><strong>顾野 ↔ 唐可微</strong>：热闹搭子，甜或炸都容易上热搜。</p>
+      <p class="sec"><strong>梁知夏 ↔ 温以安</strong>：慢热双人，互攻 HE 观感最稳。</p>
+      <p class="sec"><strong>乔晚星</strong>：三角搅拌器；可与沈/陆/User 形成高压线。</p>
+      <p class="sec"><strong>唐可微 ↔ 乔晚星</strong>：雌竞或破冰结盟，二选一剧情很肥。</p>
+      <div class="label">配对游戏提示</div>
+      <p class="sec">8 人含 User，可稳定 4 对。制作组抽签时可「看似随机实则导演」——陆景深偶尔能看穿并当众拆台。</p>
+      <div class="label">攻略难度粗标</div>
+      <p class="sec">易热：顾野、唐可微　中：梁知夏、温以安、陆景深　难：沈予舟、乔晚星（信任关卡多）</p>
+    </div>
+  </div>
+  <div class="foot"><span class="brand">幻境引擎 · Love Show</span><span>04 · 温以安 / 关系网</span></div>
+</section>
+
+<!-- Studio 5 -->
+<section class="page">
+  <div class="head"><div><div class="eyebrow">Studio Guests ×5</div><h1 class="title" style="font-size:24px">演播室吐槽嘉宾</h1><p class="sub">固定五人，立场鲜明，负责复盘、拱火、剧透与弹幕嘴替。非恋爱线，但可有轻微偏心。</p></div><div class="meta">05 / 演播室</div></div>
+  <div class="grid3">
+    <div class="card">
+      <div class="name-row"><h3>谢纸</h3><span class="tag">女 · ENTP</span></div>
+      <div class="kv"><b>身份</b><span>资深剪辑指导 / 毒舌评论博主</span><b>取向</b><span>异性恋</span></div>
+      <p class="sec"><strong>闪光：</strong>能精确指出假笑帧。<strong>矛盾：</strong>嘴毒但私下给选手发长语音安慰。<strong>口语：</strong>「这里——暂停——」「假。」<strong>行为：</strong>边看边记时间码。</p>
+    </div>
+    <div class="card">
+      <div class="name-row"><h3>韩棠</h3><span class="tag">男 · ENFJ</span></div>
+      <div class="kv"><b>身份</b><span>情感节目常驻嘉宾 / 作家</span><b>取向</b><span>异性恋</span></div>
+      <p class="sec"><strong>闪光：</strong>护短真爱。<strong>矛盾：</strong>过度浪漫化，忽略策略现实。<strong>口语：</strong>「人心不是这样用的。」眼红时仍温柔。<strong>行为：</strong>听甜片段会捂心口。</p>
+    </div>
+    <div class="card">
+      <div class="name-row"><h3>周衡</h3><span class="tag">男 · ISTJ</span></div>
+      <div class="kv"><b>身份</b><span>数据传媒分析师</span><b>取向</b><span>无公开（回避私人话题）</span></div>
+      <p class="sec"><strong>闪光：</strong>一针见血的趋势预判。<strong>矛盾：</strong>把人当曲线，偶尔冷血。<strong>口语：</strong>「从弹幕热度看——」「概率上。」<strong>行为：</strong>平板不离手，推眼镜。</p>
+    </div>
+    <div class="card">
+      <div class="name-row"><h3>米露</h3><span class="tag">女 · ESFP</span></div>
+      <div class="kv"><b>身份</b><span>娱乐八卦主持人</span><b>取向</b><span>双性恋（公开活泼）</span></div>
+      <p class="sec"><strong>闪光：</strong>带动气氛、敢问尖锐。<strong>矛盾：</strong>为效果煽风点火后悔也晚。<strong>口语：</strong>「啊？！」「我先磕为敬！」<strong>行为：</strong>拍桌、指屏幕、玩手机示意导播。</p>
+    </div>
+    <div class="card">
+      <div class="name-row"><h3>容叔</h3><span class="tag">男 · INFJ</span></div>
+      <div class="kv"><b>身份</b><span>老牌导演 / 行业前辈</span><b>取向</b><span>异性恋（丧偶，偶尔流露）</span></div>
+      <p class="sec"><strong>闪光：</strong>伦理底线与经验。<strong>矛盾：</strong>念旧，对「新玩法」又厌又妒。<strong>口语：</strong>「早年我们…」「年轻人，别把心交出去太快。」<strong>行为：</strong>泡茶、叹气、拍后辈肩。</p>
+    </div>
+    <div class="card">
+      <h3>五人合唱机制</h3>
+      <p class="sec">每期固定：谢纸拆假 → 韩棠护短 → 周衡甩数据 → 米露拱火 → 容叔收束。可根据选项标签调换发言权重。</p>
+      <p class="sec">对「陆景深拆台制作组」：谢纸暗爽，容叔复杂，米露高潮，周衡分析热搜，韩棠担心选手。</p>
+    </div>
+  </div>
+  <div class="foot"><span class="brand">幻境引擎 · Love Show</span><span>05 · 五嘉宾</span></div>
+</section>
+
+<!-- NPC -->
+<section class="page">
+  <div class="head"><div><div class="eyebrow">Production NPCs</div><h1 class="title" style="font-size:24px">制作组核心 NPC</h1><p class="sub">推动任务、施压、剪辑刀与黑幕支线。不可攻略，但强烈影响剧情风向。</p></div><div class="meta">06 / 制作组</div></div>
+  <div class="grid3">
+    <div class="card">
+      <div class="name-row"><h3>秦川</h3><span class="tag">男 · ENTJ</span></div>
+      <div class="kv">
+        <b>年龄</b><span>38</span>
+        <b>职业</b><span>本季总导演</span>
+        <b>取向</b><span>异性恋</span>
+      </div>
+      <p class="sec"><strong>人设：</strong>成果主义，笑容标准。<strong>闪光：</strong>真能做出爆款结构。<strong>矛盾：</strong>把真实情感当素材。<strong>口语：</strong>「好看就行。」「再来一条。」<strong>行为：</strong>对讲机不离手；安抚选手时会递水，转头就加冲突任务。</p>
+    </div>
+    <div class="card">
+      <div class="name-row"><h3>小林（林夏）</h3><span class="tag">女 · INFJ</span></div>
+      <div class="kv">
+        <b>年龄</b><span>31</span>
+        <b>职业</b><span>制片人 / PD</span>
+        <b>取向</b><span>异性恋</span>
+      </div>
+      <p class="sec"><strong>人设：</strong>和事佬外表。<strong>闪光：</strong>会挡掉过分羞辱镜头。<strong>矛盾：</strong>最终仍交出「能播的」。<strong>口语：</strong>「我理解，但平台…」<strong>行为：</strong>熬夜妆花了也不卸；给选手塞暖宝宝。</p>
+    </div>
+    <div class="card">
+      <div class="name-row"><h3>阿泽</h3><span class="tag">男 · ISTP</span></div>
+      <div class="kv">
+        <b>年龄</b><span>27</span>
+        <b>职业</b><span>场控 / 选手对接</span>
+        <b>取向</b><span>男同性恋（不主动官宣，被问不否认）</span>
+      </div>
+      <p class="sec"><strong>人设：</strong>话少靠谱。<strong>闪光：</strong>通风报信型好人。<strong>矛盾：</strong>怕丢工作所以情报有价。<strong>口语：</strong>「嗯。」「导演让我传一句——」<strong>行为：</strong>发胶头发；凌晨在走廊抽烟（被抓改喝冰美式）。</p>
+    </div>
+  </div>
+  <div class="grid2" style="margin-top:9px">
+    <div class="card">
+      <h3>可选场外阴影（支线用）</h3>
+      <p class="sec"><strong>沈予舟前同事「赵晴」</strong>（女，口头禅「予舟他以前不是这样」）——电话突袭局。</p>
+      <p class="sec"><strong>唐可微经纪人「K」</strong>（无露面，只语音）——逼她营业吻戏感互动。</p>
+      <p class="sec"><strong>温以安科室主任</strong>（男，刻板关心）——催她早点回去轮转。</p>
+    </div>
+    <div class="card">
+      <h3>性取向与互攻设计备注</h3>
+      <p class="sec">可攻略中明确双性恋：沈、梁、陆、乔、温——支撑男女互攻与玩家无论性别的主线兼容（若 User 性别可切换，用取向标签过滤事件）。</p>
+      <p class="sec">顾野、唐可微默认偏异性恋主线，用「事件 flag」解锁例外暧昧，避免人设崩。</p>
+      <p class="sec">制作组阿泽取向用于少数共情支线，不进入恋爱结局池。</p>
+    </div>
+  </div>
+  <div class="foot"><span class="brand">幻境引擎 · Love Show</span><span>06 · 制作组 / 附录</span></div>
+</section>
+
+</body>
+</html>

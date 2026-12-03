@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 
+import { ElasticCapsuleSwitch } from '../../phone/components/ElasticCapsuleSwitch'
 import { parseMomentsImageModelId } from './momentsImageModelCatalog'
 import {
   getImageGenPromptFieldMetas,
@@ -145,21 +146,16 @@ function PromptField({
             <p className="mt-1 text-[11px] leading-relaxed text-[#9CA3AF]">{field.description}</p>
           ) : null}
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={checked}
-          onClick={() => onChange(!checked)}
-          className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
-            checked ? 'bg-[#111827]' : 'bg-[#E5E7EB]'
-          }`}
-        >
-          <span
-            className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-transform ${
-              checked ? 'translate-x-5' : 'translate-x-0.5'
-            }`}
-          />
-        </button>
+        <ElasticCapsuleSwitch
+          checked={checked}
+          onChange={onChange}
+          width={44}
+          height={24}
+          thumbSize={20}
+          thumbInset={2}
+          onColor="#111827"
+          offColor="#E5E7EB"
+        />
       </label>
     )
   }

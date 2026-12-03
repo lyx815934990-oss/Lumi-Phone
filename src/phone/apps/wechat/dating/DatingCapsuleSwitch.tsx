@@ -1,3 +1,5 @@
+import { ElasticCapsuleSwitch } from '../../../components/ElasticCapsuleSwitch'
+
 type Props = {
   checked: boolean
   onToggle: () => void
@@ -7,7 +9,7 @@ type Props = {
   variant?: 'classic' | 'story'
 }
 
-/** 线下约会页统一胶囊滑块 */
+/** 线下约会页统一胶囊滑块；弹性拉长动效 */
 export function DatingCapsuleSwitch({
   checked,
   onToggle,
@@ -15,35 +17,28 @@ export function DatingCapsuleSwitch({
   className = '',
   variant = 'classic',
 }: Props) {
-  const track =
-    variant === 'story'
-      ? checked
-        ? 'bg-[var(--sr-gold)]'
-        : 'bg-[var(--sr-border)]'
-      : checked
-        ? 'bg-[#262626]'
-        : 'bg-stone-200/90'
-  const thumb =
-    variant === 'story'
-      ? 'border-[var(--sr-border)] bg-[var(--sr-panel-elevated)]'
-      : 'border-stone-200/80 bg-white'
+  const onColor = variant === 'story' ? 'var(--sr-gold)' : '#262626'
+  const offColor = variant === 'story' ? 'var(--sr-border)' : 'rgba(231, 229, 228, 0.9)'
+  const thumbColor = variant === 'story' ? 'var(--sr-panel-elevated)' : '#ffffff'
 
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
+    <ElasticCapsuleSwitch
+      checked={checked}
+      onToggle={onToggle}
       disabled={disabled}
-      onClick={onToggle}
-      className={`relative inline-flex h-[22px] w-[40px] shrink-0 items-center rounded-full transition-colors duration-200 ${track} ${
-        disabled ? 'cursor-not-allowed opacity-45' : 'active:opacity-80'
-      } ${className}`}
-    >
-      <span
-        className={`inline-block size-[18px] rounded-full border shadow-[0_1px_3px_rgba(0,0,0,0.08)] transition-transform duration-200 ease-out ${thumb} ${
-          checked ? 'translate-x-[19px]' : 'translate-x-0.5'
-        }`}
-      />
-    </button>
+      className={className}
+      width={40}
+      height={22}
+      thumbSize={18}
+      thumbInset={2}
+      onColor={onColor}
+      offColor={offColor}
+      thumbColor={thumbColor}
+      thumbClassName={
+        variant === 'story'
+          ? 'border border-[var(--sr-border)] shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+          : 'border border-stone-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.08)]'
+      }
+    />
   )
 }

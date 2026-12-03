@@ -50,6 +50,8 @@ export function wechatClassicSpecialSkinOverrides(night: boolean): Record<string
     // 居中时间戳：日间浅灰底深灰字；夜间深灰底浅字
     '--wx-timestamp-text': night ? WECHAT_CLASSIC.timestampTextNight : '#999999',
     '--wx-chat-timestamp-bg': night ? WECHAT_CLASSIC.timestampBgNight : '#f2f2f2',
+    '--wx-special-locale': 'zh',
+    '--wx-special-claim-accent': WECHAT_CLASSIC.wechatGreen,
     '--wx-special-rp-bg': '#FA9D3B',
     '--wx-special-rp-border': '#FA9D3B',
     '--wx-special-rp-accent': '#FFFFFF',
@@ -61,6 +63,22 @@ export function wechatClassicSpecialSkinOverrides(night: boolean): Record<string
     '--wx-special-tf-accent-returned': muted,
     '--wx-special-tf-amount': text,
     '--wx-special-tf-muted': muted,
+    '--wx-pay-page-bg': night ? '#111111' : '#EDEDED',
+    '--wx-pay-header-bg': night ? '#1E1E1E' : '#EDEDED',
+    '--wx-pay-header-border': night ? 'rgba(255,255,255,0.08)' : '#D9D9D9',
+    '--wx-pay-header-text': text,
+    '--wx-pay-card-bg': wash,
+    '--wx-pay-card-border': night ? 'rgba(255,255,255,0.08)' : '#E5E5E5',
+    '--wx-pay-ink': text,
+    '--wx-pay-muted': muted,
+    '--wx-pay-accent': '#FA9D3B',
+    '--wx-pay-amount': text,
+    '--wx-pay-cta-bg': WECHAT_CLASSIC.wechatGreen,
+    '--wx-pay-cta-text': '#FFFFFF',
+    '--wx-pay-keyboard-bg': night ? '#1E1E1E' : '#EDEDED',
+    '--wx-pay-key-bg': wash,
+    '--wx-pay-key-text': text,
+    '--wx-pay-locale': 'zh',
     '--wx-special-voice-bg-self': green,
     '--wx-special-voice-bg-other': wash,
     '--wx-special-voice-border-self': 'transparent',
@@ -98,12 +116,12 @@ export function wechatClassicSpecialSkinOverrides(night: boolean): Record<string
   }
 }
 
-/** 微信 App 经典头像边长（默认 40 + 2） */
-export const WECHAT_CLASSIC_AVATAR_SIZE_PX = 42
+/** 微信 App 经典头像边长 */
+export const WECHAT_CLASSIC_AVATAR_SIZE_PX = 48
 
 /** 聊天气泡最大宽：左右边距 24×2 + 两侧头像列（头像+12 间距）各一列 */
 export const WECHAT_CHAT_BUBBLE_MAX_CLASS =
-  'max-w-[calc(100vw-24px-24px-42px-12px-12px-42px)]'
+  'max-w-[calc(100vw-24px-24px-48px-12px-12px-48px)]'
 
 function clamp(n: number, min: number, max: number) {
   return Math.min(max, Math.max(min, n))
@@ -286,7 +304,7 @@ const TAIL_DEFAULTS: TailResolved = {
   offsetYPct: null,
   topPx: WECHAT_CLASSIC.tailTopPx,
   yMode: 'pct',
-  avatarSizePx: 42,
+  avatarSizePx: 48,
   avatarBubbleYPct: 0,
   anchor: 'side',
   offsetXPct: 0,

@@ -59,7 +59,7 @@ function PresetNameBlock({
         <input
           value={name}
           onChange={(e) => onChange(e.target.value)}
-          placeholder="例如：茉莉冰茶、主力模型"
+          placeholder="例如：主力模型、备用线路"
           className="mt-1.5 w-full rounded-xl bg-white px-3.5 py-2.5 text-[15px] outline-none transition-all duration-200 ease-out"
           style={{ border: `1px solid ${apiTheme.border}`, color: apiTheme.text }}
           onFocus={(e) => (e.currentTarget.style.borderColor = apiTheme.accent)}

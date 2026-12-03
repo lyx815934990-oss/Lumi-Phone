@@ -77,6 +77,24 @@ export function RedPacketChatRow({
 
   const chatSkinEngine = useChatSkinEngine()
   const messengerStyle = resolveMessengerBubbleStyle(bubble, chatSkinEngine)
+  const decorativeVariant =
+    bubble.bubbleTailStyle === 'y2k-jelly' || bubble.messengerBubbleStyle === 'y2k-jelly'
+      ? ('y2k-jelly' as const)
+      : bubble.bubbleTailStyle === 'dessert-menu' || bubble.messengerBubbleStyle === 'dessert-menu'
+        ? ('dessert-menu' as const)
+        : bubble.bubbleTailStyle === 'summer-pool' || bubble.messengerBubbleStyle === 'summer-pool'
+          ? ('summer-pool' as const)
+          : bubble.bubbleTailStyle === 'morandi-fog' || bubble.messengerBubbleStyle === 'morandi-fog'
+            ? ('morandi-fog' as const)
+            : bubble.bubbleTailStyle === 'sakura-story' || bubble.messengerBubbleStyle === 'sakura-story'
+              ? ('sakura-story' as const)
+              : bubble.bubbleTailStyle === 'pure-black' || bubble.messengerBubbleStyle === 'pure-black'
+                ? ('pure-black' as const)
+              : bubble.bubbleTailStyle === 'discord' || bubble.messengerBubbleStyle === 'discord'
+                ? ('discord' as const)
+              : bubble.bubbleTailStyle === 'pop-comic' || bubble.messengerBubbleStyle === 'pop-comic'
+                ? ('pop-comic' as const)
+                : null
 
   const packetBlock = useMemo(
     () => (
@@ -113,6 +131,7 @@ export function RedPacketChatRow({
           data={data}
           isSelf={isSelf}
           messengerStyle={messengerStyle}
+          decorativeVariant={decorativeVariant}
           onAction={onOpen}
           replyPreview={replyPreview}
           replyIsSelf={isSelf}
@@ -126,7 +145,20 @@ export function RedPacketChatRow({
         ) : null}
       </div>
     ),
-    [bind, bubbleRadius, data, isSelf, messengerStyle, onLongPress, onOpen, pressing, replyPreview, selected],
+    [
+      bind,
+      bubbleRadius,
+      data,
+      decorativeVariant,
+      isSelf,
+      messengerStyle,
+      onLongPress,
+      onOpen,
+      pressing,
+      replyPreview,
+      selected,
+      _id,
+    ],
   )
 
   const showAvatarVisual = showAvatar && showAvatarColumn

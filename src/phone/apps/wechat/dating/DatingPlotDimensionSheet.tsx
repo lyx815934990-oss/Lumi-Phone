@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { CSSProperties } from 'react'
 import { ChevronDown, Copy, Loader2, Timer } from 'lucide-react'
 import { BottomSheet } from '../../../../storyRpg/components/ui/BottomSheet'
@@ -6,8 +6,14 @@ import { WeChatCenterToast } from '../WeChatCenterToast'
 import { copyTextToClipboard } from '../../../utils/copyToClipboard'
 import { formatApiClientError } from '../addFriend/friendRequestApiError'
 import {
+  DATING_IF_RECENT_AI_ROUNDS_DEFAULT,
+  DATING_IF_RECENT_AI_ROUNDS_MAX,
+  DATING_IF_RECENT_AI_ROUNDS_MIN,
   DATING_PLOT_DIMENSION_LENGTH_MAX,
+  clampDatingIfRecentAiRounds,
+  normalizeDatingIfInjectOptions,
   parsePlotDimensionLengthTarget,
+  type DatingIfInjectOptions,
   type NarrativePerspective,
   type PlotDimensionKind,
   type PlotDimensionOutputFormat,
@@ -21,6 +27,10 @@ import {
   type DimensionTruncateContinueAsk,
   type DimensionTruncateContinueAskInfo,
 } from './datingPlotDimensionAi'
+import {
+  getDatingPlotDimensionStreamDraft,
+  subscribeDatingPlotDimensionStreamDraft,
+} from './datingPlotDimensionStreamDraft'
 import { formatPlotGenerationDurationLabel } from './plotStoryTimeLabel'
 import { PlotRichParagraph } from './plotRichText'
 import { SandboxedHtmlFrame } from '../../../../storyRpg/components/feed/SandboxedHtmlFrame'
@@ -29,12 +39,16 @@ import { countWordsExcludingPunct } from '../../../../storyRpg/utils/wordCount'
 type Props = {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** 当前约会角色 id，用于订阅流式草稿 */
+  characterId?: string
   plot: PlotItem | null
   kind: PlotDimensionKind
   perspective: NarrativePerspective
   defaultLengthTarget: number
   /** IF 面板默认格式（来自存档） */
   defaultOutputFormat?: PlotDimensionOutputFormat
+  /** IF 可选上下文勾选（来自存档） */
+  defaultIfInjectOptions?: DatingIfInjectOptions | null
   onGenerate: (params: {
     writingGuide: string
     lengthTargetChars: number
@@ -43,6 +57,7 @@ type Props = {
   }) => Promise<void>
   onPersistLengthTarget?: (chars: number) => void
   onPersistOutputFormat?: (format: PlotDimensionOutputFormat) => void
+  onPersistIfInjectOptions?: (opts: DatingIfInjectOptions) => void
   busy?: boolean
   themeStyle?: CSSProperties
 }
@@ -55,14 +70,17 @@ type ContinueAskState = {
 export function DatingPlotDimensionSheet({
   open,
   onOpenChange,
+  characterId = '',
   plot,
   kind,
   perspective: _perspective,
   defaultLengthTarget,
   defaultOutputFormat = 'prose',
+  defaultIfInjectOptions = null,
   onGenerate,
   onPersistLengthTarget,
   onPersistOutputFormat,
+  onPersistIfInjectOptions,
   busy = false,
   themeStyle,
 }: Props) {
@@ -72,10 +90,44 @@ export function DatingPlotDimensionSheet({
     return kind === 'parallel' ? plot.parallelEvent : plot.ifLine
   }, [kind, plot])
 
+  const draftCharId = characterId.trim()
+  const draftPlotId = String(plot?.id || '').trim()
+  const streamDraft = useSyncExternalStore(
+    subscribeDatingPlotDimensionStreamDraft,
+    () =>
+      draftCharId && draftPlotId
+        ? getDatingPlotDimensionStreamDraft(draftCharId, draftPlotId, kind)
+        : null,
+    () => null,
+  )
+  const streaming = busy && !!streamDraft
+  const streamPreviewBody = useMemo(() => {
+    if (!streamDraft) return ''
+    if (streamDraft.thinkingOnly) {
+      return streamDraft.rawAccum.trim() || streamDraft.chainOfThought
+        ? '（思维链生成中…）'
+        : '（准备生成…）'
+    }
+    return (
+      streamDraft.visibleContent ||
+      (streamDraft.rawAccum.trim() ? '（正文整理中…）' : '（准备生成…）')
+    )
+  }, [streamDraft])
+  const streamScrollRef = useRef<HTMLDivElement | HTMLPreElement | null>(null)
+  useEffect(() => {
+    if (!streaming) return
+    const el = streamScrollRef.current
+    if (!el) return
+    el.scrollTop = el.scrollHeight
+  }, [streaming, streamPreviewBody])
+
   const [writingGuide, setWritingGuide] = useState('')
   const [lengthDraft, setLengthDraft] = useState(String(defaultLengthTarget))
   const [outputFormat, setOutputFormat] = useState<PlotDimensionOutputFormat>(
     defaultOutputFormat === 'html' ? 'html' : 'prose',
+  )
+  const [ifInject, setIfInject] = useState(() =>
+    normalizeDatingIfInjectOptions(defaultIfInjectOptions),
   )
   const [copyToast, setCopyToast] = useState<string | null>(null)
   const [generateError, setGenerateError] = useState<string | null>(null)
@@ -83,6 +135,9 @@ export function DatingPlotDimensionSheet({
   const [htmlPane, setHtmlPane] = useState<'preview' | 'source'>('preview')
   /** 有正文时默认收起指引，把视觉重心留给正文 */
   const [composeOpen, setComposeOpen] = useState(true)
+  useEffect(() => {
+    if (streaming) setComposeOpen(false)
+  }, [streaming])
   /** 截断后续写确认 */
   const [continueAsk, setContinueAsk] = useState<ContinueAskState | null>(null)
   const copyToastTimerRef = useRef<number | null>(null)
@@ -141,14 +196,27 @@ export function DatingPlotDimensionSheet({
   }, [kind, htmlContent, hollowHtmlShell, artifact?.outputFormat, htmlSourceRaw])
 
   const displayContent = useMemo(() => {
+    if (streaming && streamPreviewBody.trim()) {
+      // HTML 流式阶段先当纯文本铺开，收齐后再进沙箱
+      return unwrapDimensionProseLineWraps(streamPreviewBody)
+    }
     if (htmlContent) return htmlContent
     // 旧空壳 / 被拒草稿：不要把整页标签当散文糊弄；留给提示条
     if (rejectedHtmlDraft) return ''
     return unwrapDimensionProseLineWraps(artifact?.content || '')
-  }, [htmlContent, rejectedHtmlDraft, artifact?.content])
-  const hasResult = Boolean(displayContent.trim()) || Boolean(rejectedHtmlDraft)
-  /** 仅 HTML 产物（可预览或被拒草稿）提供源码对照 */
-  const canInspectHtmlSource = Boolean(htmlContent || rejectedHtmlDraft)
+  }, [
+    streaming,
+    streamPreviewBody,
+    htmlContent,
+    rejectedHtmlDraft,
+    artifact?.content,
+  ])
+  const hasResult =
+    Boolean(displayContent.trim()) || Boolean(rejectedHtmlDraft) || (streaming && !!streamDraft)
+  /** 仅 HTML 产物（可预览或被拒草稿）提供源码对照；流式中不进沙箱 */
+  const canInspectHtmlSource = !streaming && Boolean(htmlContent || rejectedHtmlDraft)
+  const wantsHtmlOutput = kind === 'if' && (outputFormat === 'html' || artifact?.outputFormat === 'html')
+  const showStreamAsSource = streaming && wantsHtmlOutput && !!streamPreviewBody.trim()
 
   useEffect(() => {
     if (!open) {
@@ -172,11 +240,23 @@ export function DatingPlotDimensionSheet({
             ? 'html'
             : 'prose'
     setOutputFormat(fmt)
+    setIfInject(normalizeDatingIfInjectOptions(defaultIfInjectOptions))
     setGenerateError(null)
     setHtmlPane('preview')
     setComposeOpen(!body)
     prevContentLenRef.current = body.length
-  }, [open, kind, plot, defaultLengthTarget, defaultOutputFormat])
+  }, [open, kind, plot, defaultLengthTarget, defaultOutputFormat, defaultIfInjectOptions])
+
+  const patchIfInject = useCallback(
+    (patch: Partial<DatingIfInjectOptions>) => {
+      setIfInject((prev) => {
+        const next = normalizeDatingIfInjectOptions({ ...prev, ...patch })
+        onPersistIfInjectOptions?.(next)
+        return next
+      })
+    },
+    [onPersistIfInjectOptions],
+  )
 
   // 新 HTML 落库：可预览则回预览；被拒草稿直接打开源码方便复制
   useEffect(() => {
@@ -425,24 +505,35 @@ export function DatingPlotDimensionSheet({
             <div className="flex items-center justify-between gap-3 border-b border-[var(--sr-border)]/80 bg-[var(--sr-panel)] px-4 py-3">
               <div className="min-w-0">
                 <p className="font-[family-name:var(--sr-font-serif)] text-[16px] font-semibold tracking-wide text-[var(--sr-text)]">
-                  {canInspectHtmlSource
-                    ? htmlPane === 'source'
-                      ? 'HTML 源码'
-                      : htmlContent
-                        ? '网页预览'
-                        : '生成正文'
-                    : '生成正文'}
+                  {streaming
+                    ? showStreamAsSource
+                      ? 'HTML 生成中…'
+                      : '正文生成中…'
+                    : canInspectHtmlSource
+                      ? htmlPane === 'source'
+                        ? 'HTML 源码'
+                        : htmlContent
+                          ? '网页预览'
+                          : '生成正文'
+                      : '生成正文'}
                 </p>
                 <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--sr-text-muted)]">
                   <span className="font-mono text-[12px] tabular-nums text-[var(--sr-text-soft)]">
-                    {htmlPane === 'source' && htmlSourceRaw
-                      ? htmlSourceRaw.length
-                      : generatedWordCount}
+                    {streaming
+                      ? streamPreviewBody.length
+                      : htmlPane === 'source' && htmlSourceRaw
+                        ? htmlSourceRaw.length
+                        : generatedWordCount}
                     <span className="ml-0.5 text-[10px] text-[var(--sr-text-faint)]">
-                      {canInspectHtmlSource ? '字符' : htmlContent ? '字符' : '字'}
+                      {streaming || canInspectHtmlSource || htmlContent ? '字符' : '字'}
                     </span>
                   </span>
-                  {durationLabel ? (
+                  {streaming ? (
+                    <span className="inline-flex items-center gap-1 text-[var(--sr-gold)]">
+                      <Loader2 className="size-3 animate-spin" strokeWidth={1.75} aria-hidden />
+                      流式输出
+                    </span>
+                  ) : durationLabel ? (
                     <span className="inline-flex items-center gap-1">
                       <Timer className="size-3 opacity-70" strokeWidth={1.75} aria-hidden />
                       <span className="font-mono tabular-nums">{durationLabel}</span>
@@ -477,17 +568,33 @@ export function DatingPlotDimensionSheet({
                     </button>
                   </div>
                 ) : null}
-                <button
-                  type="button"
-                  onClick={() => void handleCopyBody()}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--sr-gold)]/15 px-3 py-1.5 text-[12px] font-medium text-[var(--sr-text)] transition hover:bg-[var(--sr-gold)]/25"
-                >
-                  <Copy className="size-3.5" strokeWidth={1.75} aria-hidden />
-                  复制
-                </button>
+                {!streaming ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyBody()}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--sr-gold)]/15 px-3 py-1.5 text-[12px] font-medium text-[var(--sr-text)] transition hover:bg-[var(--sr-gold)]/25"
+                  >
+                    <Copy className="size-3.5" strokeWidth={1.75} aria-hidden />
+                    复制
+                  </button>
+                ) : null}
               </div>
             </div>
-            {canInspectHtmlSource && htmlPane === 'source' ? (
+            {showStreamAsSource ? (
+              <div className="border-t border-[var(--sr-border)]/60 bg-[#0f1115]">
+                <p className="border-b border-white/10 px-3 py-2 text-[10px] leading-relaxed text-white/55">
+                  流式源码预览（收齐后切网页预览）
+                </p>
+                <pre
+                  ref={(el) => {
+                    streamScrollRef.current = el
+                  }}
+                  className="max-h-[min(72dvh,720px)] overflow-auto overscroll-contain px-3 py-3 font-mono text-[11px] leading-[1.55] whitespace-pre-wrap break-words text-[#d7dde8]"
+                >
+                  {streamPreviewBody || '（等待首字…）'}
+                </pre>
+              </div>
+            ) : canInspectHtmlSource && htmlPane === 'source' ? (
               <div className="border-t border-[var(--sr-border)]/60 bg-[#0f1115]">
                 <p className="border-b border-white/10 px-3 py-2 text-[10px] leading-relaxed text-white/55">
                   落库原文（消毒前）。若源码本身缺样式/棋盘，是生成问题；源码正常但预览怪，才是容器问题。
@@ -501,7 +608,7 @@ export function DatingPlotDimensionSheet({
                   {htmlSourceRaw || '（无源码）'}
                 </pre>
               </div>
-            ) : htmlContent ? (
+            ) : htmlContent && !streaming ? (
               <div className="isolate overflow-hidden border-t border-[var(--sr-border)]/60 bg-transparent">
                 <SandboxedHtmlFrame
                   html={htmlContent}
@@ -512,15 +619,26 @@ export function DatingPlotDimensionSheet({
                 />
               </div>
             ) : (
-              <div className="sr-prose sr-prose-selectable max-h-[min(58dvh,480px)] overflow-y-auto overscroll-contain bg-[var(--sr-panel)] px-4 py-4 text-[15px] leading-[1.85]">
+              <div
+                ref={(el) => {
+                  streamScrollRef.current = el
+                }}
+                className="sr-prose sr-prose-selectable max-h-[min(58dvh,480px)] overflow-y-auto overscroll-contain bg-[var(--sr-panel)] px-4 py-4 leading-[1.85] [&_.lumi-emotion-status-card]:font-[family-name:var(--sr-font-serif)]"
+              >
                 <PlotRichParagraph
-                  content={displayContent}
-                  plainDialogue
-                  dialogueTranslations={artifact?.dialogueTranslations}
-                  innerOsTranslations={artifact?.innerOsTranslations}
+                  content={displayContent || (streaming ? '（准备生成…）' : '')}
+                  dialogueTranslations={streaming ? undefined : artifact?.dialogueTranslations}
+                  innerOsTranslations={streaming ? undefined : artifact?.innerOsTranslations}
                 />
               </div>
             )}
+          </section>
+        ) : streaming ? (
+          <section className="flex min-h-[min(28dvh,200px)] flex-col items-center justify-center gap-2 rounded-[18px] border border-dashed border-[var(--sr-gold)]/40 bg-[var(--sr-panel)]/50 px-5 py-10 text-center">
+            <Loader2 className="size-5 animate-spin text-[var(--sr-gold)]" strokeWidth={1.75} aria-hidden />
+            <p className="font-[family-name:var(--sr-font-serif)] text-[17px] tracking-wide text-[var(--sr-text-soft)]">
+              正在连接流式输出…
+            </p>
           </section>
         ) : (
           <section className="flex min-h-[min(28dvh,200px)] flex-col items-center justify-center rounded-[18px] border border-dashed border-[var(--sr-border)] bg-[var(--sr-panel)]/50 px-5 py-10 text-center">
@@ -620,6 +738,125 @@ export function DatingPlotDimensionSheet({
                       ? 'HTML 模式不限字数，须输出完整闭合的 HTML 文件（避免半截 style）。'
                       : '纯文本模式写假设剧情正文，不当网页渲染。'}
                   </p>
+                </div>
+              ) : null}
+
+              {kind === 'if' ? (
+                <div className="space-y-2.5 rounded-[12px] border border-[var(--sr-border)] bg-[var(--sr-panel-elevated)]/70 px-3 py-2.5">
+                  <p className="text-[11px] font-medium text-[var(--sr-text-soft)]">可选上下文</p>
+                  <p className="text-[10px] leading-relaxed text-[var(--sr-text-faint)]">
+                    固定已注入：char/user 完整人设与世界书、全局档案室、人生账本、文心线下提示词（或系统默认）。下方按需勾选。
+                  </p>
+
+                  <label className="flex items-start gap-2 text-[12px] text-[var(--sr-text)]">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={ifInject.onlineRecentEnabled}
+                      onChange={(e) => patchIfInject({ onlineRecentEnabled: e.target.checked })}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block">参考最近线上私聊</span>
+                      {ifInject.onlineRecentEnabled ? (
+                        <span className="mt-1.5 flex items-center gap-2 text-[11px] text-[var(--sr-text-muted)]">
+                          AI 轮数
+                          <input
+                            type="number"
+                            inputMode="numeric"
+                            min={DATING_IF_RECENT_AI_ROUNDS_MIN}
+                            max={DATING_IF_RECENT_AI_ROUNDS_MAX}
+                            value={ifInject.onlineRecentAiRounds}
+                            onChange={(e) =>
+                              patchIfInject({
+                                onlineRecentAiRounds: clampDatingIfRecentAiRounds(
+                                  e.target.value,
+                                  DATING_IF_RECENT_AI_ROUNDS_DEFAULT,
+                                ),
+                              })
+                            }
+                            className="h-7 w-16 rounded-[8px] border border-[var(--sr-border)] bg-[var(--sr-panel)] px-2 font-mono text-[12px] tabular-nums outline-none"
+                          />
+                          <span className="text-[10px] text-[var(--sr-text-faint)]">
+                            （不含用户轮）
+                          </span>
+                        </span>
+                      ) : null}
+                    </span>
+                  </label>
+
+                  <label className="flex items-start gap-2 text-[12px] text-[var(--sr-text)]">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={ifInject.offlineRecentEnabled}
+                      onChange={(e) => patchIfInject({ offlineRecentEnabled: e.target.checked })}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block">参考最近线下剧情</span>
+                      {ifInject.offlineRecentEnabled ? (
+                        <span className="mt-1.5 flex flex-col gap-1.5 text-[11px] text-[var(--sr-text-muted)]">
+                          <span className="flex items-center gap-2">
+                            AI 轮数
+                            <input
+                              type="number"
+                              inputMode="numeric"
+                              min={DATING_IF_RECENT_AI_ROUNDS_MIN}
+                              max={DATING_IF_RECENT_AI_ROUNDS_MAX}
+                              value={ifInject.offlineRecentAiRounds}
+                              onChange={(e) =>
+                                patchIfInject({
+                                  offlineRecentAiRounds: clampDatingIfRecentAiRounds(
+                                    e.target.value,
+                                    DATING_IF_RECENT_AI_ROUNDS_DEFAULT,
+                                  ),
+                                })
+                              }
+                              className="h-7 w-16 rounded-[8px] border border-[var(--sr-border)] bg-[var(--sr-panel)] px-2 font-mono text-[12px] tabular-nums outline-none"
+                            />
+                          </span>
+                          <span className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => patchIfInject({ offlineRecentMode: 'full_text' })}
+                              className={`rounded-full px-2.5 py-1 text-[11px] ${
+                                ifInject.offlineRecentMode === 'full_text'
+                                  ? 'bg-[var(--sr-gold)]/20 text-[var(--sr-text)]'
+                                  : 'border border-[var(--sr-border)] text-[var(--sr-text-muted)]'
+                              }`}
+                            >
+                              原文
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => patchIfInject({ offlineRecentMode: 'summary' })}
+                              className={`rounded-full px-2.5 py-1 text-[11px] ${
+                                ifInject.offlineRecentMode === 'summary'
+                                  ? 'bg-[var(--sr-gold)]/20 text-[var(--sr-text)]'
+                                  : 'border border-[var(--sr-border)] text-[var(--sr-text-muted)]'
+                              }`}
+                            >
+                              摘要
+                            </button>
+                          </span>
+                        </span>
+                      ) : null}
+                    </span>
+                  </label>
+
+                  <label className="flex items-start gap-2 text-[12px] text-[var(--sr-text)]">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={ifInject.npcNetworkEnabled}
+                      onChange={(e) => patchIfInject({ npcNetworkEnabled: e.target.checked })}
+                    />
+                    <span>
+                      <span className="block">NPC 人脉完整人设</span>
+                      <span className="mt-0.5 block text-[10px] text-[var(--sr-text-faint)]">
+                        注入圈内配角档案与关系边，避免写配角 OOC
+                      </span>
+                    </span>
+                  </label>
                 </div>
               ) : null}
 

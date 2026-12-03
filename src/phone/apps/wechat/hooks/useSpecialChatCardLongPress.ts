@@ -22,9 +22,11 @@ export function useSpecialChatCardLongPress(
     onLongPress: () => handleLongPress(),
   })
 
+  /** 选中态的 1.04 放大由 MessageItem `isActionFocused` 统一处理，这里只做按下反馈 */
   const pressStyle = {
     transform: pressing && !selected ? 'scale(0.98)' : 'scale(1)',
     opacity: pressing && !selected ? 0.92 : 1,
+    transition: 'transform 160ms ease, opacity 160ms ease',
   } as const
 
   return { anchorRef, bind, pressStyle }

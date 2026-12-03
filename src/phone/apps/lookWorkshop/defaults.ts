@@ -67,7 +67,7 @@ function side(bg: string, text: string): BubbleSideDraft {
     avatarBorderColor: 'rgba(0,0,0,0.08)',
     avatarBorderWidth: 0,
     avatarEdgeInsetPx: 24,
-    avatarSizePx: 40,
+    avatarSizePx: 48,
     avatarPlaceholderColor: '#D4D4D4',
     avatarRotateDeg: 0,
     avatarBubbleYPct: 0,

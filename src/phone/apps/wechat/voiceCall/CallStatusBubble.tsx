@@ -53,10 +53,11 @@ export function CallStatusBubble({
         className={
           twitterStyle
             ? 'flex items-center gap-2 rounded-full px-3 py-1.5'
-            : 'flex items-center gap-2 rounded-[14px] px-3 py-2'
+            : 'flex h-12 w-[180px] max-w-full items-center gap-2 rounded-[14px] px-3'
         }
         style={{
           background: 'var(--wx-special-call-bg, var(--wx-other-bubble-bg, #f2f2f7))',
+          border: '1px solid var(--wx-special-call-border, transparent)',
           color: mutedMissed
             ? 'var(--wx-special-call-muted, #536471)'
             : 'var(--wx-special-call-text, var(--wx-other-bubble-text, rgba(28,28,30,0.75)))',
@@ -64,7 +65,7 @@ export function CallStatusBubble({
       >
         <Phone
           data-wx-special-part="icon"
-          className="size-4 shrink-0"
+          className="size-6 shrink-0"
           style={{ color: 'color-mix(in oklab, currentColor 88%, transparent)' }}
         />
         <div data-wx-special-part="label" className={twitterStyle ? 'text-[13px]' : 'text-[14px]'}>

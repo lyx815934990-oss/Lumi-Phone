@@ -32,6 +32,8 @@ export type WeChatImageGenUiPatch = {
   imageGenPending?: boolean
   imageGenAwaitingConfirm?: boolean
   imageGenFailed?: boolean
+  /** 「保存并生成」改过的英文提示词；须同步进内存，否则重开编辑器仍读旧值 */
+  imageGenPrompt?: string
 }
 
 /** 跨 ChatRoom 重挂载与生图回调的全局 UI patch；生图预览直接 setState，聊天室靠此兜底 */

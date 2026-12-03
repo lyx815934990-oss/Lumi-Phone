@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, Pipette, UserRound } from 'lucide-react'
+import { ElasticCapsuleSwitch } from '../../../components/ElasticCapsuleSwitch'
 import { useHomeBuildStore } from '../store'
 import { PAPER_DOLL_3D_RECOMMENDED, PAPER_DOLL_3D_TOOLS, resolvePaperDollImageUrl } from '../paperDoll'
 import {
@@ -118,15 +119,16 @@ export function CharacterStudioPage() {
             <span className="font-medium">漫游纸片人</span>
             <label className="flex items-center gap-2 text-[11px] text-[var(--hb-mist)]">
               显示
-              <button
-                type="button"
-                role="switch"
-                aria-checked={paperDollEnabled}
-                className={`hb-walk-switch ${paperDollEnabled ? 'is-on' : ''}`}
-                onClick={() => setPaperDollEnabled((v) => !v)}
-              >
-                <span className="hb-walk-switch-knob" />
-              </button>
+              <ElasticCapsuleSwitch
+                checked={paperDollEnabled}
+                onChange={setPaperDollEnabled}
+                width={34}
+                height={20}
+                thumbSize={16}
+                thumbInset={2}
+                onColor="rgba(56, 140, 210, 0.85)"
+                offColor="rgba(255, 255, 255, 0.18)"
+              />
             </label>
           </div>
 
@@ -149,15 +151,16 @@ export function CharacterStudioPage() {
 
           <div className="flex items-center justify-between text-[11px] text-[var(--hb-mist)]">
             <span>色度抠图</span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={chroma.enabled}
-              className={`hb-walk-switch ${chroma.enabled ? 'is-on' : ''}`}
-              onClick={() => patchChroma({ enabled: !chroma.enabled })}
-            >
-              <span className="hb-walk-switch-knob" />
-            </button>
+            <ElasticCapsuleSwitch
+              checked={chroma.enabled}
+              onChange={(next) => patchChroma({ enabled: next })}
+              width={34}
+              height={20}
+              thumbSize={16}
+              thumbInset={2}
+              onColor="rgba(56, 140, 210, 0.85)"
+              offColor="rgba(255, 255, 255, 0.18)"
+            />
           </div>
 
           {chroma.enabled ? (

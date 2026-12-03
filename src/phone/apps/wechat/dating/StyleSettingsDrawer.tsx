@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { X } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { ElasticCapsuleSwitch } from '../../../components/ElasticCapsuleSwitch'
 import type { DatingStyleTuning } from './styleTuningStorage'
 import { loadDatingStyleTuning, saveDatingStyleTuning } from './styleTuningStorage'
 import {
@@ -105,22 +106,18 @@ export function StyleSettingsDrawer({ open, characterId, onClose, onSaved }: Pro
                     与私聊同一开关：优先对齐私藏侧写口头禅/语言风格；只染对白语感，人设不变。线上线下同步。
                   </p>
                 </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={mimicUserSpeakingStyle}
+                <ElasticCapsuleSwitch
+                  checked={mimicUserSpeakingStyle}
                   disabled={mimicSaving}
-                  onClick={toggleMimic}
-                  className={`relative mt-0.5 h-7 w-12 shrink-0 rounded-full transition-colors ${
-                    mimicUserSpeakingStyle ? 'bg-stone-900' : 'bg-stone-300'
-                  } ${mimicSaving ? 'opacity-60' : ''}`}
-                >
-                  <span
-                    className={`absolute top-0.5 size-6 rounded-full bg-white shadow transition-transform ${
-                      mimicUserSpeakingStyle ? 'translate-x-[22px]' : 'translate-x-0.5'
-                    }`}
-                  />
-                </button>
+                  onToggle={toggleMimic}
+                  className="mt-0.5"
+                  width={48}
+                  height={28}
+                  thumbSize={24}
+                  thumbInset={2}
+                  onColor="#1c1917"
+                  offColor="#d6d3d1"
+                />
               </div>
               <div>
                 <label className="text-[12px] font-medium text-stone-600">目标文风描述（Style Prompt）</label>

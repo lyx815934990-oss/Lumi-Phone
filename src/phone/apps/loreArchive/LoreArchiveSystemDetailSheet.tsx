@@ -1,5 +1,6 @@
 import { Lock } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
+import { ElasticCapsuleSwitch } from '../../components/ElasticCapsuleSwitch'
 import { LA, LA_FONT_CN, LA_FONT_EN, laEase } from './loreArchiveTheme'
 import type { LoreArchiveBuiltinPresetMeta } from '../../worldbook/loreArchiveBuiltinPresets'
 import type { ArchiveWorldbookPriorityTier } from '../../worldbook/loreArchiveTypes'
@@ -188,26 +189,17 @@ export function LoreArchiveSystemDetailSheet({
               <span className="text-[15px] font-medium" style={{ color: LA.ink }}>
                 启用此世界书
               </span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={enabled}
+              <ElasticCapsuleSwitch
+                checked={enabled}
                 aria-label="启用此世界书"
-                onClick={() => onToggle(!enabled)}
-                className="relative h-8 w-[52px] shrink-0 rounded-full"
-                style={{
-                  background: enabled ? LA.amber : LA.hairline,
-                  transition: 'background 150ms ease',
-                }}
-              >
-                <span
-                  className="absolute top-0.5 h-7 w-7 rounded-full bg-white shadow-sm"
-                  style={{
-                    left: enabled ? 'calc(100% - 1.75rem - 2px)' : '2px',
-                    transition: 'left 150ms ease',
-                  }}
-                />
-              </button>
+                onChange={onToggle}
+                onColor={LA.amber}
+                offColor={LA.hairline}
+                thumbSize={28}
+                thumbInset={2}
+                height={32}
+                width={52}
+              />
             </div>
           </motion.div>
         </>

@@ -130,25 +130,35 @@ export function CallingScreen({
         </header>
 
         <main className="relative z-[1] flex min-h-0 flex-1 flex-col items-center justify-center px-6 pb-8">
-          {avatar ? (
-            <img
-              src={avatar}
-              alt=""
-              className="h-[120px] w-[120px] rounded-full object-cover"
-              style={{ border: '2px solid #fff', boxShadow: '0 12px 36px rgba(0,0,0,0.28)' }}
-            />
-          ) : (
-            <div
-              className="flex h-[120px] w-[120px] items-center justify-center rounded-full text-[36px] font-semibold text-white/50"
-              style={{ border: '2px solid #fff', background: 'rgba(255,255,255,0.08)' }}
-            >
-              {peerName.slice(0, 1)}
-            </div>
-          )}
+          <div
+            className="relative flex h-24 w-24 items-center justify-center rounded-full"
+            style={{
+              animation: phase === 'waiting' ? 'vc-avatar-ring 2s ease-in-out infinite' : undefined,
+            }}
+          >
+            {avatar ? (
+              <img
+                src={avatar}
+                alt=""
+                className="h-24 w-24 rounded-full object-cover"
+                style={{ border: '2px solid #fff', boxShadow: '0 12px 36px rgba(0,0,0,0.28)' }}
+              />
+            ) : (
+              <div
+                className="flex h-24 w-24 items-center justify-center rounded-full text-[36px] font-semibold text-white/50"
+                style={{ border: '2px solid #fff', background: 'rgba(255,255,255,0.08)' }}
+              >
+                {peerName.slice(0, 1)}
+              </div>
+            )}
+          </div>
           <p className="mt-5 text-[20px] font-semibold text-white">{peerName}</p>
           <p
-            className="mt-2 text-[14px] text-white/70"
-            style={{ animation: phase === 'waiting' ? 'vc-status-breathe 2s ease-in-out infinite' : undefined }}
+            className="mt-2 text-[14px]"
+            style={{
+              color: 'var(--wx-special-call-muted, rgba(255,255,255,0.7))',
+              animation: phase === 'waiting' ? 'vc-status-breathe 2s ease-in-out infinite' : undefined,
+            }}
           >
             正在等待对方接听…
           </p>
@@ -175,6 +185,14 @@ export function CallingScreen({
           @keyframes vc-status-breathe {
             0%, 100% { opacity: 0.55; }
             50% { opacity: 0.92; }
+          }
+          @keyframes vc-avatar-ring {
+            0%, 100% {
+              box-shadow: 0 0 0 0 color-mix(in srgb, var(--wx-special-call-accent, #FF7EC8) 45%, transparent);
+            }
+            50% {
+              box-shadow: 0 0 0 14px color-mix(in srgb, var(--wx-special-call-accent, #FF7EC8) 0%, transparent);
+            }
           }
         `}</style>
       </motion.div>

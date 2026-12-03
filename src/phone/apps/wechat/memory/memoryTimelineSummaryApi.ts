@@ -23,18 +23,21 @@ export function resolveTimelineSummaryApiCredentials(
 
 /**
  * 合并聊天主配置与记忆设置，得到剧情摘要表实际使用的 ApiConfig。
- * 专用接口开启时 url/key 走专用项；modelId 优先 memoryTimelineSummaryModelId，否则回落聊天主模型。
+ * 专用接口开启时：只用专用 url/key，且必须单独选 `memoryTimelineSummaryModelId`（禁止悄悄回落聊天主模型）。
+ * 沿用主接口时：优先线下摘要模型，未选再回落聊天主模型。
  */
 export function resolveTimelineSummaryApiConfigFromSettings(
   settings: MemorySettingsRow,
   chatFallback: ApiConfigCore | null | undefined,
 ): ApiConfig | null {
+  const useDedicated = settings.memoryTimelineSummaryUseDedicatedApi === true
   const cred = resolveTimelineSummaryApiCredentials(settings, chatFallback)
   if (!cred) return null
+  const dedicatedModel = settings.memoryTimelineSummaryModelId?.trim() || ''
   const modelId = (
-    settings.memoryTimelineSummaryModelId?.trim() ||
-    chatFallback?.modelId?.trim() ||
-    ''
+    useDedicated
+      ? dedicatedModel
+      : dedicatedModel || chatFallback?.modelId?.trim() || ''
   ).trim()
   if (!modelId) return null
   return {
@@ -45,6 +48,8 @@ export function resolveTimelineSummaryApiConfigFromSettings(
       chatFallback && 'modelList' in chatFallback && Array.isArray(chatFallback.modelList)
         ? chatFallback.modelList
         : [],
+    // 线下摘要固定整包；勿继承聊天主接口的 streamEnabled
+    streamEnabled: false,
   }
 }
 

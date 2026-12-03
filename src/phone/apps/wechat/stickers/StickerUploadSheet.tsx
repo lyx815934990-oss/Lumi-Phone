@@ -330,8 +330,8 @@ export function StickerUploadSheet({ open, onClose, onSave }: Props) {
                   />
                   <div className="mt-2 inline-flex items-center gap-1 border border-[#eee] bg-white px-2 py-1 text-[11px] text-gray-600">
                     <Sparkles className="size-3" />
-                    AI 预览：用户发送了一个表情包：[{previewUrl || '图片链接'}] (描述：
-                    {(tab === 'link' ? singleLinkRow?.description : description) || '...'})
+                    AI 侧标注预览：[表情包]{' '}
+                    {(tab === 'link' ? singleLinkRow?.description : description) || '…'}
                   </div>
                 </label>
               </>

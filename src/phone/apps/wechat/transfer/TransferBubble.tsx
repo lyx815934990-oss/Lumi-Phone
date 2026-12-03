@@ -1,16 +1,25 @@
 import { Check, RotateCcw } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import type { LumiTransferRecord } from './lumiTransferStorage'
 import { getLumiTransferFresh } from './lumiTransferStorage'
 import {
   ImessageApplePayCashCard,
   TalkmakerPayCard,
+  LinePayCard,
   TelegramInvoiceCard,
   type MessengerBubbleStyle,
 } from '../wechatMessengerSpecialBubbles'
 import { WechatTransferBubbleFace } from '../wechatBubbleWechatUi'
 import { CssTransferShell } from '../cssSkinShells'
+import { DessertMenuTransferBubbleFace } from '../dessertMenuPayUi'
+import { MorandiFogTransferBubbleFace } from '../morandiFogPayUi'
+import { PopComicTransferBubbleFace } from '../popComicPayUi'
+import { SakuraStoryTransferBubbleFace } from '../sakuraStoryPayUi'
+import { PureBlackTransferBubbleFace } from '../pureBlackPayUi'
+import { DiscordTransferBubbleFace } from '../discordPayUi'
+import { SummerPoolTransferBubbleFace } from '../summerPoolPayUi'
+import { Y2kJellyTransferBubbleFace } from '../y2kJellyPayUi'
 
 export type TransferBubbleVisualStatus = 'pending' | 'accepted' | 'returned'
 
@@ -40,21 +49,139 @@ export function TransferBubbleFace({
   remark,
   perspective = 'incoming',
   messengerStyle = 'lumi',
+  decorativeVariant,
   onAction,
   replyPreview,
   replyIsSelf,
 }: TransferBubbleFaceProps & {
   messengerStyle?: MessengerBubbleStyle
+  decorativeVariant?:
+    | 'y2k-jelly'
+    | 'dessert-menu'
+    | 'summer-pool'
+    | 'morandi-fog'
+    | 'sakura-story'
+    | 'pure-black'
+    | 'discord'
+    | 'pop-comic'
+    | null
   onAction?: () => void
   replyPreview?: { senderName: string; content: string; onClick?: () => void }
   replyIsSelf?: boolean
 }) {
+  // hooks 必须在所有 early return 之前：装饰主题 ↔ 微信切换时否则会触发
+  // "Rendered fewer hooks than expected"
+  const cardRef = useRef<HTMLDivElement>(null)
+  const [zhLocale, setZhLocale] = useState(false)
+  useLayoutEffect(() => {
+    const el = cardRef.current
+    if (!el) return
+    setZhLocale(getComputedStyle(el).getPropertyValue('--wx-special-locale').trim() === 'zh')
+  }, [])
+
+  if (decorativeVariant === 'y2k-jelly') {
+    return (
+      <Y2kJellyTransferBubbleFace
+        status={status}
+        amountYuan={amountYuan}
+        remark={remark}
+        perspective={perspective}
+      />
+    )
+  }
+
+  if (decorativeVariant === 'dessert-menu') {
+    return (
+      <DessertMenuTransferBubbleFace
+        status={status}
+        amountYuan={amountYuan}
+        remark={remark}
+        perspective={perspective}
+      />
+    )
+  }
+
+  if (decorativeVariant === 'summer-pool') {
+    return (
+      <SummerPoolTransferBubbleFace
+        status={status}
+        amountYuan={amountYuan}
+        remark={remark}
+        perspective={perspective}
+      />
+    )
+  }
+
+  if (decorativeVariant === 'morandi-fog') {
+    return (
+      <MorandiFogTransferBubbleFace
+        status={status}
+        amountYuan={amountYuan}
+        remark={remark}
+        perspective={perspective}
+      />
+    )
+  }
+
+  if (decorativeVariant === 'pure-black') {
+    return (
+      <PureBlackTransferBubbleFace
+        status={status}
+        amountYuan={amountYuan}
+        remark={remark}
+        perspective={perspective}
+      />
+    )
+  }
+  if (decorativeVariant === 'sakura-story') {
+    return (
+      <SakuraStoryTransferBubbleFace
+        status={status}
+        amountYuan={amountYuan}
+        remark={remark}
+        perspective={perspective}
+      />
+    )
+  }
+
+  if (decorativeVariant === 'discord') {
+    return (
+      <DiscordTransferBubbleFace
+        status={status}
+        amountYuan={amountYuan}
+        remark={remark}
+        perspective={perspective}
+      />
+    )
+  }
+
+  if (decorativeVariant === 'pop-comic') {
+    return (
+      <PopComicTransferBubbleFace
+        status={status}
+        amountYuan={amountYuan}
+        remark={remark}
+        perspective={perspective}
+      />
+    )
+  }
+
   if (messengerStyle === 'imessage') {
     return <ImessageApplePayCashCard amountYuan={amountYuan} remark={remark} />
   }
   if (messengerStyle === 'talkmaker') {
     return (
       <TalkmakerPayCard
+        amountYuan={amountYuan}
+        remark={remark}
+        status={status}
+        onAction={onAction}
+      />
+    )
+  }
+  if (messengerStyle === 'line') {
+    return (
+      <LinePayCard
         amountYuan={amountYuan}
         remark={remark}
         status={status}
@@ -127,17 +254,26 @@ export function TransferBubbleFace({
         ? 'shadow-[0_4px_12px_rgba(15,23,42,0.05)]'
         : 'shadow-[0_4px_15px_rgba(212,175,55,0.08)]'
 
+  const statusCn = pending
+    ? outgoing
+      ? '待收款'
+      : '待收款'
+    : accepted
+      ? '已收款'
+      : '已退还'
+
   return (
     <div
+      ref={cardRef}
       data-wx-msg-kind="transfer"
       data-wx-special-status={status}
-      className={`w-[min(240px,72vw)] max-w-full shrink-0 select-none text-left transition-opacity duration-150 ease-out ${
-        accepted ? 'opacity-60' : 'opacity-100'
+      className={`w-[min(220px,72vw)] max-w-full shrink-0 select-none text-left transition-opacity duration-150 ease-out ${
+        accepted || returned ? 'opacity-60' : 'opacity-100'
       }`}
     >
       <div
         data-wx-special-card
-        className={`rounded-[14px] border-l-2 pl-[14px] pr-3.5 py-3 transition-[background-color,box-shadow,border-color] duration-150 ease-out ${faceShadow} ${
+        className={`flex h-[84px] flex-col justify-center rounded-[14px] border-l-2 pl-[14px] pr-3.5 transition-[background-color,box-shadow,border-color] duration-150 ease-out ${faceShadow} ${
           returned ? 'bg-[#F9FAFB]' : ''
         }`}
         style={{
@@ -145,70 +281,53 @@ export function TransferBubbleFace({
           backgroundColor: returned ? undefined : 'var(--wx-special-tf-bg, #ffffff)',
         }}
       >
-        <p
-          data-wx-special-part="amount"
-          className={`text-[17px] tabular-nums tracking-tight transition-colors duration-300 ${
-            returned ? 'text-[#CBD5E1]' : ''
-          }`}
-          style={returned ? undefined : { color: 'var(--wx-special-tf-amount, #0f172a)' }}
-        >
-          {formatAmountLine(amountYuan)}
-        </p>
-        {r ? (
-          <p
-            data-wx-special-part="label"
-            className={`mt-1 truncate text-[11px] transition-colors duration-300 ${
-              returned ? 'text-[#CBD5E1]' : accepted ? 'text-[#94a3b8]' : ''
-            }`}
-            style={returned || accepted ? undefined : { color: 'var(--wx-special-tf-muted, #64748B)' }}
+        <div className="flex min-w-0 items-center gap-3">
+          <span
+            data-wx-special-part="icon"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
+            style={{ background: leftBarVar, color: '#fff' }}
           >
-            {r}
-          </p>
-        ) : null}
+            {pending ? (
+              <svg className="h-[18px] w-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2} aria-hidden>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M7 16l-4-4 4-4M17 8l4 4-4 4M3 12h18" />
+              </svg>
+            ) : accepted ? (
+              <Check className="size-5" strokeWidth={2.5} aria-hidden />
+            ) : (
+              <RotateCcw className="size-4.5" strokeWidth={2} aria-hidden />
+            )}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p
+              data-wx-special-part="amount"
+              className={`truncate text-[20px] font-bold tabular-nums tracking-tight transition-colors duration-300 ${
+                returned ? 'text-[#CBD5E1]' : ''
+              }`}
+              style={returned ? undefined : { color: 'var(--wx-special-tf-amount, #0f172a)' }}
+            >
+              {formatAmountLine(amountYuan)}
+            </p>
+            {r ? (
+              <p
+                data-wx-special-part="label"
+                className={`mt-0.5 truncate text-[12px] transition-colors duration-300 ${
+                  returned ? 'text-[#CBD5E1]' : accepted ? 'text-[#94a3b8]' : ''
+                }`}
+                style={returned || accepted ? undefined : { color: 'var(--wx-special-tf-muted, #64748B)' }}
+              >
+                {r}
+              </p>
+            ) : null}
+          </div>
+        </div>
 
         <div
           data-wx-special-part="status"
-          className={`mt-1.5 flex items-center gap-1.5 text-[11px] ${returned ? 'w-full justify-between text-[#64748B]' : 'text-[#475569]'}`}
+          className="mt-1.5 flex items-center justify-between border-t border-black/5 pt-1.5 text-[11px]"
+          style={{ color: 'var(--wx-special-tf-muted, #64748B)' }}
         >
-          {pending ? (
-            outgoing ? (
-              <>
-                <span className="font-medium">待对方收款</span>
-                <span className="text-[#94a3b8]">· Awaiting acceptance</span>
-              </>
-            ) : (
-              <>
-                <span className="font-medium">转账给您</span>
-                <span className="text-[#94a3b8]">· Transfer to you</span>
-              </>
-            )
-          ) : accepted ? (
-            outgoing ? (
-              <>
-                <span className="font-medium">对方已收款</span>
-                <span className="text-[#94a3b8]">· Received</span>
-                <Check className="size-3.5 shrink-0 text-[#94a3b8]" strokeWidth={2} aria-hidden />
-              </>
-            ) : (
-              <>
-                <span className="font-medium">已收款</span>
-                <span className="text-[#94a3b8]">· Accepted</span>
-                <Check className="size-3.5 shrink-0 text-[#94a3b8]" strokeWidth={2} aria-hidden />
-              </>
-            )
-          ) : outgoing ? (
-            <>
-              <span className="font-medium">对方已退还</span>
-              <span className="text-[#94a3b8]">· Returned</span>
-              <RotateCcw className="size-3.5 shrink-0 text-[#94a3b8]" strokeWidth={2} aria-hidden />
-            </>
-          ) : (
-            <>
-              <span className="font-medium">已退还</span>
-              <span className="text-[#94a3b8]">· Returned</span>
-              <RotateCcw className="size-3.5 shrink-0 text-[#94a3b8]" strokeWidth={2} aria-hidden />
-            </>
-          )}
+          <span>{zhLocale ? statusCn : pending ? (outgoing ? '待对方收款' : '转账给您') : accepted ? (outgoing ? '对方已收款' : '已收款') : outgoing ? '对方已退还' : '已退还'}</span>
+          <span>{zhLocale ? '转账' : 'Transfer'}</span>
         </div>
       </div>
     </div>
@@ -231,6 +350,7 @@ export function TransferBubble({
   onRefresh,
   perspective = 'incoming',
   messengerStyle = 'lumi',
+  decorativeVariant,
   onAction,
   replyPreview,
   replyIsSelf,
@@ -240,6 +360,16 @@ export function TransferBubble({
   onRefresh?: number
   perspective?: TransferBubblePerspective
   messengerStyle?: MessengerBubbleStyle
+  decorativeVariant?:
+    | 'y2k-jelly'
+    | 'dessert-menu'
+    | 'summer-pool'
+    | 'morandi-fog'
+    | 'sakura-story'
+    | 'pure-black'
+    | 'discord'
+    | 'pop-comic'
+    | null
   onAction?: () => void
   replyPreview?: { senderName: string; content: string; onClick?: () => void }
   replyIsSelf?: boolean
@@ -271,6 +401,7 @@ export function TransferBubble({
       {...face}
       perspective={perspective}
       messengerStyle={messengerStyle}
+      decorativeVariant={decorativeVariant}
       onAction={onAction}
       replyPreview={replyPreview}
       replyIsSelf={replyIsSelf}

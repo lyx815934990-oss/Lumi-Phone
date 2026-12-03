@@ -303,14 +303,6 @@ export function ApiConfigBlock({
           连接
         </p>
       ) : null}
-      {!asrMode ? (
-        <TextField
-          label="API URL"
-          value={config.apiUrl}
-          onChange={(v) => onChange({ ...config, apiUrl: v })}
-          placeholder="https://api.example.com/v1"
-        />
-      ) : null}
 
       {showWebsiteUrl && !asrMode ? (
         <TextField
@@ -318,6 +310,9 @@ export function ApiConfigBlock({
           value={config.websiteUrl ?? ''}
           onChange={(v) => onChange({ ...config, websiteUrl: v })}
           placeholder="控制台 / 文档网址"
+          name="api-website-url"
+          autoComplete="url"
+          inputMode="url"
           right={
             <button
               type="button"
@@ -338,24 +333,51 @@ export function ApiConfigBlock({
         />
       ) : null}
 
-      <TextField
-        label="API Key"
-        value={config.apiKey}
-        onChange={(v) => onChange({ ...config, apiKey: v })}
-        placeholder="sk-..."
-        type={keyVisible ? 'text' : 'password'}
-        right={
-          <button
-            type="button"
-            className="rounded-lg p-1.5 transition-all duration-200 ease-out hover:opacity-80"
-            onClick={() => setKeyVisible((v) => !v)}
-            style={{ color: apiTheme.subText }}
-            aria-label={keyVisible ? '隐藏 Key' : '显示 Key'}
-          >
-            {keyVisible ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-          </button>
-        }
-      />
+      {/*
+        URL + Key 紧邻，并用 username/password autocomplete：
+        点 API URL 时浏览器可弹出已保存账号密码并一键填入。
+      */}
+      <form
+        className="space-y-3"
+        autoComplete="on"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (showTest) void testConn()
+        }}
+      >
+        {!asrMode ? (
+          <TextField
+            label="API URL"
+            value={config.apiUrl}
+            onChange={(v) => onChange({ ...config, apiUrl: v })}
+            placeholder="https://api.example.com/v1"
+            name="username"
+            autoComplete="username"
+            inputMode="url"
+          />
+        ) : null}
+
+        <TextField
+          label="API Key"
+          value={config.apiKey}
+          onChange={(v) => onChange({ ...config, apiKey: v })}
+          placeholder="sk-..."
+          name="password"
+          autoComplete="current-password"
+          type={keyVisible ? 'text' : 'password'}
+          right={
+            <button
+              type="button"
+              className="rounded-lg p-1.5 transition-all duration-200 ease-out hover:opacity-80"
+              onClick={() => setKeyVisible((v) => !v)}
+              style={{ color: apiTheme.subText }}
+              aria-label={keyVisible ? '隐藏 Key' : '显示 Key'}
+            >
+              {keyVisible ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+            </button>
+          }
+        />
+      </form>
 
       {showTest ? (
         <button

@@ -101,6 +101,27 @@ import { resolvePublicImageUrl } from '../../../publicAssetUrl'
 import { wechatChatRoomBgFallbackColor, wechatChatRoomBgToStyle } from './wechatChatRoomBg'
 import { migrateMislabeledLumiDefaultBubble, resolveEffectiveChatInputBarForBubble, isTwitterXNightMode, isTwitterXPresetActive, isWechatClassicNightMode, isWechatClassicPresetActive } from './wechatBubblePresets'
 import {
+  DISCORD,
+  DiscordFontFaces,
+  DiscordReactionPickerSheet,
+  discordCssVars,
+  isDiscordNightMode,
+  isDiscordPresetActive,
+} from './wechatBubbleDiscordUi'
+import {
+  QQ_2008,
+  Qq2008FontFaces,
+  Qq2008MsgMeta,
+  Qq2008RightSidebar,
+  formatQq2008TimeLabel,
+  isQq2008PresetActive,
+} from './wechatBubbleQq2008Ui'
+import {
+  formatReactionsForAiHistory,
+  toggleMessageReaction,
+  type MessageReaction,
+} from './messageReactions'
+import {
   formatTwitterCenteredTimestamp,
   formatTwitterDmTime,
   TwitterBubbleTapTime,
@@ -411,7 +432,12 @@ import { notifyMemorySummaryAttempt } from './memory/memorySummaryRetry'
 import { parseWechatAccountPrivateConversationKey } from './wechatConversationKey'
 import { DanmakuOverlay } from './DanmakuOverlay'
 import { useWeChatCurrentTime } from './time/useWeChatCurrentTime'
-import { formatWeChatChatTimestamp, shouldRenderWeChatTimestamp } from './time/wechatTimeUtils'
+import {
+  formatDiscordDayTimestamp,
+  formatWeChatChatTimestamp,
+  shouldRenderWeChatDayDivider,
+  shouldRenderWeChatTimestamp,
+} from './time/wechatTimeUtils'
 import {
   WECHAT_GROUP_BOT_CHARACTER_ID,
   WECHAT_GROUP_USER_CHAR_ID,
@@ -476,6 +502,7 @@ import {
 import { WeChatCenterToast } from './WeChatCenterToast'
 import { WeChatConfirmDialog } from './WeChatConfirmDialog'
 import {
+  DISCORD_PLUS_MENU_HEIGHT_PX,
   PLUS_MENU_HEIGHT_PX,
   WeChatChatPlusMenuPanel,
   type WeChatPlusActionId,
@@ -744,7 +771,13 @@ import {
   shouldSkipDuplicateCharacterSticker,
   stickerTranscriptTextFromFields,
 } from './stickers/stickerAntiRepeat'
-import { stickerUrlToImagePayload, arrayBufferToBase64ForMedia } from './wechatStickerImagePayload'
+import {
+  stickerUrlToSendPayload,
+  toWeChatChatImageFromStickerPayload,
+  resolveWeChatChatImageSrc,
+  hasEmbeddedWeChatChatImage,
+  arrayBufferToBase64ForMedia,
+} from './wechatStickerImagePayload'
 import {
   isWechatBlockSendFailAwareNote,
   WECHAT_BLOCK_SYSTEM_NOTE_EVENT,
@@ -949,11 +982,11 @@ function itemsToTranscript(
   },
 ): ChatTranscriptTurn[] {
   const includeActionNarration = opts?.includeActionNarration === true
-  const miniGameMsgs = items
-    .filter((x): x is ChatMsg => x.kind === 'msg' && !!x.miniGameInvite)
+  const msgs = items.filter((x): x is ChatMsg => x.kind === 'msg')
+  const miniGameMsgs = msgs
+    .filter((m) => !!m.miniGameInvite)
     .map((m) => ({ id: m.id, from: m.from, miniGameInvite: m.miniGameInvite }))
-  return items
-    .filter((x): x is ChatMsg => x.kind === 'msg')
+  return msgs
     .map((m) => {
       const speakerLabel = opts?.groupSpeakerLabel?.(m)
       if (m.mutedMessageVisibleToModeratorsOnly) {
@@ -1207,6 +1240,15 @@ function itemsToTranscript(
         return { id: m.id, from: m.from, text: '（发送了一张图片）', replyTo: m.replyTo, speakerLabel }
       return { id: m.id, from: m.from, text: '', replyTo: m.replyTo, speakerLabel }
     })
+    .map((t, i) => {
+      if (t == null) return null
+      const anno = formatReactionsForAiHistory(msgs[i]!.reactions, {
+        characterLabel: t.speakerLabel || '对方',
+      })
+      if (!anno) return t
+      const body = String(t.text ?? '').trim()
+      return { ...t, text: body ? `${body}\n${anno}` : anno }
+    })
     .filter((t): t is NonNullable<typeof t> => t != null && !!String(t.text ?? '').trim())
 }
 
@@ -1457,6 +1499,7 @@ function mapWeChatMessagesToChatItems(msgs: WeChatChatMessage[]): ChatMsg[] {
       mutedMessageVisibleToModeratorsOnly: ext?.mutedMessageVisibleToModeratorsOnly === true,
       undeliveredDueToBlock: ext?.undeliveredDueToBlock === true,
       blockRejectIcon: ext?.blockRejectIcon === true,
+      reactions: Array.isArray(ext?.reactions) && ext.reactions.length ? ext.reactions : undefined,
     })
   }
   return mapped
@@ -1516,18 +1559,39 @@ function resolveSelfTransferAckBubblePerspective(
   return undefined
 }
 
-function rebuildChatItemsWithTimestamps(msgs: ChatMsg[], formatWxTimeLabel: (ts: number) => string, nowMs: number): ChatItem[] {
+function rebuildChatItemsWithTimestamps(
+  msgs: ChatMsg[],
+  formatWxTimeLabel: (ts: number) => string,
+  nowMs: number,
+  opts?: { mode?: 'gap' | 'day-divider' },
+): ChatItem[] {
+  const mode = opts?.mode === 'day-divider' ? 'day-divider' : 'gap'
   if (msgs.length === 0) {
-    return [{ id: `t-empty-${nowMs}`, kind: 'time', text: formatWxTimeLabel(nowMs) }]
+    return [
+      {
+        id: `t-empty-${nowMs}`,
+        kind: 'time',
+        text: mode === 'day-divider' ? formatDiscordDayTimestamp(nowMs, nowMs) : formatWxTimeLabel(nowMs),
+        variant: mode === 'day-divider' ? 'day-divider' : undefined,
+      },
+    ]
   }
   const next: ChatItem[] = []
   let lastShownTime: number | null = null
   for (const msg of msgs) {
-    if (shouldRenderWeChatTimestamp(lastShownTime, msg.timestamp)) {
+    const shouldShow =
+      mode === 'day-divider'
+        ? shouldRenderWeChatDayDivider(lastShownTime, msg.timestamp)
+        : shouldRenderWeChatTimestamp(lastShownTime, msg.timestamp)
+    if (shouldShow) {
       next.push({
         id: `t-${msg.id}-${msg.timestamp}`,
         kind: 'time',
-        text: formatWxTimeLabel(msg.timestamp),
+        text:
+          mode === 'day-divider'
+            ? formatDiscordDayTimestamp(msg.timestamp, nowMs)
+            : formatWxTimeLabel(msg.timestamp),
+        variant: mode === 'day-divider' ? 'day-divider' : undefined,
       })
       lastShownTime = msg.timestamp
     }
@@ -1633,6 +1697,23 @@ function normalizeQuoteTargetId(raw: string | undefined | null): string | undefi
   return id
 }
 
+/** Discord 主题：`反应 ❤️ wxm-…` / `贴纸反应 …` / `react …` */
+function parseReactMarker(raw: string): { emoji?: string; targetMessageId?: string } | null {
+  const line = stripMessageIdProtocolLeak(raw).trim()
+  if (!line) return null
+  const space = matchAnyDirectiveName(line, [WxCmd.react, '贴纸反应', 'react'])
+  if (!space) return null
+  const emojiRaw =
+    pickNamed(space, ['emoji', '表情']) || pickPositional(space, 0) || ''
+  const idRaw =
+    pickNamed(space, ['id', '消息', 'messageId']) || pickPositional(space, 1) || ''
+  const emoji = emojiRaw.trim()
+  const targetMessageId = normalizeQuoteTargetId(idRaw)
+  if (!emoji || !targetMessageId) return { emoji: undefined, targetMessageId: undefined }
+  // 协议行：无论是否合法都返回对象，便于调用方丢弃可见正文
+  return { emoji, targetMessageId }
+}
+
 function parseReplyMarker(raw: string): { replyMessageId?: string; text: string } {
   const line = stripMessageIdProtocolLeak(raw)
   if (!line) return { text: '' }
@@ -1714,6 +1795,7 @@ function bubbleLineNeedsSpecialBubbleHandler(line: string): boolean {
   if (!t) return false
   if (t === WECHAT_RECALL_ACTION_TOKEN) return true
   if (/^(?:语音\s+|\[语音\]|【语音】)/.test(t)) return true
+  if (parseReactMarker(t)) return true
   if (parseRedPacketDirective(t)) return true
   if (parseTransferDirective(t)) return true
   if (parseTransferIncomingActionDirective(t)) return true
@@ -2283,7 +2365,7 @@ type ChatMsg = {
   /** 剧情时间展示（有则时间分隔行优先显示，不展示系统/沉浸墙钟） */
   storyTimeLabel?: string
   replyTo?: WeChatReplyToMeta
-  images?: { base64: string; type: WeChatImageMime }[]
+  images?: { base64: string; type: WeChatImageMime; remoteUrl?: string }[]
   imageGenPending?: boolean
   imageGenAwaitingConfirm?: boolean
   imageGenFailed?: boolean
@@ -2350,9 +2432,11 @@ type ChatMsg = {
   undeliveredDueToBlock?: boolean
   /** 对方拒收：气泡旁红色感叹号 */
   blockRejectIcon?: boolean
+  /** Discord 主题：消息贴纸反应 */
+  reactions?: MessageReaction[]
 }
 
-type ChatTime = { id: string; kind: 'time'; text: string }
+type ChatTime = { id: string; kind: 'time'; text: string; variant?: 'day-divider' }
 
 /** 好友验证期与恢复私聊后的分界提示（仅界面，不落库） */
 type ChatVerificationBanner = { id: string; kind: 'fr-verify-banner'; text: string }
@@ -2824,8 +2908,10 @@ function preferResolvedImageGenChatMsg(dbMsg: ChatMsg, liveMsg: ChatMsg): ChatMs
     }
   }
 
-  const dbImg = dbMsg.images?.[0]?.base64?.trim()
-  const liveImg = liveMsg.images?.[0]?.base64?.trim()
+  const dbImg =
+    dbMsg.images?.[0]?.remoteUrl?.trim() || dbMsg.images?.[0]?.base64?.trim() || ''
+  const liveImg =
+    liveMsg.images?.[0]?.remoteUrl?.trim() || liveMsg.images?.[0]?.base64?.trim() || ''
   // 重新生成：内存已清空图并 pending，勿用尚未落库的 DB 旧图盖掉
   if (liveMsg.imageGenPending && !liveImg) {
     return mergeRedPacketOpened({
@@ -3063,6 +3149,7 @@ export function ChatRoomInner({
   onRequestForwardMessages: _onRequestForwardMessages,
   onMultiSelectModeChange,
   multiSelectExitSignal = 0,
+  voiceCallOpenSignal = 0,
   onOpenChatHistoryViewer,
   onOpenSendRedPacket,
   onNavigateRedPacketDetail,
@@ -3133,6 +3220,8 @@ export function ChatRoomInner({
   }) => void
   onMultiSelectModeChange?: (active: boolean) => void
   multiSelectExitSignal?: number
+  /** 顶栏「更多 › 通话」：递增后打开语音通话选择面板 */
+  voiceCallOpenSignal?: number
   /** 打开全屏聊天记录阅读器（由 WeChatApp 顶层渲染，覆盖顶栏） */
   onOpenChatHistoryViewer?: (payload: {
     data: WeChatChatHistoryPayload
@@ -3458,6 +3547,9 @@ export function ChatRoomInner({
     !cssSkinEngine && (bubbleTailStyle === 'telegram' || bubbleTailStyle === 'talkmaker')
   const showTimestamp =
     wechatTheme.timestampStyle !== 'hidden' && bubbleTailStyle !== 'telegram'
+  /** Discord：居中时间戳条改为跨日「年月日」分割线 */
+  const discordDayDividerTimestamps =
+    !cssSkinEngine && (bubbleTailStyle === 'discord' || isDiscordPresetActive(wechatTheme))
   const twitterDmActive = isTwitterXPresetActive(wechatTheme)
   const twitterDmNight = twitterDmActive && isTwitterXNightMode(wechatTheme)
   const wechatClassicNight = isWechatClassicNightMode(wechatTheme)
@@ -4051,6 +4143,8 @@ export function ChatRoomInner({
   /** 心语面板开关（与会话设置同步，驱动面板勾选态） */
   const [heartWhisperSyncEnabled, setHeartWhisperSyncEnabled] = useState(false)
   const [innerOsSyncEnabled, setInnerOsSyncEnabled] = useState(false)
+  /** 有译文时是否默认展开（与会话设置同步；以 ref 为准，设置变更时再批量展开） */
+  const translationAutoExpandRef = useRef(false)
   /** 气泡内心 OS 查看弹层 */
   const [innerOsView, setInnerOsView] = useState<null | {
     messageId: string
@@ -4096,11 +4190,33 @@ export function ChatRoomInner({
   const rebuildWithCurrentTime = useCallback(
     (msgs: ChatMsg[]) => {
       const sorted = [...msgs].sort(compareChatMsgByRevealOrder)
-      return rebuildChatItemsWithTimestamps(sorted, formatWxTimeLabel, getCurrentTimeMs())
+      return rebuildChatItemsWithTimestamps(sorted, formatWxTimeLabel, getCurrentTimeMs(), {
+        mode: discordDayDividerTimestamps ? 'day-divider' : 'gap',
+      })
     },
-    [formatWxTimeLabel, getCurrentTimeMs],
+    [discordDayDividerTimestamps, formatWxTimeLabel, getCurrentTimeMs],
   )
   const extractMessages = useCallback((list: ChatItem[]) => list.filter((it): it is ChatMsg => it.kind === 'msg'), [])
+
+  /** 切到 / 离开 Discord 主题时立刻按跨日分割线规则重建时间行（跳过首挂载，避免与 hydrate 抢跑） */
+  const rebuildWithCurrentTimeRef = useRef(rebuildWithCurrentTime)
+  rebuildWithCurrentTimeRef.current = rebuildWithCurrentTime
+  const extractMessagesRef = useRef(extractMessages)
+  extractMessagesRef.current = extractMessages
+  const prevDiscordDayDividerRef = useRef<boolean | null>(null)
+  useEffect(() => {
+    if (prevDiscordDayDividerRef.current === null) {
+      prevDiscordDayDividerRef.current = discordDayDividerTimestamps
+      return
+    }
+    if (prevDiscordDayDividerRef.current === discordDayDividerTimestamps) return
+    prevDiscordDayDividerRef.current = discordDayDividerTimestamps
+    setItems((prev) => {
+      const rebuilt = rebuildWithCurrentTimeRef.current(extractMessagesRef.current(prev))
+      itemsRef.current = rebuilt
+      return rebuilt
+    })
+  }, [discordDayDividerTimestamps])
   const buildChatItemsForAiTranscript = useCallback(
     (opts?: { keepPostUserAssistant?: boolean }): ChatItem[] => {
       const rows = aiContextDbMessagesRef.current
@@ -4278,8 +4394,12 @@ export function ChatRoomInner({
       const existingResolved = existing
         ? applyImageGenUiPatchToChatMsgIfAny(existing, mergeImageGenUiPatchMaps(pendingImageGenUiPatchesRef.current))
         : undefined
-      const existingImage = existingResolved?.images?.[0]?.base64?.trim()
-      const incomingImage = msg.images?.[0]?.base64?.trim()
+      const existingImage =
+        existingResolved?.images?.[0]?.remoteUrl?.trim() ||
+        existingResolved?.images?.[0]?.base64?.trim() ||
+        ''
+      const incomingImage =
+        msg.images?.[0]?.remoteUrl?.trim() || msg.images?.[0]?.base64?.trim() || ''
       if (existingImage && !incomingImage) {
         msg = {
           ...msg,
@@ -5661,6 +5781,7 @@ export function ChatRoomInner({
       }
       setHeartWhisperSyncEnabled(convSt?.heartWhisperSyncEnabled === true)
       setInnerOsSyncEnabled(convSt?.innerOsSyncEnabled === true)
+      translationAutoExpandRef.current = convSt?.translationAutoExpand === true
       const peerCid = (personaCharacterId?.trim() || conversationCharacterId.trim()) || undefined
       let msgsForWeChat = stripLegacyMeetImportedWeChatMessages(msgs, peerCid)
       {
@@ -6424,6 +6545,11 @@ export function ChatRoomInner({
   const [callingOpen, setCallingOpen] = useState(false)
   const [incomingCallOpen, setIncomingCallOpen] = useState(false)
   const [voiceCallOpen, setVoiceCallOpen] = useState(false)
+
+  useEffect(() => {
+    if (!voiceCallOpenSignal) return
+    setCallSheetOpen(true)
+  }, [voiceCallOpenSignal])
   /** 通话挂起：全屏页隐藏，保留会话并显示可拖动悬浮球 */
   const [callMinimized, setCallMinimized] = useState(false)
   const [voiceCallDetailSessionId, setVoiceCallDetailSessionId] = useState<string | null>(null)
@@ -6489,6 +6615,9 @@ export function ChatRoomInner({
   const [actionMessageText, setActionMessageText] = useState<string>('')
   const [actionMessageCanRecall, setActionMessageCanRecall] = useState(false)
   const [actionMessageModeratorRecall, setActionMessageModeratorRecall] = useState(false)
+  const [discordReactPickerOpen, setDiscordReactPickerOpen] = useState(false)
+  const [discordReactTargetId, setDiscordReactTargetId] = useState<string | null>(null)
+  const [discordReactAnchorRect, setDiscordReactAnchorRect] = useState<DOMRect | null>(null)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const [voiceResynthesizeConfirmId, setVoiceResynthesizeConfirmId] = useState<string | null>(null)
   const [voiceResynthesizing, setVoiceResynthesizing] = useState(false)
@@ -6507,6 +6636,43 @@ export function ChatRoomInner({
     setActionMessageModeratorRecall(false)
     setConfirmDeleteOpen(false)
   }, [])
+
+  const discordActive = !cssSkinEngine && (bubbleTailStyle === 'discord' || isDiscordPresetActive(wechatTheme))
+  const discordNight = discordActive ? isDiscordNightMode(wechatTheme) : true
+  const qq2008Active = !cssSkinEngine && (bubbleTailStyle === 'qq-2008' || isQq2008PresetActive(wechatTheme))
+  const reactionSelfId = `player:${playerIdentityId.trim() || 'self'}`
+  const reactionCharId = `character:${(personaCharacterId?.trim() || conversationCharacterId.trim()) || 'peer'}`
+
+  const applyMessageReaction = useCallback(
+    async (messageId: string, emoji: string, reactor: { id: string; name: string; side: 'player' | 'character' }) => {
+      const mid = messageId.trim()
+      const em = emoji.trim()
+      if (!mid || !em) return
+      const local = itemsRef.current.find((it): it is ChatMsg => it.kind === 'msg' && it.id === mid)
+      const nextReactions = toggleMessageReaction(local?.reactions, em, reactor)
+      setItems((prev) => {
+        const next = prev.map((it) =>
+          it.kind === 'msg' && it.id === mid ? { ...it, reactions: nextReactions.length ? nextReactions : undefined } : it,
+        )
+        itemsRef.current = next
+        return next
+      })
+      try {
+        const row = await personaDb.getWeChatChatMessageById(mid)
+        const merged = toggleMessageReaction(row?.ext?.reactions ?? local?.reactions, em, reactor)
+        await personaDb.patchWeChatChatMessageById(mid, {
+          ext: {
+            ...(row?.ext ?? {}),
+            reactions: merged.length ? merged : undefined,
+          },
+        })
+        emitWeChatStorageChanged()
+      } catch {
+        /* ignore persist errors */
+      }
+    },
+    [],
+  )
 
   const showCenterToast = useCallback((msg: string) => {
     if (centerToastTimerRef.current != null) window.clearTimeout(centerToastTimerRef.current)
@@ -6557,10 +6723,12 @@ export function ChatRoomInner({
           if (opts?.toastOnFail) showCenterToast('翻译失败，请稍后重试')
           return null
         }
+        const shouldExpand =
+          opts?.expand === true || convReplyLangRef.current.translationAutoExpand === true
         await personaDb.patchWeChatChatMessageById(id, {
           translatedText: got,
           translationLang: syncLang,
-          ...(opts?.expand ? { translationExpanded: true } : {}),
+          ...(shouldExpand ? { translationExpanded: true } : {}),
         })
         setItems((prev) =>
           rebuildWithCurrentTime(
@@ -6570,7 +6738,7 @@ export function ChatRoomInner({
                     ...m,
                     translatedText: got,
                     translationLang: syncLang,
-                    ...(opts?.expand ? { translationExpanded: true } : {}),
+                    ...(shouldExpand ? { translationExpanded: true } : {}),
                   }
                 : m,
             ),
@@ -7055,6 +7223,51 @@ export function ChatRoomInner({
     },
     [conversationKey, conversationCharacterId, personaCharacterId, playerIdentityId],
   )
+
+  /** 聊天设置改「自动展开译文」后：同步 ref/state，并在开启时展开当前已有译文 */
+  useEffect(() => {
+    const ck = conversationKey.trim()
+    if (!ck) return
+    let cancelled = false
+    const syncAutoExpand = async () => {
+      try {
+        const row = await personaDb.getChatConversationSettings(ck)
+        if (cancelled) return
+        const next = row?.translationAutoExpand === true
+        const prev = translationAutoExpandRef.current
+        convReplyLangRef.current = {
+          ...convReplyLangRef.current,
+          translationSyncEnabled: row?.translationSyncEnabled === true,
+          translationLanguage: row?.translationLanguage,
+          translationAutoExpand: next,
+          replyOutputLanguage: row?.replyOutputLanguage ?? convReplyLangRef.current.replyOutputLanguage,
+          replyVoiceLanguage: row?.replyVoiceLanguage ?? convReplyLangRef.current.replyVoiceLanguage,
+        }
+        translationAutoExpandRef.current = next
+        if (!next || prev) return
+        setItems((prevItems) => {
+          const msgs = extractMessages(prevItems)
+          let changed = false
+          const nextMsgs = msgs.map((m) => {
+            const text = sanitizeWeChatSyncTranslationText(m.translatedText ?? '')
+            if (!text || m.translationExpanded === true) return m
+            changed = true
+            void personaDb.patchWeChatChatMessageById(m.id, { translationExpanded: true }).catch(() => {})
+            return { ...m, translationExpanded: true }
+          })
+          return changed ? rebuildWithCurrentTime(nextMsgs) : prevItems
+        })
+      } catch {
+        /* ignore */
+      }
+    }
+    const onStorage = () => void syncAutoExpand()
+    window.addEventListener('wechat-storage-changed', onStorage)
+    return () => {
+      cancelled = true
+      window.removeEventListener('wechat-storage-changed', onStorage)
+    }
+  }, [conversationKey, extractMessages, rebuildWithCurrentTime])
 
   /** 单击对方气泡：有内心 OS 则查看；否则 X 风格揭晓时间 */
   const openInnerOsView = useCallback(
@@ -8163,6 +8376,16 @@ export function ChatRoomInner({
         return
       }
 
+      if (id === 'addReaction') {
+        const rect = actionAnchor?.rect ?? null
+        setActionPanelOpen(false)
+        setActionAnchor(null)
+        setDiscordReactTargetId(mid)
+        setDiscordReactAnchorRect(rect)
+        setDiscordReactPickerOpen(true)
+        return
+      }
+
       close()
 
       switch (id) {
@@ -8447,6 +8670,7 @@ export function ChatRoomInner({
       actionMessageId,
       actionMessageIsSelf,
       actionMessageText,
+      actionAnchor,
       closeActionPanel,
       showCenterToast,
       actionMessageCanRecall,
@@ -10500,7 +10724,8 @@ export function ChatRoomInner({
             // 为确保模型能对“最近一次发的图片”做出反应，这里改为：优先取“最近一次 self 图片消息”，但仅限于发生在最近一次 other 消息之后（即本轮玩家侧发送的图）。
             const lastSelfWithImage = reversed.find((x) => {
               if (x.kind !== 'msg' || x.from !== 'self') return false
-              if (!x.images?.[0]?.base64?.trim()) return false
+              // 仅内嵌 base64 可进 vision；remote-only 表情包靠文字描述即可
+              if (!hasEmbeddedWeChatChatImage(x.images?.[0])) return false
               if (!lastOther) return true
               const aiMsgs = extractMessages(buildChatItemsForAiTranscript())
               const selfIdx = aiMsgs.findIndex((it) => it.id === x.id)
@@ -10508,7 +10733,7 @@ export function ChatRoomInner({
               return otherIdx < 0 || selfIdx > otherIdx
             }) as ChatMsg | undefined
             const img = lastSelfWithImage?.images?.[0]
-            if (img?.base64?.trim()) {
+            if (hasEmbeddedWeChatChatImage(img) && img) {
               roundUserImageForProfile = {
                 base64: img.base64.trim(),
                 mime: img.type ?? 'image/jpeg',
@@ -10625,6 +10850,7 @@ export function ChatRoomInner({
                 }
                 setHeartWhisperSyncEnabled(freshConv?.heartWhisperSyncEnabled === true)
                 setInnerOsSyncEnabled(freshConv?.innerOsSyncEnabled === true)
+                translationAutoExpandRef.current = freshConv?.translationAutoExpand === true
               } catch {
                 /* keep ref */
               }
@@ -11101,6 +11327,7 @@ export function ChatRoomInner({
                 heartWhisperSyncEnabled: convReplyLangRef.current.heartWhisperSyncEnabled === true,
                 voiceSynthToneTokensEnabled: convReplyLangRef.current.voiceSynthToneTokensEnabled === true,
                 voiceSynthEmotionEnabled: convReplyLangRef.current.voiceSynthEmotionEnabled === true,
+                discordStickerReactionsEnabled: discordActive,
               })
               const grpWbExtra = buildAggregateGroupChatAfterPatchItemsSection(groupMemberCharactersForWbPatch)
               if (grpWbExtra.trim()) systemContentFinal += `\n\n${grpWbExtra}`
@@ -11281,6 +11508,7 @@ export function ChatRoomInner({
                 worldBookUserLineLabel: worldBookUserLineLabelForAi,
                 ...mutualFriendExtras,
                 ...(playerAvatarResolved ? { playerWechatAvatarUrl: playerAvatarResolved } : {}),
+                discordStickerReactionsEnabled: discordActive,
               }
               if (userImageIsSticker) {
                 aiReply = await requestWeChatPeerReplyBubbles(privatePeerReplyRetryParams)
@@ -11370,6 +11598,7 @@ export function ChatRoomInner({
                 worldBookUserLineLabel: worldBookUserLineLabelForAi,
                 ...mutualFriendExtras,
                 ...(playerAvatarResolved ? { playerWechatAvatarUrl: playerAvatarResolved } : {}),
+                discordStickerReactionsEnabled: discordActive,
               }
               aiReply = await requestWeChatPeerReplyBubbles(privatePeerReplyRetryParams)
             }
@@ -12562,7 +12791,7 @@ export function ChatRoomInner({
           return {
             translatedText: tr,
             translationLang: syncTranslationLang,
-            translationExpanded: false,
+            translationExpanded: convReplyLangRef.current.translationAutoExpand === true,
           }
         }
         const syncInnerOsPatch = (sourceKey: string) => {
@@ -13497,7 +13726,7 @@ export function ChatRoomInner({
                   ? {
                       translatedText: p.translatedText,
                       translationLang: p.translationLang,
-                      translationExpanded: false as const,
+                      translationExpanded: convReplyLangRef.current.translationAutoExpand === true,
                     }
                   : {}),
                 ...(p.innerOs ? { innerOs: p.innerOs } : {}),
@@ -13551,7 +13780,8 @@ export function ChatRoomInner({
                           ? {
                               translatedText: m.translatedText,
                               translationLang: m.translationLang,
-                              translationExpanded: false,
+                              translationExpanded:
+                                convReplyLangRef.current.translationAutoExpand === true,
                             }
                           : {}),
                         ...(m.innerOs ? { innerOs: m.innerOs } : {}),
@@ -13841,7 +14071,8 @@ export function ChatRoomInner({
                           ? {
                               translatedText: incoming.translatedText,
                               translationLang: incoming.translationLang,
-                              translationExpanded: false,
+                              translationExpanded:
+                                convReplyLangRef.current.translationAutoExpand === true,
                             }
                           : {}),
                         ...(incoming.innerOs ? { innerOs: incoming.innerOs } : {}),
@@ -14622,7 +14853,14 @@ export function ChatRoomInner({
               const tsSticker = getCurrentTimeMs()
               const oidSticker = `wxm-${tsSticker}-ost-${i}-${Math.random().toString(36).slice(2, 6)}`
               try {
-                const payloadSticker = await stickerUrlToImagePayload(url)
+                const payloadSticker = await stickerUrlToSendPayload(url)
+                if (payloadSticker.mode === 'remote') {
+                  logger.log(
+                    'frontend',
+                    `角色表情包 remote fallback: reason=${payloadSticker.reason} ref=${stickerRef}`,
+                  )
+                }
+                const stickerImage = toWeChatChatImageFromStickerPayload(payloadSticker)
                 const thinkingForSticker = !thinkingAttached && thinking ? thinking : undefined
                 if (thinkingForSticker) thinkingAttached = true
                 const incomingSticker: ChatMsg = {
@@ -14635,7 +14873,7 @@ export function ChatRoomInner({
                   thinking: thinkingForSticker,
                   timestamp: tsSticker,
                   replyTo: replyToSticker ?? undefined,
-                  images: [{ base64: payloadSticker.base64, type: payloadSticker.mime }],
+                  images: [stickerImage],
                   otherAnimated: true,
                 }
                 const stickerStep = markEmittedThisRound(oidSticker, tsSticker, '[表情包]')
@@ -14676,7 +14914,7 @@ export function ChatRoomInner({
                           isRead: true,
                           conversationKey: revealConvKey,
                           notifyPeerTitle: stickerNotify.trim() || undefined,
-                          images: [{ base64: payloadSticker.base64, type: payloadSticker.mime }],
+                          images: [stickerImage],
                         })
                         .catch((e) => {
                           logger.log('error', `角色表情包落库失败: ${e instanceof Error ? e.message : String(e)}`)
@@ -14787,6 +15025,26 @@ export function ChatRoomInner({
                   afterReveal: withMusicSyncFlushOnBubbleRevealed(imageStep, undefined),
                 },
               ])
+              continue
+            }
+
+            const reactParsed = parseReactMarker(currentLine)
+            if (reactParsed) {
+              // Discord 主题协议行：落贴纸反应，永不作为可见气泡
+              if (discordActive && reactParsed.emoji && reactParsed.targetMessageId) {
+                const reactorName =
+                  roomType === 'group'
+                    ? (() => {
+                        const mem = findGroupMember(groupDocRef.current ?? groupLive, persistCharacterId)
+                        return groupNoticeMemberNickname(mem) || notifyPeerRound.trim() || peerNotifyTitle.trim() || '对方'
+                      })()
+                    : notifyPeerRound.trim() || peerNotifyTitle.trim() || '对方'
+                void applyMessageReaction(reactParsed.targetMessageId, reactParsed.emoji, {
+                  id: `character:${persistCharacterId.trim() || reactionCharId}`,
+                  name: reactorName,
+                  side: 'character',
+                })
+              }
               continue
             }
 
@@ -14944,7 +15202,8 @@ export function ChatRoomInner({
                             ? {
                                 translatedText: incoming.translatedText,
                                 translationLang: incoming.translationLang,
-                                translationExpanded: false,
+                                translationExpanded:
+                                  convReplyLangRef.current.translationAutoExpand === true,
                               }
                             : {}),
                           ...(incoming.innerOs ? { innerOs: incoming.innerOs } : {}),
@@ -16573,18 +16832,32 @@ export function ChatRoomInner({
   )
 
   const commitSendImage = useCallback(
-    (base64: string, triggerAi: boolean, mime: WeChatImageMime = 'image/jpeg', contentCaption = '') => {
+    (
+      base64: string,
+      triggerAi: boolean,
+      mime: WeChatImageMime = 'image/jpeg',
+      contentCaption = '',
+      remoteUrl = '',
+    ) => {
       let clipped = base64.trim()
       // 兼容传入 dataURL / 纯 base64 两种形态
       clipped = clipped.replace(/^data:image\/(?:jpeg|png|gif|webp);base64,/i, '').trim()
-      if (!clipped) return
-      // 过短一般代表异常（比如没有真正拿到图片）
-      if (clipped.length < 64) {
+      const remote = remoteUrl.trim()
+      if (!clipped && !remote) return
+      // 过短一般代表异常（比如没有真正拿到图片）；remote-only 表情包例外
+      if (clipped && clipped.length < 64 && !remote) {
         showComposerToast('图片处理失败，请重试')
         logger.log('error', `commitSendImage: base64 过短 len=${clipped.length}`)
         return
       }
-      logger.log('frontend', `commitSendImage: len=${clipped.length} triggerAi=${String(triggerAi)}`)
+      if (!clipped && remote) clipped = ''
+      const imageRow = remote
+        ? { base64: clipped, type: mime, remoteUrl: remote }
+        : { base64: clipped, type: mime }
+      logger.log(
+        'frontend',
+        `commitSendImage: len=${clipped.length} remote=${remote ? '1' : '0'} triggerAi=${String(triggerAi)}`,
+      )
       if (triggerAi && !isSelfMemoChat) {
         const ck = conversationKeyLiveRef.current.trim()
         if (ck && isConversationAiPipelineBusyRef.current(ck)) {
@@ -16604,7 +16877,10 @@ export function ChatRoomInner({
       const id = `wxm-${ts}-img-s-${Math.random().toString(36).slice(2, 8)}`
       void (async () => {
         try {
-          logger.log('indexeddb', `appendWeChatChatMessage(image): id=${id} len=${clipped.length}`)
+          logger.log(
+            'indexeddb',
+            `appendWeChatChatMessage(image): id=${id} len=${clipped.length} remote=${remote ? '1' : '0'}`,
+          )
           const blockUndelivered =
             roomType !== 'group' &&
             !isSelfMemoChat &&
@@ -16622,7 +16898,7 @@ export function ChatRoomInner({
             type: 'player',
             content: contentCaption.trim(),
             replyTo,
-            images: [{ base64: clipped, type: mime }],
+            images: [imageRow],
             timestamp: ts,
             isRead: true,
             conversationKey,
@@ -16632,8 +16908,12 @@ export function ChatRoomInner({
 
           // 关键：立刻从库里读回归一化后的消息，避免“即时 state 与落库结构不一致”
           const stored = await personaDb.getWeChatChatMessageById(id)
-          if (stored?.images?.[0]?.base64?.trim()) {
-            logger.log('indexeddb', `hydrate(image): ok id=${id} len=${stored.images[0].base64.length}`)
+          const storedImg = stored?.images?.[0]
+          if (storedImg && (storedImg.base64?.trim() || storedImg.remoteUrl?.trim())) {
+            logger.log(
+              'indexeddb',
+              `hydrate(image): ok id=${id} len=${storedImg.base64?.length ?? 0} remote=${storedImg.remoteUrl ? '1' : '0'}`,
+            )
             setItems((prev) => {
               const next = rebuildWithCurrentTime(extractMessages(prev).map((it) => {
                 if (it.kind !== 'msg' || it.id !== id) return it
@@ -16662,7 +16942,10 @@ export function ChatRoomInner({
         (peerUserBlockedRef.current || peerBlockedByPeerRef.current)
       const blockRejectUi = blockUndeliveredUi && peerBlockedByPeerRef.current
       setItems((prev) => {
-        logger.log('frontend', `state insert(image): id=${id} len=${clipped.length}`)
+        logger.log(
+          'frontend',
+          `state insert(image): id=${id} len=${clipped.length} remote=${remote ? '1' : '0'}`,
+        )
         const next = rebuildWithCurrentTime([
           ...extractMessages(prev),
           {
@@ -16672,7 +16955,7 @@ export function ChatRoomInner({
             text: contentCaption.trim(),
             timestamp: ts,
             replyTo: replyTo ?? undefined,
-            images: [{ base64: clipped, type: mime }],
+            images: [imageRow],
             status: 'sent',
             selfAnimated: true,
             undeliveredDueToBlock: blockUndeliveredUi || undefined,
@@ -17503,6 +17786,16 @@ export function ChatRoomInner({
           setCheckPhoneOpen(true)
           logger.log('frontend', '点击加号菜单：查手机（Spy Mode）')
           break
+        case 'psyche_radar':
+          setStubPanel(null)
+          setPlusMenuOpen(false)
+          if (roomType !== 'private' || useLumiProjectAssistantPrompt || isSelfMemoChat) {
+            showComposerToast('请在角色私聊中使用体征监测')
+            break
+          }
+          onPsycheRadarOpenChange?.(true)
+          logger.log('frontend', '点击加号菜单：体征监测')
+          break
         default:
           break
       }
@@ -17515,6 +17808,7 @@ export function ChatRoomInner({
       logger,
       onOpenLumiTransfer,
       onOpenSendRedPacket,
+      onPsycheRadarOpenChange,
       openConsole,
       openHeartWhisperPanel,
       peerNotifyTitle,
@@ -17628,21 +17922,27 @@ export function ChatRoomInner({
     async ({ url, description }: { url: string; description: string }) => {
       const src = url.trim()
       if (!src) return
+      const cap = description.trim() ? `[表情包] ${description.trim()}` : '[表情包]'
       try {
-        const payload = await stickerUrlToImagePayload(src)
-        const cap = description.trim() ? `[表情包] ${description.trim()}` : '[表情包]'
+        const payload = await stickerUrlToSendPayload(src)
         // 与拍摄/相册图片一致：发出后不自动拉模型，由用户点纸飞机或空输入回车等方式触发回复
-        commitSendImage(payload.base64, false, payload.mime, cap)
+        if (payload.mode === 'embedded') {
+          commitSendImage(payload.base64, false, payload.mime, cap)
+        } else {
+          logger.log(
+            'frontend',
+            `sticker send remote fallback: reason=${payload.reason} mime=${payload.mime} url=${payload.url.slice(0, 120)}`,
+          )
+          commitSendImage('', false, payload.mime, cap, payload.url)
+        }
         textareaRef.current?.blur()
       } catch (e) {
         const err = e instanceof Error ? e.message : 'unknown'
         logger.log('error', `sticker send as image failed: ${err}`)
-        showComposerToast('表情图片发送失败，已回退为文本消息')
-        const prompt = `用户发送了一个表情包：[${src}] (描述：${description || '未填写'})`
-        commitSend(prompt, false)
+        showComposerToast('表情图片发送失败，请换一张或改用本地上传')
       }
     },
-    [commitSend, commitSendImage, logger, showComposerToast],
+    [commitSendImage, logger, showComposerToast],
   )
 
   const retrySend = useCallback(
@@ -17853,6 +18153,9 @@ export function ChatRoomInner({
     if (nonPlainText || actionPanelTargetMsg?.isRecalled) next = next.filter((x) => x !== 'edit')
     /** 己方气泡不展示内心 OS */
     if (actionPanelTargetMsg?.from === 'self') next = next.filter((x) => x !== 'viewInnerOs')
+    if (discordActive && !actionPanelTargetMsg?.isRecalled) {
+      next = ['addReaction', ...next.filter((x) => x !== 'addReaction')]
+    }
     return next
   }, [
     actionMessageCanRecall,
@@ -17874,6 +18177,8 @@ export function ChatRoomInner({
     actionPanelTargetMsg?.forumShare,
     actionPanelTargetMsg?.sharedRecord,
     actionPanelTargetMsg?.chatHistory,
+    actionPanelTargetMsg?.from,
+    discordActive,
   ])
 
   const redPacketModalIdRef = useRef<string | null>(null)
@@ -18162,9 +18467,17 @@ export function ChatRoomInner({
     const renderMessageReply = (m: ChatMsg, isSelf: boolean) => {
       const reply = resolveReplyPreview(m)
       if (!reply) return null
-      if (bubbleTailStyle === 'telegram' || bubbleTailStyle === 'talkmaker') return null
+      // Discord / Telegram / TalkMaker：引用改走气泡内联预览，勿再用默认灰条
+      if (
+        bubbleTailStyle === 'telegram' ||
+        bubbleTailStyle === 'talkmaker' ||
+        bubbleTailStyle === 'discord' ||
+        discordActive
+      ) {
+        return null
+      }
 
-      const rowAvatarPx = bubbleTailStyle === 'wechat' ? WECHAT_CLASSIC_AVATAR_SIZE_PX : 40
+      const rowAvatarPx = bubbleTailStyle === 'wechat' ? WECHAT_CLASSIC_AVATAR_SIZE_PX : 48
       const inset = showAvatar ? 24 + rowAvatarPx + 12 : 24
       const sideStyle = isSelf ? { marginRight: `${inset}px` } : { marginLeft: `${inset}px` }
       const content = reply.recalled ? '该消息已撤回' : reply.deleted ? '该消息已被删除' : reply.content
@@ -18232,13 +18545,34 @@ export function ChatRoomInner({
       )
     }
     const buildInlineReplyPreview = (m: ChatMsg): WeChatBubbleReplyPreview | undefined => {
-      if (bubbleTailStyle !== 'telegram' && bubbleTailStyle !== 'talkmaker') return undefined
+      const useInline =
+        bubbleTailStyle === 'telegram' ||
+        bubbleTailStyle === 'talkmaker' ||
+        bubbleTailStyle === 'discord' ||
+        discordActive
+      if (!useInline) return undefined
       const reply = resolveReplyPreview(m)
       if (!reply) return undefined
       const id = m.replyTo?.messageId?.trim()
+      const target = id ? msgById.get(id) : undefined
+      let senderAvatarUrl: string | undefined
+      if (target) {
+        if (target.from === 'self') {
+          senderAvatarUrl = playerAvatarResolved?.trim() || undefined
+        } else if (roomType === 'group' && target.senderCharacterId?.trim() && groupLive) {
+          const sid = target.senderCharacterId.trim()
+          senderAvatarUrl =
+            sid === WECHAT_GROUP_BOT_CHARACTER_ID
+              ? resolveGroupRobotAvatarDisplayUrl(groupLive) || undefined
+              : (groupAvatarByCharId[sid] || peerAvatarResolved)?.trim() || undefined
+        } else {
+          senderAvatarUrl = peerAvatarResolved?.trim() || undefined
+        }
+      }
       return {
         senderName: reply.senderName,
         content: reply.recalled ? '该消息已撤回' : reply.deleted ? '该消息已被删除' : reply.content,
+        senderAvatarUrl,
         onClick: id ? () => jumpToMessage(id) : undefined,
       }
     }
@@ -18256,7 +18590,7 @@ export function ChatRoomInner({
         return null
       }
       const expanded = expandedThinkingIds.has(m.id)
-      const rowAvatarPx = bubbleTailStyle === 'wechat' ? WECHAT_CLASSIC_AVATAR_SIZE_PX : 40
+      const rowAvatarPx = bubbleTailStyle === 'wechat' ? WECHAT_CLASSIC_AVATAR_SIZE_PX : 48
       const inset = showAvatar ? 24 + rowAvatarPx + 12 : 24
       const sideStyle = isSelf ? { marginRight: `${inset}px` } : { marginLeft: `${inset}px` }
       return (
@@ -18308,7 +18642,7 @@ export function ChatRoomInner({
       if (mem?.role === 'owner' || mem?.role === 'admin') return mem.role
       return null
     }
-    const twitterRowAvatarPx = bubbleTailStyle === 'wechat' ? WECHAT_CLASSIC_AVATAR_SIZE_PX : 40
+    const twitterRowAvatarPx = bubbleTailStyle === 'wechat' ? WECHAT_CLASSIC_AVATAR_SIZE_PX : 48
     /** 末条时间 / 已读与气泡外缘对齐：有头像时让出头像列 + 12px 间距 */
     const twitterMetaEdgeInset = (selfSide: boolean) =>
       (selfSide ? showAvatarSelfEnabled : showAvatarOtherEnabled) ? twitterRowAvatarPx + 12 : 0
@@ -18350,6 +18684,49 @@ export function ChatRoomInner({
               : showAvatar)
       if (m.kind === 'time') {
         if (!showTimestamp) return null
+        if (m.variant === 'day-divider') {
+          return (
+            <div key={m.id} className={gap}>
+              <div
+                data-wx-timestamp
+                data-wx-day-divider=""
+                className="flex items-center gap-3 px-3 py-1.5"
+                role="separator"
+                aria-label={m.text}
+              >
+                <span
+                  className="h-px min-w-0 flex-1"
+                  style={{
+                    background: discordActive
+                      ? 'var(--wx-discord-line, #E3E5E8)'
+                      : 'var(--wx-border, #e5e5e5)',
+                  }}
+                  aria-hidden
+                />
+                <span
+                  className="shrink-0 px-1 text-[12px] leading-none"
+                  style={{
+                    color: discordActive
+                      ? 'var(--wx-discord-muted, #5C5E66)'
+                      : 'var(--wx-timestamp-text, #999999)',
+                    fontFamily: 'var(--wx-chat-timestamp-font, inherit)',
+                  }}
+                >
+                  <WeChatChatMixedText text={m.text} />
+                </span>
+                <span
+                  className="h-px min-w-0 flex-1"
+                  style={{
+                    background: discordActive
+                      ? 'var(--wx-discord-line, #E3E5E8)'
+                      : 'var(--wx-border, #e5e5e5)',
+                  }}
+                  aria-hidden
+                />
+              </div>
+            </div>
+          )
+        }
         const parts = m.text.split(' ')
         const left = parts.slice(0, -1).join(' ')
         const time = parts.at(-1) ?? ''
@@ -18724,6 +19101,7 @@ export function ChatRoomInner({
             isHighlighted={hi}
             isRecallAnimating={recallAnim}
             isSelected={isSelected}
+            isActionFocused={actionPanelOpen && actionMessageId === m.id}
             showAvatarColumnSelf={showAvatarColumnSelf}
             showAvatarColumnOther={showAvatarColumnOther}
             bubbleCluster={bubbleCluster}
@@ -18822,6 +19200,7 @@ export function ChatRoomInner({
       if (m.voice) {
         const voice = m.voice
         const d = Math.max(1, Math.round(voice.durationSec || 1))
+        const isQq2008Voice = bubbleTailStyle === 'qq-2008'
         const showAvatarVisual = showAvatar && (isSelf ? showAvatarColumnSelf : showAvatarColumnOther)
         const reserveAvatarGutter = showAvatar
         const voiceRankBadge = isSelf ? selfSpeakerRankBadge : otherSpeakerRankBadge
@@ -18890,8 +19269,7 @@ export function ChatRoomInner({
           <div className="shrink-0" style={{ width: voiceAvatarPx, height: voiceAvatarPx }} aria-hidden />,
           voiceShowAvatarColumn,
         )
-        const bubbleNode = (
-          <div className={`flex min-w-0 flex-col ${isSelf ? 'items-end' : 'items-start'}`}>
+        const voiceBubble = (
           <VoiceMessageBubble
             isUser={isSelf}
             duration={d}
@@ -18929,18 +19307,52 @@ export function ChatRoomInner({
               })
             }}
           />
-          {(() => {
-            const safeTr = sanitizeWeChatSyncTranslationText(m.translatedText ?? '')
-            if (!safeTr) return null
-            return (
-              <MessageTranslationUnderBubble
-                open={m.translationExpanded === true}
-                text={safeTr}
+        )
+        const voiceTranslation = (() => {
+          const safeTr = sanitizeWeChatSyncTranslationText(m.translatedText ?? '')
+          if (!safeTr) return null
+          return (
+            <MessageTranslationUnderBubble
+              open={m.translationExpanded === true}
+              text={safeTr}
+              isSelf={isSelf}
+              onToggle={() => toggleMsgTranslation(m)}
+            />
+          )
+        })()
+
+        /** 千禧年 QQ：语音与文字一致走昵称+时间行，勿用右对齐头像列 */
+        if (isQq2008Voice) {
+          const qqName = isSelf
+            ? playerDisplayName.trim() || '我'
+            : chatOtherSenderNickname?.trim() || peerNotifyTitle.trim() || '对方'
+          const qqVoiceRow = (
+            <div
+              className="w-full max-w-full shrink-0 overflow-visible px-1"
+              style={{
+                paddingTop: 10,
+                paddingBottom: 4,
+                fontFamily: QQ_2008.font,
+              }}
+            >
+              <Qq2008MsgMeta
+                senderName={qqName}
+                timeLabel={formatQq2008TimeLabel(m.timestamp)}
                 isSelf={isSelf}
-                onToggle={() => toggleMsgTranslation(m)}
               />
-            )
-          })()}
+              <div className="relative min-w-0 max-w-full pl-0.5 text-left">
+                {voiceBubble}
+                {voiceTranslation}
+              </div>
+            </div>
+          )
+          return wrap(qqVoiceRow, renderDetachedReply(m, isSelf))
+        }
+
+        const bubbleNode = (
+          <div className={`flex min-w-0 flex-col ${isSelf ? 'items-end' : 'items-start'}`}>
+            {voiceBubble}
+            {voiceTranslation}
           </div>
         )
         const voiceRow = (
@@ -19629,16 +20041,17 @@ export function ChatRoomInner({
       }
 
       const image = m.images?.[0]
-      const img = image?.base64?.trim()
-      if (img) {
-        if (img.startsWith('data:')) {
-          loggerRef.current.log('error', `渲染图片消息：base64 竟然包含 dataURL 前缀，len=${img.length}`)
+      const src = resolveWeChatChatImageSrc(image)
+      if (src) {
+        const embedded = image?.base64?.trim() ?? ''
+        if (embedded.startsWith('data:')) {
+          loggerRef.current.log('error', `渲染图片消息：base64 竟然包含 dataURL 前缀，len=${embedded.length}`)
         }
         const isSticker =
           Boolean(m.stickerRef?.trim()) ||
+          Boolean(image?.remoteUrl?.trim()) ||
           (typeof m.text === 'string' &&
             (m.text.trim().startsWith('[表情包]') || looksLikeCharacterStickerProtocolLine(m.text)))
-        const src = `data:${image?.type ?? 'image/jpeg'};base64,${img}`
         const canRegen =
           !isSticker && !isSelf && Boolean(resolveCharacterImageGenPromptForApi(m))
         return wrap(
@@ -19654,6 +20067,8 @@ export function ChatRoomInner({
               chatSelfAvatarUrl={sharedMsgProps.chatSelfAvatarUrl}
               chatOtherAvatarUrl={sharedRowProps.chatOtherAvatarUrl}
               chatOtherSenderNickname={chatOtherSenderNickname}
+              chatSelfSenderNickname={playerDisplayName}
+              messageTimestampMs={m.timestamp}
               chatOtherAvatarRankBadge={chatOtherAvatarRankBadge}
               chatSelfAvatarRankBadge={chatSelfAvatarRankBadge}
               groupRankShowBesideNickname={sharedMsgProps.groupRankShowBesideNickname}
@@ -19721,6 +20136,8 @@ export function ChatRoomInner({
             chatSelfAvatarUrl={sharedMsgProps.chatSelfAvatarUrl}
             chatOtherAvatarUrl={sharedRowProps.chatOtherAvatarUrl}
             chatOtherSenderNickname={chatOtherSenderNickname}
+            chatSelfSenderNickname={playerDisplayName}
+            messageTimestampMs={m.timestamp}
             chatOtherAvatarRankBadge={chatOtherAvatarRankBadge}
             chatSelfAvatarRankBadge={chatSelfAvatarRankBadge}
             groupRankShowBesideNickname={sharedMsgProps.groupRankShowBesideNickname}
@@ -19758,7 +20175,11 @@ export function ChatRoomInner({
               avatarTapMotion
               showAvatarColumn={showAvatarColumnOther}
               bubbleTailMaskColor={chatTailMaskColor}
-              messageTimestampMs={usesMessengerBubbleTime ? m.timestamp : undefined}
+              messageTimestampMs={
+                usesMessengerBubbleTime || discordActive || bubbleTailStyle === 'qq-2008'
+                  ? m.timestamp
+                  : undefined
+              }
               replyPreview={buildInlineReplyPreview(m)}
               chatOtherAvatarUrl={sharedRowProps.chatOtherAvatarUrl}
               chatOtherSenderNickname={chatOtherSenderNickname}
@@ -19777,6 +20198,21 @@ export function ChatRoomInner({
               }
               chatAccessory={m.blockRejectIcon ? <BlockUndeliveredIcon /> : undefined}
               multiSelectAvatar={msAvatar}
+              messageReactions={discordActive ? m.reactions : undefined}
+              reactionSelfId={discordActive ? reactionSelfId : undefined}
+              onToggleReaction={
+                discordActive
+                  ? (emoji) => {
+                      void applyMessageReaction(m.id, emoji, {
+                        id: reactionSelfId,
+                        name: '你',
+                        side: 'player',
+                      })
+                    }
+                  : undefined
+              }
+              chatPeerDisplayName={peerNotifyTitle}
+              chatSelfSenderNickname={playerDisplayName}
               {...translationPropsFor(m)}
             />
             {m.blockRejectIcon ? <BlockRejectUnderMessageStrip /> : null}
@@ -19797,7 +20233,11 @@ export function ChatRoomInner({
             variant="chat"
             showAvatarColumn={showAvatarColumnSelf}
             bubbleTailMaskColor={chatTailMaskColor}
-            messageTimestampMs={usesMessengerBubbleTime ? m.timestamp : undefined}
+            messageTimestampMs={
+              usesMessengerBubbleTime || discordActive || bubbleTailStyle === 'qq-2008'
+                ? m.timestamp
+                : undefined
+            }
             replyPreview={buildInlineReplyPreview(m)}
             telegramShowReadChecks={st !== 'sending' && st !== 'failed'}
             chatAccessory={
@@ -19814,7 +20254,13 @@ export function ChatRoomInner({
             bubbleSelected={actionPanelOpen && actionMessageId === m.id}
             bubbleCluster={rowBubbleCluster}
             twitterStyle={twitterDmActive}
-            avatarSizePx={bubbleTailStyle === 'wechat' ? WECHAT_CLASSIC_AVATAR_SIZE_PX : undefined}
+            avatarSizePx={
+              bubbleTailStyle === 'wechat'
+                ? WECHAT_CLASSIC_AVATAR_SIZE_PX
+                : discordActive
+                  ? DISCORD.avatar
+                  : undefined
+            }
             onBubbleTap={twitterDmActive ? () => toggleTwitterTapTime(m.id) : undefined}
             onBubbleLongPress={
               isMultiSelectMode
@@ -19822,6 +20268,21 @@ export function ChatRoomInner({
                 : (rect) => openActionPanelFor({ id: m.id, isSelf: true, text: messagePlainPreview(m), ts: m.timestamp, anchorRect: rect })
             }
             multiSelectAvatar={msAvatar}
+            messageReactions={discordActive ? m.reactions : undefined}
+            reactionSelfId={discordActive ? reactionSelfId : undefined}
+            onToggleReaction={
+              discordActive
+                ? (emoji) => {
+                    void applyMessageReaction(m.id, emoji, {
+                      id: reactionSelfId,
+                      name: '你',
+                      side: 'player',
+                    })
+                  }
+                : undefined
+            }
+            chatPeerDisplayName={peerNotifyTitle}
+            chatSelfSenderNickname={playerDisplayName}
             {...translationPropsFor(m)}
           />
           {m.blockRejectIcon ? <BlockRejectUnderMessageStrip /> : null}
@@ -19833,6 +20294,11 @@ export function ChatRoomInner({
     bubble,
     bubbleSkinKey,
     bubbleTailStyle,
+    discordActive,
+    reactionSelfId,
+    applyMessageReaction,
+    peerNotifyTitle,
+    playerDisplayName,
     messengerStyle,
     chatTailMaskColor,
     compactMessengerSpacing,
@@ -19914,6 +20380,7 @@ export function ChatRoomInner({
       ...chatDisplayFontCssVars(resolveChatDisplayFontFamily(bubble)),
       ...chatBubbleSideFontCssVars(bubble),
       ...weChatChatSkinCssProperties(wechatTheme, { ...chatTheme, inputBar: effectiveInputBar }),
+      ...(discordActive ? discordCssVars(discordNight) : {}),
       ...(wechatClassicNight
         ? {
             '--wx-chat-input-text-color': '#FFFFFF',
@@ -19922,7 +20389,7 @@ export function ChatRoomInner({
           }
         : {}),
     }),
-    [bubble, chatTheme, effectiveInputBar, wechatClassicNight, wechatTheme],
+    [bubble, chatTheme, effectiveInputBar, wechatClassicNight, wechatTheme, discordActive, discordNight],
   )
   const chatSkinScopedCss = wechatTheme.chatSkinScopedCss?.trim() || ''
   const liquidGlassChrome = liquidGlassActive
@@ -20010,6 +20477,8 @@ export function ChatRoomInner({
       data-wx-chat-motion-scope
       data-wx-chat-skin-scope
       {...(wechatClassicNight ? { 'data-wx-wechat-night': '1' } : {})}
+      {...(discordActive ? { 'data-wx-discord-scope': '1' } : {})}
+      {...(qq2008Active ? { 'data-wx-qq-2008-scope': '1' } : {})}
       {...(liquidGlassChrome
         ? {
             'data-wx-lg-tail': bubble.showBubbleTail ? '1' : '0',
@@ -20019,6 +20488,8 @@ export function ChatRoomInner({
         : {})}
       style={chatSkinScopeStyle}
     >
+      {discordActive ? <DiscordFontFaces night={discordNight} /> : null}
+      {qq2008Active ? <Qq2008FontFaces /> : null}
       <style>{`@keyframes wxRecallShake { 0% { transform: translateX(0); opacity: 1; } 25% { transform: translateX(-2px); } 50% { transform: translateX(2px); } 75% { transform: translateX(-1px); } 100% { transform: translateX(0); opacity: 0.75; } }`}</style>
       {chatSkinScopedCss ? (
         <style dangerouslySetInnerHTML={{ __html: wrapWeChatChatSkinScopedCss(chatSkinScopedCss) }} />
@@ -20042,6 +20513,9 @@ export function ChatRoomInner({
           <DanmakuOverlay bullets={dmBullets} zoneStyle={dmZoneStyle} />
         </div>
       ) : null}
+      <div className="relative z-[1] flex min-h-0 flex-1 flex-col">
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-row">
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       <div
         ref={scrollRef}
         onScroll={onScrollPane}
@@ -20088,7 +20562,7 @@ export function ChatRoomInner({
               <ChatMessageList>{messagesView}</ChatMessageList>
             </WeChatChatRenderErrorBoundary>
           ) : null}
-          {pendingQueue.length > 0 || typingFooterInterrupt ? (
+          {peerTypingForHeader ? (
             <TypingIndicatorBubble
               avatarUrl={pendingRevealAvatarUrl}
               showAvatar={showAvatar}
@@ -20098,6 +20572,16 @@ export function ChatRoomInner({
             />
           ) : null}
         </div>
+      </div>
+      </div>
+      {qq2008Active ? (
+        <Qq2008RightSidebar
+          peerName={peerNotifyTitle}
+          peerAvatarUrl={peerAvatarResolved}
+          selfAvatarUrl={playerAvatarResolved}
+          onOpenPeer={openHeartWhisperPanel}
+        />
+      ) : null}
       </div>
 
       <div ref={keyboardInsetFillRef} className="pointer-events-none absolute inset-x-0 bottom-0 z-[8]" aria-hidden />
@@ -20208,12 +20692,15 @@ export function ChatRoomInner({
                           ? '#E5E5E5'
                           : 'var(--wx-chat-input-bar-border, #e5e5e5)',
                     boxShadow: telegramComposer ? '0 -1px 4px rgba(0, 0, 0, 0.06)' : undefined,
-                    paddingLeft: talkmakerComposer ? 0 : wechatComposer ? 10 : 12,
-                    paddingRight: talkmakerComposer ? 0 : wechatComposer ? 10 : 12,
-                    paddingTop: talkmakerComposer ? 0 : wechatComposer ? 8 : 12,
-                    paddingBottom: wechatComposer
-                      ? 'max(18px, calc(env(safe-area-inset-bottom, 0px) + 10px))'
-                      : 'max(12px, env(safe-area-inset-bottom, 0px))',
+                    paddingLeft: qq2008Active || talkmakerComposer ? 0 : wechatComposer ? 10 : 12,
+                    paddingRight: qq2008Active || talkmakerComposer ? 0 : wechatComposer ? 10 : 12,
+                    paddingTop: qq2008Active || talkmakerComposer ? 0 : wechatComposer ? 8 : 12,
+                    paddingBottom: qq2008Active
+                      ? 0
+                      : wechatComposer
+                        ? 'max(18px, calc(env(safe-area-inset-bottom, 0px) + 10px))'
+                        : 'max(12px, env(safe-area-inset-bottom, 0px))',
+                    borderTop: qq2008Active ? 'none' : undefined,
                     transition: 'none',
                   }
             }
@@ -20385,6 +20872,12 @@ export function ChatRoomInner({
           borderRadius={effectiveInputBar.borderRadius}
           borderColor={effectiveInputBar.borderColor}
           backgroundColor={effectiveInputBar.backgroundColor}
+          composerPeerName={
+            roomType === 'group'
+              ? groupLive?.name?.trim() || '群聊'
+              : peerNotifyTitle.trim() || '对方'
+          }
+          discordNight={discordNight}
           draft={draft}
           sendBusy={sendBusy || aiPipelineBlocksSend}
           planeCanAct={planeCanAct}
@@ -20429,7 +20922,12 @@ export function ChatRoomInner({
             <motion.div
               key="wx-chat-plus-panel"
               initial={{ height: 0, opacity: 0 }}
-              animate={{ height: PLUS_MENU_HEIGHT_PX + (liquidGlassChrome ? 8 : 0), opacity: 1 }}
+              animate={{
+                height:
+                  (discordActive ? DISCORD_PLUS_MENU_HEIGHT_PX : PLUS_MENU_HEIGHT_PX) +
+                  (liquidGlassChrome ? 8 : 0),
+                opacity: 1,
+              }}
               exit={{ height: 0, opacity: 0 }}
               transition={{ duration: 0.28, ease: [0.25, 0.1, 0.25, 1] }}
               data-wx-chat-plus-panel
@@ -20437,8 +20935,15 @@ export function ChatRoomInner({
               className="w-full max-w-full min-w-0 overflow-hidden pointer-events-auto"
               style={{ background: 'transparent', backgroundColor: 'transparent' }}
             >
-              <div className="w-full max-w-full min-w-0" style={{ height: PLUS_MENU_HEIGHT_PX }}>
-                <WeChatChatPlusMenuPanel onAction={handlePlusAction} />
+              <div
+                className="w-full max-w-full min-w-0"
+                style={{ height: discordActive ? DISCORD_PLUS_MENU_HEIGHT_PX : PLUS_MENU_HEIGHT_PX }}
+              >
+                <WeChatChatPlusMenuPanel
+                  onAction={handlePlusAction}
+                  variant={discordActive ? 'discord' : 'default'}
+                  discordNight={discordNight}
+                />
               </div>
             </motion.div>
           ) : null}
@@ -20447,6 +20952,7 @@ export function ChatRoomInner({
       </div>
         </>
       )}
+      </div>
 
       <AnimatePresence>
         {voiceOverlayOpen ? (
@@ -21212,7 +21718,44 @@ export function ChatRoomInner({
         open={actionPanelOpen}
         anchor={actionAnchor}
         onAction={onActionPanelAction}
+        onClose={closeActionPanel}
         actionIds={wechatActionPanelIds}
+        chrome={
+          discordActive
+            ? 'discord'
+            : qq2008Active
+              ? 'qq-2008'
+              : bubbleTailStyle === 'wechat'
+                ? 'wechat'
+                : bubbleTailStyle === 'imessage'
+                  ? 'imessage'
+                  : bubbleTailStyle === 'telegram'
+                    ? 'telegram'
+                    : bubbleTailStyle === 'talkmaker'
+                      ? 'talkmaker'
+                      : bubbleTailStyle === 'line'
+                        ? 'line'
+                        : 'default'
+        }
+      />
+      <DiscordReactionPickerSheet
+        open={discordReactPickerOpen}
+        anchorRect={discordReactAnchorRect}
+        night={discordNight}
+        onClose={() => {
+          setDiscordReactPickerOpen(false)
+          setDiscordReactTargetId(null)
+          setDiscordReactAnchorRect(null)
+        }}
+        onPick={(emoji) => {
+          const mid = discordReactTargetId?.trim()
+          if (!mid) return
+          void applyMessageReaction(mid, emoji, {
+            id: reactionSelfId,
+            name: playerDisplayName.trim() || '你',
+            side: 'player',
+          })
+        }}
       />
       {retryReplyPromptOpen ? (
         <div className="fixed inset-0 z-[1210] flex items-center justify-center bg-black/50 px-4" role="presentation">

@@ -22,6 +22,7 @@ import {
 import { ensureStickerStoreHydrated, getStickerCatalogEntries, type StickerCatalogEntry } from '../stickers/stickerStore'
 import { buildWechatClassicStickerGroups } from '../stickers/wechatClassicStickerPack'
 import { CommitOnReleaseRangeInput } from './CommitOnReleaseRangeInput'
+import { WxSwitch } from '../../../components/WxSwitch'
 
 type EmojiProbTab = 'unified' | 'targeted' | 'classic'
 
@@ -37,24 +38,7 @@ function renderGroupCountSubtitle(total: number, allowed: number): ReactNode {
   )
 }
 
-function WxSwitch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      onClick={onToggle}
-      className="relative h-8 w-[52px] shrink-0 rounded-full transition-colors duration-200"
-      style={{ backgroundColor: on ? '#000000' : '#cccccc' }}
-    >
-      <span
-        className="absolute top-1 h-6 w-6 rounded-full bg-white shadow-sm transition-[left] duration-200 ease-out"
-        style={{ left: on ? 26 : 4 }}
-        aria-hidden
-      />
-    </button>
-  )
-}
+
 
 function RoundTriggerPercentControl({
   kind,

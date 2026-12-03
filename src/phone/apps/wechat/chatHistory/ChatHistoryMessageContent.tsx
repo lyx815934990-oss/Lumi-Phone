@@ -6,6 +6,7 @@ import { RedPacketBubble } from '../redPacket/RedPacketBubble'
 import { parseCharacterStickerLine } from '../stickers/stickerStore'
 import { TransferBubbleFace } from '../transfer/TransferBubble'
 import { getLumiTransferFresh } from '../transfer/lumiTransferStorage'
+import { resolveWeChatChatImageSrc } from '../wechatStickerImagePayload'
 import { VoiceMessageBubble } from '../VoiceMessageBubble'
 
 type Props = {
@@ -14,10 +15,8 @@ type Props = {
   isSelf?: boolean
 }
 
-function imageDataUrl(image: { base64: string; type: string }): string {
-  const raw = image.base64.trim()
-  if (raw.startsWith('data:')) return raw
-  return `data:${image.type || 'image/jpeg'};base64,${raw}`
+function imageDataUrl(image: { base64: string; type: string; remoteUrl?: string }): string {
+  return resolveWeChatChatImageSrc(image)
 }
 
 function HistoryTransferPreview({

@@ -12,25 +12,8 @@ import {
 } from '../groupChatUtils'
 import { groupMemberSpeechBlockedInGroup } from '../groupBotSmartEngine'
 import { GroupMemberAvatarWithRanks } from './GroupMemberAvatarWithRanks'
+import { WxSwitch } from '../../../components/WxSwitch'
 
-function WxSwitchSmall({ on, onToggle }: { on: boolean; onToggle: () => void }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      onClick={onToggle}
-      className="relative h-7 w-[46px] shrink-0 rounded-full transition-opacity disabled:opacity-40"
-      style={{ backgroundColor: on ? '#111827' : '#D1D5DB' }}
-    >
-      <span
-        className="absolute top-0.5 h-6 w-6 rounded-full bg-white shadow-sm transition-[left]"
-        style={{ left: on ? 22 : 2 }}
-        aria-hidden
-      />
-    </button>
-  )
-}
 
 function rowLabels(
   m: GroupMember,
@@ -238,8 +221,14 @@ export function GroupManagementScreen({
                 </div>
                 <div className={`flex items-center justify-between ${!canOwner ? 'opacity-45' : ''}`}>
                   <span className="text-[14px] text-[#9CA3AF]">管理员{!canOwner ? '（仅群主可改）' : ''}</span>
-                  <WxSwitchSmall
+                  <WxSwitch
                     on={m.role === 'admin'}
+                    onColor="#111827"
+                    offColor="#D1D5DB"
+                    width={46}
+                    height={28}
+                    thumbSize={24}
+                    thumbInset={2}
                     onToggle={() => {
                       if (canOwner) void toggleAdmin(m.charId)
                     }}
@@ -247,7 +236,16 @@ export function GroupManagementScreen({
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-[14px] text-[#9CA3AF]">禁言</span>
-                  <WxSwitchSmall on={m.isMuted} onToggle={() => void toggleMute(m.charId)} />
+                  <WxSwitch
+                    on={m.isMuted}
+                    onColor="#111827"
+                    offColor="#D1D5DB"
+                    width={46}
+                    height={28}
+                    thumbSize={24}
+                    thumbInset={2}
+                    onToggle={() => void toggleMute(m.charId)}
+                  />
                 </div>
                 {canOwner ? (
                   <Pressable

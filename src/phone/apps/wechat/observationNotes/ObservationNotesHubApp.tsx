@@ -2,6 +2,7 @@ import { BookMarked, BookOpen, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { AnonymousQaWechatContext } from '../../../../components/anonymousQa/buildAnonymousQaPersonaContext'
+import { ElasticCapsuleSwitch } from '../../../components/ElasticCapsuleSwitch'
 import { Pressable } from '../../../components/Pressable'
 import type { WeChatPersonaContact } from '../../../types'
 import { resolveCharacterAvatarUrl } from '../../../utils/characterAvatarUrl'
@@ -44,23 +45,16 @@ import {
 
 function ObsSwitch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      onClick={(e) => {
-        e.stopPropagation()
-        onToggle()
-      }}
-      className="relative h-7 w-[46px] shrink-0 rounded-full transition-colors duration-200"
-      style={{ backgroundColor: on ? OBS_NOTES.garnet : 'rgba(48,58,78,0.18)' }}
-    >
-      <span
-        className="absolute top-0.5 h-6 w-6 rounded-full bg-white shadow-sm transition-[left] duration-200 ease-out"
-        style={{ left: on ? 20 : 2 }}
-        aria-hidden
-      />
-    </button>
+    <ElasticCapsuleSwitch
+      checked={on}
+      onToggle={onToggle}
+      width={46}
+      height={28}
+      thumbSize={24}
+      thumbInset={2}
+      onColor={OBS_NOTES.garnet}
+      offColor="rgba(48,58,78,0.18)"
+    />
   )
 }
 

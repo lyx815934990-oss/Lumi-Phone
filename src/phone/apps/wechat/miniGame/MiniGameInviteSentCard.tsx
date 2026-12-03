@@ -27,9 +27,9 @@ export function MiniGameInviteSentCard({ data, peerName, onEnterGame }: Props) {
     ? outcome === 'win'
       ? 'w-full overflow-hidden rounded-[16px] border border-emerald-100/80 bg-white/75 shadow-[0_4px_24px_rgba(16,185,129,0.12)] ring-1 ring-emerald-100/50 backdrop-blur-md'
       : outcome === 'lose'
-        ? 'w-full overflow-hidden rounded-[16px] border border-stone-200 bg-gray-50/92 opacity-90 shadow-sm ring-1 ring-stone-100/80'
+        ? 'w-full overflow-hidden rounded-[16px] border border-stone-200 bg-gray-50/92 opacity-90 shadow-sm ring-1 ring-stone-100/80 grayscale'
         : 'w-full overflow-hidden rounded-[16px] border border-amber-100/80 bg-white/75 shadow-sm ring-1 ring-amber-100/50 backdrop-blur-md'
-    : 'w-full overflow-hidden rounded-[16px] border border-white/70 bg-white/75 shadow-[0_4px_24px_rgba(10,10,12,0.08)] ring-1 ring-stone-100/60 backdrop-blur-md'
+    : 'w-full overflow-hidden rounded-[16px] shadow-[0_4px_24px_rgba(10,10,12,0.08)] backdrop-blur-md'
 
   const statusLine = finished
     ? outcome === 'win'
@@ -157,11 +157,24 @@ export function MiniGameInviteSentCard({ data, peerName, onEnterGame }: Props) {
     </>
   )
 
+  const statusAttr = finished ? 'ended' : responded === 'accepted' ? 'playing' : 'pending'
+  const themedStyle = finished
+    ? undefined
+    : {
+        background: 'var(--wx-special-game-bg, rgba(255,255,255,0.75))',
+        border: '1px solid var(--wx-special-game-border, rgba(0,0,0,0.08))',
+        color: 'var(--wx-special-game-title, #2D2422)',
+      }
+
   if (canEnter) {
     return (
       <motion.button
         type="button"
-        className={`${cardClassName} block text-left active:opacity-90`}
+        data-wx-msg-kind="mini-game"
+        data-wx-special-status={statusAttr}
+        data-wx-special-card
+        className={`${cardClassName} block w-[240px] max-w-full text-left active:opacity-90`}
+        style={themedStyle}
         onClick={onEnterGame}
         {...CARD_MOTION}
       >
@@ -171,7 +184,14 @@ export function MiniGameInviteSentCard({ data, peerName, onEnterGame }: Props) {
   }
 
   return (
-    <motion.div className={cardClassName} {...CARD_MOTION}>
+    <motion.div
+      data-wx-msg-kind="mini-game"
+      data-wx-special-status={statusAttr}
+      data-wx-special-card
+      className={`${cardClassName} w-[240px] max-w-full`}
+      style={themedStyle}
+      {...CARD_MOTION}
+    >
       {cardBody}
     </motion.div>
   )

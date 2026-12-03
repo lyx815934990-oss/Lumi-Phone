@@ -6,6 +6,7 @@ import { loadOfflineDatingPlotsPromptBlock } from '../dating/loadOfflineDatingPl
 import { formatWorldBackgroundForPrompt } from '../newFriendsPersona/worldBackgroundFormat'
 import { loadObservationNotes } from '../observationNotes/store'
 import { resolveStickerOutputRef } from '../stickers/stickerStore'
+import { resolveWeChatChatImageSrc } from '../wechatStickerImagePayload'
 import { loadAccountsBundle } from '../wechatAccountPersistence'
 import { resolvePrivateChatMessageStorageKey } from '../wechatAccountPrivateChatStorage'
 import { resolvePrivateChatSessionPlayerIdentityId } from '../wechatCharacterPlayerIdentity'
@@ -706,12 +707,8 @@ export type SpyWechatGeneratedData = {
 type SpyContactMessage = SpyWechatGeneratedData['contacts'][number]['messages'][number]
 
 function imageDataUrlFromWeChat(m: WeChatChatMessage): string | undefined {
-  const img = m.images?.[0]
-  if (!img?.base64?.trim()) return undefined
-  const mime = (img.type || 'image/jpeg').trim() || 'image/jpeg'
-  const b64 = img.base64.trim()
-  if (b64.startsWith('data:')) return b64
-  return `data:${mime};base64,${b64}`
+  const src = resolveWeChatChatImageSrc(m.images?.[0])
+  return src || undefined
 }
 
 /**

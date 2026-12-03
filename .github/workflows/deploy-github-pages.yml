@@ -57,18 +57,24 @@ jobs:
         uses: actions/deploy-pages@v4
 
   # 主站 github.io 部署成功后，触发副仓同步自定义域名站
+  # continue-on-error：副仓 / PAT 问题不应把整次「Deploy GitHub Pages」标成失败
   sync-domain-site:
     needs: deploy
     runs-on: ubuntu-latest
+    continue-on-error: true
     steps:
       - name: Trigger lumiphone-cn domain deploy
         env:
           GH_TOKEN: ${{ secrets.GH_PAT }}
         run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::warning::未配置 secrets.GH_PAT，已跳过同步 www.lumiphone.cn。请按仓库说明创建 Token 并写入主仓/副仓 Secrets。"
+          set -euo pipefail
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::warning::未配置 secrets.GH_PAT，已跳过同步 www.lumiphone.cn。请在主仓 Settings → Secrets 写入有 workflow 权限的 PAT。"
             exit 0
           fi
-          gh workflow run "Deploy GitHub Pages (domain verify)" \
-            --repo lyx815934990-oss/lumiphone-cn
+          if ! gh workflow run "Deploy GitHub Pages (domain verify)" \
+            --repo lyx815934990-oss/lumiphone-cn 2>&1; then
+            echo "::error::触发副仓 lumiphone-cn 失败（常见原因：GH_PAT 过期/无 workflow 权限，或副仓工作流名称已改）。主站 GitHub Pages 仍已部署成功，仅自定义域名站未同步。"
+            exit 1
+          fi
           echo "已触发副仓部署：https://www.lumiphone.cn/"

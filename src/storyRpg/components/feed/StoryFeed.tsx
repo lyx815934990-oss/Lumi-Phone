@@ -167,6 +167,32 @@ export function StoryFeed({
       return
     }
 
+    // 打字机草稿：跟住 AI 卡底部，让边出边显的字落在视口里（勿回钉玩家卡把正文顶出屏）
+    if (last.kind === 'ai' && last.isStreamingDraft) {
+      const container = el
+      const aiEl = document.getElementById(`dating-plot-${last.id}`)
+      if (!aiEl) return
+      const keepDraftVisible = () => {
+        const cRect = container.getBoundingClientRect()
+        const aRect = aiEl.getBoundingClientRect()
+        const overflowBottom = aRect.bottom - (cRect.bottom - 24)
+        if (overflowBottom > 0) {
+          pinningProgrammaticRef.current = true
+          container.scrollTop += overflowBottom
+          window.setTimeout(() => {
+            pinningProgrammaticRef.current = false
+          }, 40)
+        }
+      }
+      requestAnimationFrame(() => {
+        requestAnimationFrame(keepDraftVisible)
+      })
+      if (typeof ResizeObserver === 'undefined') return
+      const ro = new ResizeObserver(() => keepDraftVisible())
+      ro.observe(aiEl)
+      return () => ro.disconnect()
+    }
+
     // AI 新卡 / 内容增高：有本轮阅读锚点则回钉用户输入卡，勿用裸 scrollTop（打开页时常为 0 会锁死在顶部）
     if (last.kind === 'ai') {
       if (!readingPlayerAnchorIdRef.current) return

@@ -180,7 +180,7 @@ export function buildWeChatChatSkinAiPrompt(): string {
     '1. 只输出 CSS，包裹在 [data-app-id="wechat"] 与 [data-wx-chat-skin-scope] 内，避免污染其它 App。',
     '2. 不要改 React 组件；不要用 !important 除非用户明确要求。',
     '3. bubbleTailStyle 为空 = Lumi 默认（灰蓝 + 铂金特殊消息 + 全局字体）；',
-    '   设为 wechat/imessage/telegram/talkmaker 才会切换整套 Messenger UI（含顶栏与特殊消息样式）。',
+    '   设为 wechat/imessage/telegram/talkmaker/line 才会切换整套 Messenger UI（含顶栏与特殊消息样式）。',
     '4. 改 layout / showAvatar / showBubbleTail / mergeConsecutiveAvatarGroup 等结构：输出 JSON 并说明去「微信主题 → 气泡」面板修改。',
     '5. 用户粘贴位置：手机「外观 → 自定义 CSS」。',
     '',

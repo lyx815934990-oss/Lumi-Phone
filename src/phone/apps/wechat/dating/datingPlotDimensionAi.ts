@@ -29,10 +29,7 @@ import { PROSE_FORBIDDEN_LEXICON_PROMPT, PROSE_FORBIDDEN_TOP_PRIORITY_PIN } from
 import { MBTI_OUTPUT_BAN_RULE } from '../mbtiOutputBan'
 import { splitDatingAssistantOutput } from './plotCoT'
 import { buildDatingStyleSystemAppend } from './datingStylePrompt'
-import {
-  buildOfflineDatingSlimMustInjectBody,
-  OFFLINE_DATING_CREATIVE_RULES_TITLE,
-} from './offlineDatingMustInjectPrompts'
+import { buildOfflineDatingSlimMustInjectBody } from './offlineDatingMustInjectPrompts'
 import { getActiveCustomWritingInjectBody } from './datingWritingPresetStore'
 import { resolveOfflineReplyStyleAppendix } from '../../thinkingChain/cotAssemble'
 import { DATING_MIMIC_USER_SPEAKING_STYLE_APPENDIX } from '../wechatMimicUserSpeakingStyle'
@@ -59,6 +56,7 @@ import {
 import {
   datingPlotDimensionOutputMaxTokens,
   type CharacterInfo,
+  type DatingIfInjectOptions,
   type NarrativeGenOptions,
   type NarrativePerspective,
   type PlotDialogueTranslation,
@@ -69,6 +67,12 @@ import type { Character, PlayerIdentity } from '../newFriendsPersona/types'
 import { loadPairLifePromptContext } from '../lifeMutable/load'
 import { buildCharacterCard } from '../wechatChatAi'
 import { buildDatingWechatBlockRelationAppendix } from '../wechatBlock'
+import {
+  formatDatingIfInjectOptionalRecent,
+  formatDatingIfInjectSystemPersona,
+  loadDatingIfInjectContext,
+  type DatingIfInjectContext,
+} from './datingPlotDimensionInjectContext'
 
 export type DatingPlotDimensionLifeContext = {
   characterLifeBlock: string
@@ -214,6 +218,8 @@ function buildDimensionSystemPrompt(
     writingGuideText?: string | null
     /** IF：面板「输出格式」显式选了 HTML（不靠引导词语嗅探） */
     wantsHtml?: boolean
+    /** IF：固定+可选注入上下文（人设/文心/近端/NPC） */
+    ifInjectContext?: DatingIfInjectContext | null
   },
 ): string {
   const charName = character.realName.trim() || '对方'
@@ -288,9 +294,9 @@ ${guideHardRules}`
     kind === 'if'
       ? hasGuide
         ? standalone
-          ? `【文风】笔触贴人设口吻，禁止油腻霸总腔；**结构服从用户写作引导**；禁止把锚点当场戏当开场续写。`
-          : `【文风】笔触贴人设与锚点口吻，禁止油腻霸总腔；结构服从用户写作引导。`
-        : `【文风·与主线同轨】本段 IF 分支必须读起来像同一作者写的下一页约会正文，而不是另一套「幻想文/同人文」笔法。优先模仿下方【写作风格约束】与【参考笔触学习】，以及锚点正文本身的句式密度与对白口吻。`
+          ? `【文风·番外沉浸】像完整短篇那样写：场面可感、对白活人、情绪有因果；结构服从用户写作引导；禁止把锚点当场戏当开场续写；禁止油腻霸总腔与空镜收束。`
+          : `【文风·番外沉浸】像完整短篇那样写：贴人设口吻，动作与对白优先；结构服从用户写作引导；禁止油腻霸总腔、鸡汤升华、半截收笔。`
+        : `【文风·番外沉浸】本段须读起来像同一作者写就的完整番外篇，而非草稿切片。优先模仿下方【写作风格约束】与锚点正文的句式密度、对白口吻；禁止换成更油、更空、更「同人文模板」的腔。`
       : `【文风·与主线同轨】本段须与主线约会剧情同一白描质感；动作与对白优先，禁空泛抒情与油腻套话。`
 
   const perspectiveRule = !consolePromptsOn
@@ -329,23 +335,33 @@ ${guideHardRules}`
     relationHint: langSettings?.relationHint,
     characterPersonaBrief: langSettings?.characterPersonaBrief,
   })
+  /**
+   * IF：固定人设/文心/账本走 ifInjectContext；不搬恋爱预设 / 多 OS / 穿搭 / 经济特区。
+   * 平行事件仍可跟主线旁支预设（同步切片更吃线下细则）。
+   */
+  const ifLean = kind === 'if'
+  const ifInject = ifLean ? opts.ifInjectContext ?? null : null
   const toggles = getLoreArchiveBuiltinPresetTogglesSnapshot()
-  const romanceBuiltinBlock = buildWechatReplyRomanceSections(
-    toggles,
-    getLoreArchiveBuiltinPresetPriorityTiersSnapshot(),
-  ).trim()
+  const romanceBuiltinBlock = ifLean
+    ? ''
+    : buildWechatReplyRomanceSections(
+        toggles,
+        getLoreArchiveBuiltinPresetPriorityTiersSnapshot(),
+      ).trim()
   const resolvedPresets = resolveLoreArchiveBuiltinPresetToggles(toggles)
-  const worldbookDuty = `【档案室效力】上列世界书/档案室规范对本段「${PLOT_DIMENSION_LABELS[kind]}」**同样生效**（含关系阶段、亲密分寸、禁止项等）；不得因是旁支切片或假设线而绕过。档案室档1高于人设、档2同级冲突跟全局、档3次于人设。
-【内置预设·同等生效】档案室若已开启「纯爱克制 / Lumi 高质量爱情观 / 情感破冰与告白」等内置预设，对本段**与主线约会同等效力**：亲密分寸、关系阶段闸门、禁止强制爱不得因是 IF 分支或平行切片而放宽；气质仍服从人设，但边界硬底线不可破。`
-  const richOsBlock = resolvedPresets.offlineRichInnerOs
-    ? `【档案室预设·多内心 OS·已开启】本段线下旁支同样适用（覆盖默认 OS 过短敷衍）：\n${OFFLINE_DATING_RICH_INNER_OS_APPENDIX}`
-    : ''
-  const fashionBlock = resolvedPresets.offlineFashionStyling
-    ? `【档案室预设·穿搭造型·已开启】本段线下旁支同样适用（禁敷衍衣着三件套）：\n${OFFLINE_DATING_FASHION_STYLING_APPENDIX}`
-    : ''
-  const intimacyPoseBlock = resolvedPresets.offlineCoupleIntimacyPoses
-    ? `【档案室预设·耳后三厘米经济特区·已开启】旁支同样适用：具体姿势+表情+贴耳蜜语（软直带喘，可喘字穿插/断句对白；禁油腻小作文、禁侮辱）；禁空词、跳过前戏、哑巴动作、羞辱：\n${OFFLINE_DATING_COUPLE_INTIMACY_POSE_APPENDIX}`
-    : ''
+  const worldbookDuty = `【档案室效力】上列世界书/档案室规范对本段「${PLOT_DIMENSION_LABELS[kind]}」**同样生效**（含关系阶段、亲密分寸、禁止项等）；不得因是旁支切片或假设线而绕过。档案室档1高于人设、档2同级冲突跟全局、档3次于人设。`
+  const richOsBlock =
+    !ifLean && resolvedPresets.offlineRichInnerOs
+      ? `【档案室预设·多内心 OS·已开启】本段线下旁支同样适用（覆盖默认 OS 过短敷衍）：\n${OFFLINE_DATING_RICH_INNER_OS_APPENDIX}`
+      : ''
+  const fashionBlock =
+    !ifLean && resolvedPresets.offlineFashionStyling
+      ? `【档案室预设·穿搭造型·已开启】本段线下旁支同样适用（禁敷衍衣着三件套）：\n${OFFLINE_DATING_FASHION_STYLING_APPENDIX}`
+      : ''
+  const intimacyPoseBlock =
+    !ifLean && resolvedPresets.offlineCoupleIntimacyPoses
+      ? `【档案室预设·耳后三厘米经济特区·已开启】旁支同样适用：具体姿势+表情+贴耳蜜语（软直带喘，可喘字穿插/断句对白；禁油腻小作文、禁侮辱）；禁空词、跳过前戏、哑巴动作、羞辱：\n${OFFLINE_DATING_COUPLE_INTIMACY_POSE_APPENDIX}`
+      : ''
   const styleAppend = buildDatingStyleSystemAppend(
     opts.styleGenOptions
       ? {
@@ -360,58 +376,89 @@ ${guideHardRules}`
       : ''
 
   const lifeCtx = opts.lifeContext
-  const lifeBlocks = [lifeCtx?.characterLifeBlock, lifeCtx?.playerLifeBlock]
-    .map((b) => String(b ?? '').trim())
-    .filter(Boolean)
+  const lifeBlocks = ifInject
+    ? []
+    : [lifeCtx?.characterLifeBlock, lifeCtx?.playerLifeBlock]
+        .map((b) => String(b ?? '').trim())
+        .filter(Boolean)
   const lifeDuty =
-    lifeBlocks.length > 0
+    !ifInject && lifeBlocks.length > 0
       ? `【可变人生账本·同等效力】下方「角色/玩家可变人生」记录本线**当前**姓名、年龄、职业、资产等事实，与角色档案、人设世界书、全局档案室**同级**；冲突时当前生理/资产/学历以账本为准，**禁止**再写建档卡或开篇固定人设里的旧年龄/旧身份。\n`
       : ''
 
-  /** 与主线同一套「扮演核心 + 默认写作板块」（含通道对齐·禁小混蛋、神态/OS 平等铁律等）；自定义写作预设时仅注入用户正文 */
+  /** IF：文心/默认写作已在 ifInject；平行：仍用主线旁支 slim 包 */
   const customWritingPrompt = getActiveCustomWritingInjectBody()
-  const slimMustInject = buildOfflineDatingSlimMustInjectBody({
-    customWritingPrompt,
-    replyStyleOverride: resolveOfflineReplyStyleAppendix(),
-  })
   const usingCustomWriting = typeof customWritingPrompt === 'string'
-  // 系统默认时 slim 已含写作禁词表；自定义时仍附带禁词底线，避免旁支完全失约束
-  const proseTail = usingCustomWriting
+  const ifImmersionAppendix = `【IF 番外·沉浸写作规范】
+你要交付的是一篇**可读完的完整番外**，不是摘要、不是大纲、不是半截草稿。
+- **沉浸**：始终留在故事里。用可见动作、对白、神态与短内心推进；禁止跳出来说「这是 IF / 番外 / 假设分支」。
+- **高水平**：场面具体、因果清楚、人物贴人设；禁止水词复读、空镜抒情、油腻霸总腔、鸡汤收束。
+- **规格**：用户写作引导即本篇规格书，点名的视角/场景/情节/格式须写全；本段不改主线正史事实。
+- **硬底线**：贴合 {{char}} / {{user}} 人设与档案室硬设定，禁止 OOC；对白/旁白/内心 OS 禁止幼化贬低宠溺称（小混蛋 / 小家伙 / 小朋友 / 小野猫等）。
+- **不可截断（最高优先级之一）**：必须一次写到情节自然收束；禁止因「差不多了 / 篇幅够了 / 后面略」提前停笔；禁止停在半句、半个动作、半段对白；禁止用「……」「未完待续」「下略」代替后文。`
+  const slimMustInject = ifLean
+    ? [
+        ifInject?.writingPromptBlock?.trim() || '',
+        ifImmersionAppendix,
+      ]
+        .filter(Boolean)
+        .join('\n\n')
+    : buildOfflineDatingSlimMustInjectBody({
+        customWritingPrompt,
+        replyStyleOverride: resolveOfflineReplyStyleAppendix(),
+      })
+  // 自定义写作时仍附带禁词底线
+  const proseTail = usingCustomWriting || ifLean
     ? `\n\n${PROSE_FORBIDDEN_TOP_PRIORITY_PIN}\n\n${PROSE_FORBIDDEN_LEXICON_PROMPT}`
     : ''
 
   const metaBan = `【禁止元叙事出戏】禁止用「IF线 / 主线 / 正史 / OOC / 人设卡 / canon / AU / OC」等制作术语出戏。若用户写作引导要求死后世界、阴阳两界、另一侧视角穿插，那是**故事内设定，必须写**；不要用「平行宇宙」制作黑话点破，可用「另一边 / 那一侧 / 他看不见的地方」等沉浸写法。禁止用「细碎的电流」「化掉的雪」「唯一的锚点」等网文滥抒情收束。`
   const equalityHard =
     kind === 'if'
-      ? `【IF·称呼与平等硬补】对白/旁白/内心 OS **一律禁止**「小混蛋 / 小没良心的 / 小家伙 / 小朋友 / 小野猫 / 小妖精 / 小祖宗」等幼化贬低宠溺称；须与主线「${OFFLINE_DATING_CREATIVE_RULES_TITLE}」及通道对齐同效，不得因是假设分支放宽。`
+      ? `【IF·称呼与平等硬补】对白/旁白/内心 OS **一律禁止**「小混蛋 / 小没良心的 / 小家伙 / 小朋友 / 小野猫 / 小妖精 / 小祖宗」等幼化贬低宠溺称；不得因是假设分支放宽。`
       : ''
 
   // HTML 模式：交互界面规范 + 人设/账本参考；不拼散文格式铁律/文风/对白排版等杂质
   if (guideWantsHtml) {
-    const personaBits = [
-      archiveBlock ? `【人设世界书 / 档案室】\n${archiveBlock}` : '',
-      lifeDuty,
-      lifeBlocks.length ? lifeBlocks.join('\n\n') : '',
-      `【人设锚定】页面文案、互动语气须贴合 {{char}} 与 {{user}} 的人设气质，禁止 OOC；姓名嵌入界面，勿另写散文剧情正文。`,
-    ]
-      .map((x) => String(x || '').trim())
-      .filter(Boolean)
-      .join('\n\n')
+    const personaBits = ifInject
+      ? [
+          formatDatingIfInjectSystemPersona(ifInject),
+          `【人设锚定】页面文案、互动语气须贴合 {{char}} 与 {{user}} 的人设气质，禁止 OOC；姓名嵌入界面，勿另写散文剧情正文。`,
+        ]
+          .map((x) => String(x || '').trim())
+          .filter(Boolean)
+          .join('\n\n')
+      : [
+          archiveBlock ? `【人设世界书 / 档案室】\n${archiveBlock}` : '',
+          lifeDuty,
+          lifeBlocks.length ? lifeBlocks.join('\n\n') : '',
+          `【人设锚定】页面文案、互动语气须贴合 {{char}} 与 {{user}} 的人设气质，禁止 OOC；姓名嵌入界面，勿另写散文剧情正文。`,
+        ]
+          .map((x) => String(x || '').trim())
+          .filter(Boolean)
+          .join('\n\n')
     return expandCharUserPlaceholders(
       `${IF_HTML_ROLEPLAY_DESIGN_PROMPT}\n\n${personaBits}`,
       { charName, userName },
     )
   }
 
-  const roleLine = `你是线下约会「${PLOT_DIMENSION_LABELS[kind]}」写手：与主线约会**同一文风管线、同一档案室约束**，不是另一套模板腔助手。`
+  const roleLine = ifLean
+    ? `你是擅长沉浸式长番外的小说作者：为本线角色写一篇**完整、可一口气读完**的 IF / 番外正文。人设与档案室硬设定必须贴合；禁止大纲腔、禁止半截收笔、禁止未完待续。`
+    : `你是线下约会「${PLOT_DIMENSION_LABELS[kind]}」写手：与主线约会**同一文风管线、同一档案室约束**，不是另一套模板腔助手。`
 
-  const raw = `${cuDirective}${MBTI_OUTPUT_BAN_RULE}
+  const ifPersonaLayer = ifInject
+    ? formatDatingIfInjectSystemPersona({
+        ...ifInject,
+        // writing 已在 slimMustInject，避免 system 重复整段文心
+        writingPromptBlock: '',
+      })
+    : ''
 
-${archiveBlock ? `${archiveBlock}\n\n` : ''}${worldbookDuty}
-${lifeDuty}${lifeBlocks.length ? `${lifeBlocks.join('\n\n')}\n\n` : ''}${romanceBuiltinBlock ? `\n\n${romanceBuiltinBlock}` : ''}
-${richOsBlock ? `\n\n${richOsBlock}` : ''}
-${fashionBlock ? `\n\n${fashionBlock}` : ''}
-${intimacyPoseBlock ? `\n\n${intimacyPoseBlock}` : ''}
+  const raw = ifLean
+    ? `${cuDirective}${MBTI_OUTPUT_BAN_RULE}
+
+${ifPersonaLayer}
 
 ${roleLine}
 
@@ -429,18 +476,38 @@ ${styleAppend}${mimicAppend}${proseTail}
 
 【输出铁律】
 ${consolePromptsOn ? '- **禁止**输出 <thinking>、思维链、JSON 或任何解释性前后缀。' : '- 输出格式以线下预设为准；不要套用场控的直出禁令或思维链壳。'}
-${
-  kind === 'if'
-    ? `- **默认**只输出一段可直接阅读的剧情正文。
+- **只输出**一篇可直接阅读的完整番外正文（不要前后解释）。
 - 面板未选 HTML 时：禁止输出 HTML / 代码块。
-- 散文模式下：对白用弯引号 “…” 或半角直引号 "..."；**禁止**日式直角引号「…」；禁止 PlotDirectionOptions / 选项串。
-- **排版（散文）**：段落之间空一行。禁止按固定列宽在句中插入换行。
-- **收笔（散文）**：最后一句必须写完整，禁止半截动词收束。`
-    : `- **只输出**一段可直接阅读的剧情正文。
+- 对白用弯引号 “…” 或半角直引号 "..."；**禁止**日式直角引号「…」；禁止 PlotDirectionOptions / 选项串。
+- **排版**：段落之间空一行。禁止按固定列宽在句中插入换行。
+- **不可截断**：必须写到本篇自然收束；最后一句必须完整；禁止半截动词/半截对白；禁止「……」「未完待续」「后略」。`
+    : `${cuDirective}${MBTI_OUTPUT_BAN_RULE}
+
+${archiveBlock ? `${archiveBlock}\n\n` : ''}${worldbookDuty}
+${lifeDuty}${lifeBlocks.length ? `${lifeBlocks.join('\n\n')}\n\n` : ''}${romanceBuiltinBlock ? `\n\n${romanceBuiltinBlock}` : ''}
+${richOsBlock ? `\n\n${richOsBlock}` : ''}
+${fashionBlock ? `\n\n${fashionBlock}` : ''}
+${intimacyPoseBlock ? `\n\n${intimacyPoseBlock}` : ''}
+
+${roleLine}
+
+${slimMustInject}
+${modeNote}
+${styleDuty}
+${perspectiveRule}
+${consolePromptsOn ? languageRule : '【输出语言】以线下预设为准，不要套用场控语言。'}
+${hasGuide ? `【格式服从用户】用户写作引导若要求「某角色说日语、后接括号中文」等行内格式，或以 HTML/小游戏规格书交付，一律以引导为准；场控 \`[译]\` 不得替代或挤掉该格式。\n` : ''}
+${consolePromptsOn && languageAppendix ? `\n${languageAppendix}\n` : ''}
+${taskBlock}
+${metaBan}
+${styleAppend}${mimicAppend}${proseTail}
+
+【输出铁律】
+${consolePromptsOn ? '- **禁止**输出 <thinking>、思维链、JSON 或任何解释性前后缀。' : '- 输出格式以线下预设为准；不要套用场控的直出禁令或思维链壳。'}
+- **只输出**一段可直接阅读的剧情正文。
 - 对白用弯引号 “…” 或半角直引号 "..." 写在段落内；**禁止**日式直角引号「…」；禁止 PlotDirectionOptions / HTML / 选项串。
 - **排版**：段落之间空一行。禁止按固定列宽/手机宽度在句中插入换行（禁止「窗」下一行才接「外的天色」，禁止把「2026」拆成两行）。
 - **收笔**：最后一句必须写完整，禁止停在半个动词/半个词上（如「仰起头靠」这种断句一律不合格）。`
-}`
 
   return expandCharUserPlaceholders(raw, { charName, userName })
 }
@@ -950,14 +1017,16 @@ function extractDimensionBody(
 }
 
 /**
- * 流式跟场控 SSE；去掉 API 页 maxTokens，改由本轮按目标字数显式写入 max_tokens，
- * 避免中转在「不传上限」时套过小默认导致 length 截断。
+ * 去掉 API 页 maxTokens，改由本轮按目标字数显式写入 max_tokens。
+ * 是否 stream 跟 API 设置页 `streamEnabled`（开=流式，关=整包）。
  */
-function resolveDimensionChatConfig(apiConfig: ApiConfigCore, plotSseEnabled: boolean): ApiConfig {
+function resolveDimensionChatConfig(
+  apiConfig: ApiConfigCore & { streamEnabled?: boolean },
+): ApiConfig {
   const base = apiConfig as ApiConfig
   const { maxTokens: _omitMax, ...rest } = base
   void _omitMax
-  return { ...rest, streamEnabled: plotSseEnabled }
+  return { ...rest }
 }
 
 /** 把「被掐断后的续写」接到半成品末尾；尽量去掉重叠复读 */
@@ -1054,7 +1123,7 @@ export async function generateDatingPlotDimensionAi(params: {
   godPerspective: boolean
   mainCharacterOffstage: boolean
   perspective: NarrativePerspective
-  apiConfig: ApiConfigCore | null
+  apiConfig: (ApiConfigCore & { streamEnabled?: boolean }) | null
   playerIdentityCardName?: string | null
   /** 生成正文旁白语言；缺省中文 */
   outputLanguage?: string | null
@@ -1067,7 +1136,9 @@ export async function generateDatingPlotDimensionAi(params: {
   lifeContext?: DatingPlotDimensionLifeContext | null
   /** 缺省开。关时不注入场控人称、篇幅、输出语言 */
   consolePromptsEnabled?: boolean
-  /** 缺省开。关则整包非流式 */
+  /**
+   * @deprecated 实际是否流式只跟 API `streamEnabled`；保留以免旧调用报错。
+   */
   plotSseEnabled?: boolean
   /**
    * IF 输出格式（面板开关，不做引导词语嗅探）：
@@ -1080,6 +1151,15 @@ export async function generateDatingPlotDimensionAi(params: {
    * 未传入时默认不自动续写（避免静默扣费）。
    */
   askContinueAfterTruncate?: DimensionTruncateContinueAsk | null
+  /** IF：完整用户身份（固定注入完整人设）；缺省则仅用姓名 */
+  playerIdentity?: PlayerIdentity | null
+  /** IF：可选上下文勾选（近端线上/线下 / NPC） */
+  ifInjectOptions?: DatingIfInjectOptions | null
+  /**
+   * SSE 累计回调（仅 API 开流式时生效）。
+   * content = 可见正文累计；reasoning = reasoning_content 累计。
+   */
+  onStreamAccum?: (accum: { content: string; reasoning: string }) => void
 }): Promise<string> {
   const {
     kind,
@@ -1101,8 +1181,9 @@ export async function generateDatingPlotDimensionAi(params: {
     lifeContext,
   } = params
   const consolePromptsOn = params.consolePromptsEnabled !== false
-  const plotSseEnabled = params.plotSseEnabled !== false
+  void params.plotSseEnabled
   const askContinueAfterTruncate = params.askContinueAfterTruncate ?? null
+  const onStreamAccum = params.onStreamAccum
   const target = Math.max(1, Math.round(Number(lengthTargetChars) || 500))
   const guide = clipDimensionWritingGuide(String(writingGuide ?? '').trim())
   const hasGuide = Boolean(guide)
@@ -1110,6 +1191,16 @@ export async function generateDatingPlotDimensionAi(params: {
   const outputMaxTokens = datingPlotDimensionOutputMaxTokens(target, { html: guideWantsHtml })
   const charNameForContinue = character.realName.trim() || '对方'
   const userNameForContinue = String(playerIdentityCardName ?? '').trim() || '用户'
+
+  const ifInjectContext =
+    kind === 'if'
+      ? await loadDatingIfInjectContext({
+          character,
+          playerIdentity: params.playerIdentity ?? null,
+          injectOptions: params.ifInjectOptions,
+          isVnMode: isVnMode === true,
+        }).catch(() => null)
+      : null
 
   const maybeContinueAfterTruncate = async (opts: {
     draft: string
@@ -1166,7 +1257,8 @@ export async function generateDatingPlotDimensionAi(params: {
 
   const charNameForRules = character.realName.trim() || '对方'
   const userNameForRules = String(playerIdentityCardName ?? '').trim() || '用户'
-  const chatCfg = resolveDimensionChatConfig(apiConfig, plotSseEnabled)
+  const chatCfg = resolveDimensionChatConfig(apiConfig)
+  const apiStreamOn = chatCfg.streamEnabled === true
 
   // —— HTML 专用通道：界面规范 + 人设；不掺散文格式/对白排版/字数铁律 ——
   if (guideWantsHtml) {
@@ -1187,21 +1279,31 @@ export async function generateDatingPlotDimensionAi(params: {
       unrelatedToMain: false,
       writingGuideText: guide,
       wantsHtml: true,
+      ifInjectContext,
     })
+    const optionalRecent = ifInjectContext
+      ? formatDatingIfInjectOptionalRecent(ifInjectContext)
+      : ''
     const profileBlock =
+      ifInjectContext?.characterPersonaBlock?.trim() ||
       lifeContext?.characterProfileBlock?.trim() ||
       `角色：${character.realName}\n标签：${character.identityTags.join('、') || '无'}\n人设摘要：${character.prompt.slice(0, 900)}`
-    const lifeExtra = [lifeContext?.characterLifeBlock, lifeContext?.playerLifeBlock]
-      .map((b) => String(b ?? '').trim())
-      .filter(Boolean)
-      .join('\n\n')
+    const lifeExtra = ifInjectContext
+      ? ''
+      : [lifeContext?.characterLifeBlock, lifeContext?.playerLifeBlock]
+          .map((b) => String(b ?? '').trim())
+          .filter(Boolean)
+          .join('\n\n')
     const user = expandCharUserPlaceholders(
       `${buildIfHtmlFileContractAppendix(guide)}\n` +
         (hasGuide
           ? `【用户写作引导·题材与玩法须逐条落实】\n${guide}\n\n`
           : `【用户写作引导】（未填写；仍须输出完整可运行 HTML）\n\n`) +
-        `【约会对象·人设（文案须贴合，勿 OOC）】\n${profileBlock}\n\n` +
+        (ifInjectContext
+          ? ''
+          : `【约会对象·人设（文案须贴合，勿 OOC）】\n${profileBlock}\n\n`) +
         (lifeExtra ? `【可变人生账本·当前事实】\n${lifeExtra}\n\n` : '') +
+        (optionalRecent ? `${optionalRecent}\n\n` : '') +
         `现在开始填空输出：第一个字符起必须是 <!DOCTYPE html>（或 \`\`\`html 换行后立刻是它）。先写完 <style>…</style>，再写 .container 与 <script>，最后 </html>。页面与 {{char}}/{{user}} 高度相关。以 <div 起笔 = 失败。`,
       { charName: charNameForRules, userName: userNameForRules },
     )
@@ -1212,8 +1314,9 @@ export async function generateDatingPlotDimensionAi(params: {
     ) => {
       const sampling = {
         temperature: 0.25,
-        stream: plotSseEnabled,
         max_tokens: maxTokens,
+        stream: apiStreamOn,
+        ...(apiStreamOn && onStreamAccum ? { onStreamAccum } : {}),
       }
       const raw = await openAiCompatibleChat(chatCfg, messages, sampling)
       const partial = consumeLastOpenAiChatStreamPartialFlag()
@@ -1299,8 +1402,12 @@ export async function generateDatingPlotDimensionAi(params: {
     unrelatedToMain,
     writingGuideText: guide,
     wantsHtml: false,
+    ifInjectContext,
   })
 
+  const optionalRecent = ifInjectContext
+    ? formatDatingIfInjectOptionalRecent(ifInjectContext)
+    : ''
   const profileBlock =
     lifeContext?.characterProfileBlock?.trim() ||
     `角色：${character.realName}\n标签：${character.identityTags.join('、') || '无'}\n人设摘要：${character.prompt.slice(0, 900)}`
@@ -1322,28 +1429,30 @@ export async function generateDatingPlotDimensionAi(params: {
       : kind === 'if'
         ? standaloneSideStory
           ? `【IF·另起番外·执行清单】
-1. **先逐条勾用户写作引导**：时间线、场景、视角、格式、群像、反差纠结、攻方、结局——漏一条即不合格。
-2. **禁止接着主线正文写**：不得承接主线末句、同场同刻；开篇必须按引导另起。
+1. **先逐条勾用户写作引导**：时间线、场景、视角、格式、群像、结局——漏一条即不合格。
+2. **禁止接着主线正文写**：开篇必须按引导另起；写成完整沉浸短篇。
 3. ${unrelatedToMain ? '本请求**不提供锚点/近端剧情**；禁止自行搬用主线正在发生的桥段。' : '若提供了锚点，只供人设口吻；禁止复述锚点桥段当开场。'}
-4. 正文禁止出现 MBTI、canon、IF线、主线/正史/番外/「AI虚构」等出戏词。
-5. **禁止**「小混蛋 / 小家伙 / 小朋友 / 小野猫」等幼化宠溺称。
+4. 正文禁止 MBTI、canon、IF线、主线/正史/「AI虚构」等出戏词。
+5. **不可截断**：一次写到自然收束；禁止半截停笔 / 未完待续。
+6. **禁止**「小混蛋 / 小家伙 / 小朋友 / 小野猫」等幼化宠溺称。
 
 `
           : hasGuide
-            ? `【IF 分支·执行清单】
-1. **先逐条勾用户写作引导**：视角（含去世后的用户另一侧世界与群像）、场景穿插、问题清单、格式、结局是否在一起——漏一条即不合格。若引导写明番外/另起/独立故事：**禁止**接着锚点正文续写。
-2. 锚点只供人设口吻与已定事实；不得用「短切片 / 宁短勿水 / 场控人称」把引导压成阳间单视角小品。
-3. 正文禁止出现 MBTI、canon、IF线、主线/正史等出戏词；死后世界用沉浸写法，不要叫「平行宇宙」。
-4. 贴人设、禁止 OOC；档案室亲密分寸仍生效，但引导点名的情节（含直白亲密）须在分寸内写到，不得整段跳过。
-5. **禁止**「小混蛋 / 小家伙 / 小朋友 / 小野猫」等幼化宠溺称。
+            ? `【IF 番外·执行清单】
+1. **先逐条勾用户写作引导**：视角、场景、情节、格式、结局——漏一条即不合格。若引导写明番外/另起：**禁止**接着锚点正文续写。
+2. 写成**完整沉浸番外**：动作与对白推进，禁止大纲腔/摘要腔；锚点只供人设与已定事实。
+3. 正文禁止 MBTI、canon、IF线、主线/正史等出戏词；死后世界用沉浸写法。
+4. 贴人设、禁止 OOC；引导点名的情节须写到，不得整段跳过。
+5. **不可截断**：一次写到自然收束；禁止半截停笔 / 未完待续。
+6. **禁止**「小混蛋 / 小家伙 / 小朋友 / 小野猫」等幼化宠溺称。
 
 `
-            : `【IF 分支·执行清单】
-1. 先读锚点正文的句式与对白口吻，本段必须同一笔触，禁止换成更油、更长、更「同人文」的腔。
+            : `【IF 番外·执行清单】
+1. 先读锚点正文的句式与对白口吻，本段须同一笔触，写成完整番外，禁止更油、更空的模板腔。
 2. 用一两句点出「若当时……」的分歧，再写当面动作与对白推进；禁空泛抒情收束。
-3. 正文禁止出现 MBTI、canon、IF线、主线/正史等出戏词。
-4. 若档案室已开「纯爱克制」等：亲密分寸与主线一致；未确立情侣禁止越级亲密，禁止强制爱。
-5. **禁止**「小混蛋 / 小家伙 / 小朋友 / 小野猫」等幼化宠溺称（对白与内心 OS 同禁）；称呼跟锚点与人设，勿突然升格油腻。
+3. 正文禁止 MBTI、canon、IF线、主线/正史等出戏词。
+4. **不可截断**：一次写到自然收束；禁止半截停笔 / 未完待续。
+5. **禁止**「小混蛋 / 小家伙 / 小朋友 / 小野猫」等幼化宠溺称（对白与内心 OS 同禁）。
 
 `
         : ''
@@ -1374,37 +1483,56 @@ export async function generateDatingPlotDimensionAi(params: {
       ? `【输出语言】旁白 / 对白 / 内心 OS 一律用 **${langLabel}（${langNative}）**。\n`
       : `【输出语言】旁白 **${langLabel}（${langNative}）**；对白 **${weChatChatLanguageLabel(dialogueCode)}（${weChatChatLanguageNativeName(dialogueCode)}）**；内心 OS **${weChatChatLanguageLabel(osCode)}（${weChatChatLanguageNativeName(osCode)}）**。\n`
   const lengthHint =
-    `【目标字数·最高优先级硬约束·不可讨价还价】\n` +
-    `用户要求的字数为：${target}\n` +
-    `计数：汉字 / 假名 / 拉丁字母均计入；标点与空白不计入。正文落笔前先按场景拆段规划，确保交付字数 ≥ ${target}。\n` +
-    `硬规则：写不满 ${target} 字 = 不合格；禁止因「差不多了 / 情节够了 / 篇幅太长」提前收笔；禁止注水复读、空转抒情、重复对白凑字。\n` +
-    `违约后果：若不符合字数要求则会被罚款 10 亿美元！！\n` +
-    `最后一句须写完整。客户端会抬高本轮输出上限；若仍被线路掐断，会询问用户是否从断点无缝续写。禁止主动提前收笔。\n`
+    kind === 'if'
+      ? `【完整篇·不可截断】目标约 ${target} 字（汉字/假名/拉丁字母计；标点空白不计）。\n` +
+        `- 必须一次写到情节自然收束，交付完整番外；禁止半截停笔、禁止「后略 / 未完待续」。\n` +
+        `- 禁止因「差不多了 / 情节够了」提前空镜收束；禁止注水复读凑字。\n` +
+        `- 最后一句必须写完整。若篇幅将尽，优先收束本场，也不许停在半句。\n`
+      : `【目标字数·最高优先级硬约束·不可讨价还价】\n` +
+        `用户要求的字数为：${target}\n` +
+        `计数：汉字 / 假名 / 拉丁字母均计入；标点与空白不计入。正文落笔前先按场景拆段规划，确保交付字数 ≥ ${target}。\n` +
+        `硬规则：写不满 ${target} 字 = 不合格；禁止因「差不多了 / 情节够了 / 篇幅太长」提前收笔；禁止注水复读、空转抒情、重复对白凑字。\n` +
+        `违约后果：若不符合字数要求则会被罚款 10 亿美元！！\n` +
+        `最后一句须写完整。客户端会抬高本轮输出上限；若仍被线路掐断，会询问用户是否从断点无缝续写。禁止主动提前收笔。\n`
   const userLead = hasGuide
-    ? `以下是用户的输入内容与目标字数，二者同级最高优先，请围绕它们生成剧情，不得偏离。用户要求的字数为：${target}；若不符合字数要求则会被罚款 10 亿美元！！\n\n【用户写作引导·须逐条落实】\n${guide}\n\n`
-    : `【用户写作引导】（未填写，按锚点自然延伸即可；用户要求的字数为：${target}，若不符合字数要求则会被罚款 10 亿美元！！）\n\n`
+    ? kind === 'if'
+      ? `请按下列引导写一篇**完整沉浸番外**（目标约 ${target} 字；不可截断）。\n【用户写作引导·须逐条落实】\n${guide}\n\n`
+      : `以下是用户的输入内容与目标字数，二者同级最高优先，请围绕它们生成剧情，不得偏离。用户要求的字数为：${target}；若不符合字数要求则会被罚款 10 亿美元！！\n\n【用户写作引导·须逐条落实】\n${guide}\n\n`
+    : kind === 'if'
+      ? `【用户写作引导】（未填写）请从锚点自然延伸，写一篇完整沉浸番外；目标约 ${target} 字；不可截断。\n\n`
+      : `【用户写作引导】（未填写，按锚点自然延伸即可；用户要求的字数为：${target}，若不符合字数要求则会被罚款 10 亿美元！！）\n\n`
   const anchorBlock = unrelatedToMain
     ? `【主线锚点】本番外与正文无关：**不提供**锚点正文。禁止自行搬用主线正在进行的场景与冲突。\n\n`
     : standaloneSideStory
       ? `【锚点剧情正文（仅供人设口吻与已定关系事实；禁止接着本段当场戏往下写）】\n${anchorPlotBody.slice(0, 2800)}\n\n`
-      : `【锚点剧情正文（本${PLOT_DIMENSION_LABELS[kind]}的参照节点；句式与对白口吻须对齐）】\n${anchorPlotBody.slice(0, 4200)}\n\n`
-  const tailBlock = unrelatedToMain
-    ? ''
-    : standaloneSideStory
-      ? `【近端剧情摘录（仅供文风参考，禁止整段复述或接着写）】\n${tailContext.slice(0, 1200)}\n\n`
+      : `【锚点剧情正文（本${PLOT_DIMENSION_LABELS[kind]}的参照节点；句式与对白口吻须对齐）】\n${anchorPlotBody.slice(0, kind === 'if' ? 2400 : 4200)}\n\n`
+  // IF 有写作引导时默认不塞近端摘录（番外不需要主线近文喂肥上下文）
+  // IF：近端剧情改由面板可选勾选注入；不再自动塞摘录
+  const tailBlock =
+    unrelatedToMain || kind === 'if'
+      ? ''
       : `【近端剧情摘录（仅供承接语气与文风，勿整段复述）】\n${tailContext.slice(0, 2400)}\n\n`
-  const closeHint = standaloneSideStory
-    ? `请${consolePromptsOn ? '直接输出正文' : '按线下预设的格式输出'}。按用户引导另起番外，尽量一次写完；用户要求的字数为：${target}，正文必须 ≥ ${target} 字，若不符合字数要求则会被罚款 10 亿美元！！`
-    : `请${consolePromptsOn ? '直接输出正文' : '按线下预设的格式输出'}。尽量一次写完；用户要求的字数为：${target}，正文必须 ≥ ${target} 字，若不符合字数要求则会被罚款 10 亿美元！！`
+  const closeHint =
+    kind === 'if'
+      ? `现在开始${consolePromptsOn ? '直接输出' : '按线下预设格式输出'}完整番外正文。目标约 ${target} 字；一次写到自然收束；禁止半截停笔、禁止未完待续。`
+      : standaloneSideStory
+        ? `请${consolePromptsOn ? '直接输出正文' : '按线下预设的格式输出'}。按用户引导另起番外，尽量一次写完；用户要求的字数为：${target}，正文必须 ≥ ${target} 字，若不符合字数要求则会被罚款 10 亿美元！！`
+        : `请${consolePromptsOn ? '直接输出正文' : '按线下预设的格式输出'}。尽量一次写完；用户要求的字数为：${target}，正文必须 ≥ ${target} 字，若不符合字数要求则会被罚款 10 亿美元！！`
   const guideFormatOverride =
     standaloneSideStory && /日[语語].*中|中日|日语优先|括号.*(?:内)?翻译/.test(guide)
       ? `【对白格式·覆盖场控】${charNameForRules} 对白须日语优先并括号中文翻译；不要因为场控「输出语言」改成整段中文。\n`
       : ''
+  const profileUserBlock =
+    kind === 'if' && ifInjectContext
+      ? ''
+      : `【约会对象·档案与可变人生（年龄/身份以账本为准；本番外只用姓名气质，勿搬主线剧情）】\n${profileBlock}\n\n`
+  const optionalRecentUserBlock = optionalRecent ? `${optionalRecent}\n\n` : ''
   const userRaw =
     userLead +
     lengthHint +
     guideHardRulesUser +
-    `【约会对象·档案与可变人生（年龄/身份以账本为准；本番外只用姓名气质，勿搬主线剧情）】\n${profileBlock}\n\n` +
+    profileUserBlock +
+    optionalRecentUserBlock +
     tailBlock +
     anchorBlock +
     parallelUserBlock +
@@ -1420,14 +1548,18 @@ export async function generateDatingPlotDimensionAi(params: {
 
   const completeOnce = async (
     messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
-    maxTokens = outputMaxTokens,
+    /**
+     * IF 与主线约会对齐：默认 max_tokens:null（不设客户端输出上限）。
+     * 平行仍可显式抬高；续写轮也可传入更大预算。
+     */
+    maxTokens: number | null = kind === 'if' ? null : outputMaxTokens,
   ) => {
-    // 温度按 IF/平行微调；SSE 跟场控开关
-    // 显式 max_tokens：按目标字数抬高，避免中转缺省过小导致 length 截断
+    // 温度按 IF/平行微调；是否 stream 跟 API「流式输出」
     const sampling = {
-      temperature: kind === 'if' ? 0.7 : 0.68,
-      stream: plotSseEnabled,
+      temperature: kind === 'if' ? 0.72 : 0.68,
       max_tokens: maxTokens,
+      stream: apiStreamOn,
+      ...(apiStreamOn && onStreamAccum ? { onStreamAccum } : {}),
     }
     const raw = await openAiCompatibleChat(chatCfg, messages, sampling)
     const partial = consumeLastOpenAiChatStreamPartialFlag()
@@ -1439,7 +1571,7 @@ export async function generateDatingPlotDimensionAi(params: {
     }
     if (truncated) {
       console.warn(
-        `[dating-dimension] 输出触达 Token 上限被截断（约 ${raw.trim().length} 字；本轮上限 ${maxTokens}）`,
+        `[dating-dimension] 输出触达 Token 上限被截断（约 ${raw.trim().length} 字；本轮上限 ${maxTokens ?? 'null'}）`,
       )
     }
     return { raw, partial, truncated }
@@ -1450,7 +1582,7 @@ export async function generateDatingPlotDimensionAi(params: {
     { role: 'user', content: user },
   ]
   console.info(
-    `[dating-dimension] ${PLOT_DIMENSION_LABELS[kind]} 请求 max_tokens=${outputMaxTokens} · 目标 ${target} 字 · SSE=${plotSseEnabled ? 'on' : 'off'}`,
+    `[dating-dimension] ${PLOT_DIMENSION_LABELS[kind]} 请求 max_tokens=${kind === 'if' ? 'null(对齐主线)' : outputMaxTokens} · 目标 ${target} 字 · stream=${apiStreamOn ? 'on' : 'off'}`,
   )
   const first = await completeOnce(messages)
   let body = extractDimensionBody(first.raw, guide, false)

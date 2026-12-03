@@ -11,6 +11,7 @@ import {
   saveDatingStyleTuning,
   type DatingStyleTuning,
 } from '../../../phone/apps/wechat/dating/styleTuningStorage'
+import { ElasticCapsuleSwitch } from '../../../phone/components/ElasticCapsuleSwitch'
 import { BottomSheet } from '../ui/BottomSheet'
 import { StoryThemeFields } from './StoryThemeFields'
 
@@ -63,21 +64,17 @@ function ToggleRow({
   return (
     <label className="flex items-center justify-between gap-3">
       <span className="text-[12px] font-medium text-[var(--sr-text-soft)]">{label}</span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        onClick={() => onChange(!checked)}
-        className={`relative h-6 w-11 shrink-0 rounded-full transition ${
-          checked ? 'bg-[var(--sr-gold)]' : 'bg-[var(--sr-border)]'
-        }`}
-      >
-        <span
-          className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition ${
-            checked ? 'left-[22px]' : 'left-0.5'
-          }`}
-        />
-      </button>
+      <ElasticCapsuleSwitch
+        checked={checked}
+        onChange={onChange}
+        aria-label={label}
+        width={44}
+        height={24}
+        thumbSize={20}
+        thumbInset={2}
+        onColor="var(--sr-gold)"
+        offColor="var(--sr-border)"
+      />
     </label>
   )
 }

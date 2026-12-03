@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
+import { ElasticCapsuleSwitch } from '../../components/ElasticCapsuleSwitch'
 import { Pressable } from '../../components/Pressable'
 import type { GroupPsycheArchive } from './newFriendsPersona/types'
 
@@ -148,21 +149,17 @@ export function GroupPsycheModal({
                         开启后从下一轮群聊回复起，心语会跟气泡写在同一次请求里，结束后自动刷新本页。
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={heartWhisperSyncEnabled}
+                    <ElasticCapsuleSwitch
+                      checked={heartWhisperSyncEnabled}
+                      onChange={(next) => onToggleHeartWhisperSync(next)}
                       aria-label="每轮同步心语"
-                      onClick={() => onToggleHeartWhisperSync(!heartWhisperSyncEnabled)}
-                      className="relative h-7 w-[46px] shrink-0 rounded-full transition-colors duration-200"
-                      style={{ backgroundColor: heartWhisperSyncEnabled ? '#1C1C1E' : '#d1d1d6' }}
-                    >
-                      <span
-                        className="absolute top-0.5 h-6 w-6 rounded-full bg-white shadow-sm transition-[left] duration-200 ease-out"
-                        style={{ left: heartWhisperSyncEnabled ? 20 : 2 }}
-                        aria-hidden
-                      />
-                    </button>
+                      width={46}
+                      height={28}
+                      thumbSize={24}
+                      thumbInset={2}
+                      onColor="#1C1C1E"
+                      offColor="#d1d1d6"
+                    />
                   </div>
                 ) : null}
                 {onToggleInnerOsSync ? (
@@ -173,21 +170,17 @@ export function GroupPsycheModal({
                         每条 NPC 文字/语音气泡带一句潜台词；长按或单击气泡查看。
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={innerOsSyncEnabled}
+                    <ElasticCapsuleSwitch
+                      checked={innerOsSyncEnabled}
+                      onChange={(next) => onToggleInnerOsSync(next)}
                       aria-label="每句内心 OS"
-                      onClick={() => onToggleInnerOsSync(!innerOsSyncEnabled)}
-                      className="relative h-7 w-[46px] shrink-0 rounded-full transition-colors duration-200"
-                      style={{ backgroundColor: innerOsSyncEnabled ? '#1C1C1E' : '#d1d1d6' }}
-                    >
-                      <span
-                        className="absolute top-0.5 h-6 w-6 rounded-full bg-white shadow-sm transition-[left] duration-200 ease-out"
-                        style={{ left: innerOsSyncEnabled ? 20 : 2 }}
-                        aria-hidden
-                      />
-                    </button>
+                      width={46}
+                      height={28}
+                      thumbSize={24}
+                      thumbInset={2}
+                      onColor="#1C1C1E"
+                      offColor="#d1d1d6"
+                    />
                   </div>
                 ) : null}
               </div>

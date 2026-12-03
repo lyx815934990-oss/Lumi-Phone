@@ -56,7 +56,7 @@ export type ApiConfig = {
   presencePenalty?: number
   /**
    * OpenAI 兼容 chat/completions 是否请求 SSE 流式。
-   * 开启后客户端仍会拼成完整回复再展示（非逐字打字机）；部分仅支持 stream 的网关可开。
+   * 开：请求带 stream:true，约会主线边收边显；关：整包非流式请求与展示。
    * Gemini 原生 generateContent 忽略此项。
    */
   streamEnabled?: boolean
@@ -70,7 +70,7 @@ export type ApiConfig = {
 }
 
 /** 聊天/摘要 API 最小字段（无 modelList，dating/摘要 fallback 常用） */
-export type ApiConfigCore = Pick<ApiConfig, 'apiUrl' | 'apiKey' | 'modelId'>
+export type ApiConfigCore = Pick<ApiConfig, 'apiUrl' | 'apiKey' | 'modelId' | 'streamEnabled'>
 
 export type SubApiConfig = {
   enabled: boolean

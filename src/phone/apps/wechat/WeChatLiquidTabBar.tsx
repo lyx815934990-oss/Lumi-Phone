@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { useCustomization } from '../../CustomizationContext'
 import { Pressable } from '../../components/Pressable'
+import { UnreadBadgeBounce } from '../../components/UnreadBadgeBounce'
 import type { WeChatTabId } from '../../types'
 import { WeChatUnreadBadgeText } from './wechatUnreadCountText'
 import {
@@ -155,20 +156,18 @@ export function WeChatLiquidTabBar({
               {showBadge ? (
                 <span className="relative inline-flex shrink-0">
                   {iconNode}
-                  <motion.span
+                  <UnreadBadgeBounce
+                    count={badgeCount}
                     className="pointer-events-none absolute -right-1.5 -top-1 z-[1] flex min-h-[16px] min-w-[16px] items-center justify-center rounded-full px-[4px] text-[9px] leading-none text-white"
                     style={{
                       background: LUMI_SHELL.badgeRed,
                       boxShadow: `0 0 0 1.5px ${dark ? 'rgba(16,16,18,0.9)' : 'rgba(247,246,244,0.95)'}`,
                       fontFamily: LUMI_SHELL_FONT,
                     }}
-                    initial={{ scale: 1 }}
-                    animate={{ scale: [1, 1.2, 1] }}
-                    transition={{ duration: 0.2 }}
-                    key={`${it.id}-${badgeCount}`}
+                    aria-label={`未读 ${badgeCount} 条`}
                   >
                     <WeChatUnreadBadgeText count={badgeCount} />
-                  </motion.span>
+                  </UnreadBadgeBounce>
                 </span>
               ) : (
                 iconNode

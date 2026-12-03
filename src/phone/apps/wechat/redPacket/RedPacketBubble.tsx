@@ -1,19 +1,27 @@
 import { Check, Hourglass } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import {
   ImessageApplePayCashCard,
+  LinePayCard,
+  TalkmakerPayCard,
   TelegramInvoiceCard,
   type MessengerBubbleStyle,
 } from '../wechatMessengerSpecialBubbles'
 import { WechatRedPacketBubbleFace } from '../wechatBubbleWechatUi'
 import { CssRedPacketShell } from '../cssSkinShells'
+import { DessertMenuRedPacketBubbleFace } from '../dessertMenuPayUi'
+import { MorandiFogRedPacketBubbleFace } from '../morandiFogPayUi'
+import { PopComicRedPacketBubbleFace } from '../popComicPayUi'
+import { SakuraStoryRedPacketBubbleFace } from '../sakuraStoryPayUi'
+import { PureBlackRedPacketBubbleFace } from '../pureBlackPayUi'
+import { DiscordRedPacketBubbleFace } from '../discordPayUi'
+import { SummerPoolRedPacketBubbleFace } from '../summerPoolPayUi'
+import { Y2kJellyRedPacketBubbleFace } from '../y2kJellyPayUi'
 import {
   isLumiRedPacketOpenedUi,
   LUMI_REDPACKET_OPENED_CHANGED_EVENT,
 } from './lumiRedPacketOpenedStore'
-
-const PLATINUM = '#D4AF37'
 
 export type RedPacketBubbleData = {
   remark: string
@@ -38,10 +46,8 @@ function resolveLiveOpened(messageId: string | undefined, propOpened: boolean): 
   return isLumiRedPacketOpenedUi(id)
 }
 
-/** 闭合信封 + 中央火漆圆（铂金色线稿） */
+/** 闭合信封：描边跟 --wx-special-rp-accent，主题可整卡染色 */
 function IconClosedEnvelope() {
-  const stroke = `${PLATINUM}99`
-  const soft = `${PLATINUM}55`
   return (
     <svg viewBox="0 0 40 40" className="h-10 w-10 shrink-0" aria-hidden>
       <defs>
@@ -50,29 +56,79 @@ function IconClosedEnvelope() {
           <stop offset="55%" stopColor="#fff" stopOpacity="0" />
         </linearGradient>
       </defs>
-      <rect x="5" y="11" width="30" height="23" rx="2.5" fill="none" stroke={soft} strokeWidth="1" />
-      <path d="M5 14 L20 24 L35 14" fill="none" stroke={stroke} strokeWidth="1.15" strokeLinejoin="round" />
-      <circle cx="20" cy="22" r="5.5" fill="none" stroke={stroke} strokeWidth="1" />
-      <circle cx="20" cy="22" r="2.2" fill={stroke} fillOpacity={0.25} stroke="none" />
+      <rect
+        data-wx-rp-stroke
+        x="5"
+        y="11"
+        width="30"
+        height="23"
+        rx="2.5"
+        fill="none"
+        stroke="currentColor"
+        strokeOpacity={0.45}
+        strokeWidth="1"
+      />
+      <path
+        data-wx-rp-stroke
+        d="M5 14 L20 24 L35 14"
+        fill="none"
+        stroke="currentColor"
+        strokeOpacity={0.85}
+        strokeWidth="1.15"
+        strokeLinejoin="round"
+      />
+      <circle
+        data-wx-rp-stroke
+        cx="20"
+        cy="22"
+        r="5.5"
+        fill="none"
+        stroke="currentColor"
+        strokeOpacity={0.85}
+        strokeWidth="1"
+      />
+      <circle
+        data-wx-rp-fill
+        cx="20"
+        cy="22"
+        r="2.2"
+        fill="currentColor"
+        fillOpacity={0.35}
+        stroke="none"
+      />
       <rect x="5" y="11" width="30" height="23" rx="2.5" fill="url(#rp-env-shine)" stroke="none" />
     </svg>
   )
 }
 
-/** 已拆：浅灰勾（克制） */
+/** 已拆：勾选跟主题强调色 */
 function IconOpenedMark() {
   return (
-    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-gray-200/90 bg-gray-50/80">
-      <Check className="size-[18px] text-gray-400" strokeWidth={1.65} aria-hidden />
+    <div
+      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border"
+      style={{
+        borderColor: 'color-mix(in srgb, var(--wx-special-rp-accent, #D4AF37) 35%, transparent)',
+        background: 'color-mix(in srgb, var(--wx-special-rp-accent, #D4AF37) 12%, transparent)',
+        color: 'var(--wx-special-rp-accent, #9ca3af)',
+      }}
+    >
+      <Check className="size-[18px]" strokeWidth={1.65} aria-hidden />
     </div>
   )
 }
 
-/** 过期：沙漏线稿 */
+/** 过期：沙漏 */
 function IconExpired() {
   return (
-    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-gray-200 bg-gray-100/60">
-      <Hourglass className="size-[17px] text-gray-400" strokeWidth={1.5} aria-hidden />
+    <div
+      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border"
+      style={{
+        borderColor: 'rgba(156,163,175,0.45)',
+        background: 'rgba(156,163,175,0.12)',
+        color: '#9ca3af',
+      }}
+    >
+      <Hourglass className="size-[17px]" strokeWidth={1.5} aria-hidden />
     </div>
   )
 }
@@ -86,6 +142,7 @@ export function RedPacketBubble({
   data,
   isSelf,
   messengerStyle = 'lumi',
+  decorativeVariant,
   onAction,
   replyPreview,
   replyIsSelf = false,
@@ -95,11 +152,26 @@ export function RedPacketBubble({
   data: RedPacketBubbleData
   isSelf: boolean
   messengerStyle?: MessengerBubbleStyle
+  /** 装饰主题专属形态（优先于 lumi 默认壳） */
+  decorativeVariant?:
+    | 'y2k-jelly'
+    | 'dessert-menu'
+    | 'summer-pool'
+    | 'morandi-fog'
+    | 'sakura-story'
+    | 'pure-black'
+    | 'discord'
+    | 'pop-comic'
+    | null
   onAction?: () => void
   replyPreview?: { senderName: string; content: string; onClick?: () => void }
   replyIsSelf?: boolean
 }) {
   const [liveOpened, setLiveOpened] = useState(() => resolveLiveOpened(messageId, data.opened))
+  // hooks 必须在所有 early return 之前：装饰主题 ↔ 微信切换时否则会触发
+  // "Rendered fewer hooks than expected"
+  const cardRef = useRef<HTMLDivElement>(null)
+  const [zhLocale, setZhLocale] = useState(false)
 
   useEffect(() => {
     setLiveOpened(resolveLiveOpened(messageId, data.opened))
@@ -110,6 +182,12 @@ export function RedPacketBubble({
     window.addEventListener(LUMI_REDPACKET_OPENED_CHANGED_EVENT, sync)
     return () => window.removeEventListener(LUMI_REDPACKET_OPENED_CHANGED_EVENT, sync)
   }, [messageId, data.opened])
+
+  useLayoutEffect(() => {
+    const el = cardRef.current
+    if (!el) return
+    setZhLocale(getComputedStyle(el).getPropertyValue('--wx-special-locale').trim() === 'zh')
+  }, [])
 
   const liveData: RedPacketBubbleData = { ...data, opened: liveOpened || data.opened }
   const kind = resolveVisual(liveData)
@@ -133,6 +211,26 @@ export function RedPacketBubble({
       />
     )
   }
+  if (messengerStyle === 'line') {
+    return (
+      <LinePayCard
+        amountYuan={liveData.amountYuan}
+        remark={liveData.remark}
+        status={kind === 'unclaimed' ? 'pending' : kind === 'claimed' ? 'accepted' : 'returned'}
+        onAction={onAction}
+      />
+    )
+  }
+  if (messengerStyle === 'talkmaker') {
+    return (
+      <TalkmakerPayCard
+        amountYuan={liveData.amountYuan}
+        remark={liveData.remark}
+        status={kind === 'unclaimed' ? 'pending' : kind === 'claimed' ? 'accepted' : 'returned'}
+        onAction={onAction}
+      />
+    )
+  }
 
   const remark = (liveData.remark || '恭喜发财，大吉大利').trim() || '恭喜发财，大吉大利'
 
@@ -144,8 +242,92 @@ export function RedPacketBubble({
     return <CssRedPacketShell remark={remark} kind={kind} isSelf={isSelf} />
   }
 
-  const remarkLegacy = (liveData.remark || 'Best Wishes').trim() || 'Best Wishes'
-  const tag = kind === 'unclaimed' ? 'RED PACKET' : kind === 'claimed' ? 'OPENED' : 'EXPIRED'
+  if (decorativeVariant === 'y2k-jelly') {
+    return <Y2kJellyRedPacketBubbleFace remark={remark} kind={kind} />
+  }
+
+  if (decorativeVariant === 'dessert-menu') {
+    return (
+      <DessertMenuRedPacketBubbleFace
+        remark={remark}
+        kind={kind}
+        perspective={isSelf ? 'outgoing' : 'incoming'}
+      />
+    )
+  }
+
+  if (decorativeVariant === 'summer-pool') {
+    return (
+      <SummerPoolRedPacketBubbleFace
+        remark={remark}
+        kind={kind}
+        perspective={isSelf ? 'outgoing' : 'incoming'}
+      />
+    )
+  }
+
+  if (decorativeVariant === 'morandi-fog') {
+    return (
+      <MorandiFogRedPacketBubbleFace
+        remark={remark}
+        kind={kind}
+        perspective={isSelf ? 'outgoing' : 'incoming'}
+      />
+    )
+  }
+
+  if (decorativeVariant === 'sakura-story') {
+    return (
+      <SakuraStoryRedPacketBubbleFace
+        remark={remark}
+        kind={kind}
+        perspective={isSelf ? 'outgoing' : 'incoming'}
+      />
+    )
+  }
+
+  if (decorativeVariant === 'pure-black') {
+    return (
+      <PureBlackRedPacketBubbleFace
+        remark={remark}
+        kind={kind}
+        perspective={isSelf ? 'outgoing' : 'incoming'}
+      />
+    )
+  }
+
+  if (decorativeVariant === 'discord') {
+    return (
+      <DiscordRedPacketBubbleFace
+        remark={remark}
+        kind={kind}
+        perspective={isSelf ? 'outgoing' : 'incoming'}
+      />
+    )
+  }
+
+  if (decorativeVariant === 'pop-comic') {
+    return (
+      <PopComicRedPacketBubbleFace
+        remark={remark}
+        kind={kind}
+        perspective={isSelf ? 'outgoing' : 'incoming'}
+      />
+    )
+  }
+
+  const remarkLegacy = zhLocale
+    ? (liveData.remark || '恭喜发财，大吉大利').trim() || '恭喜发财，大吉大利'
+    : (liveData.remark || 'Best Wishes').trim() || 'Best Wishes'
+  const tag = zhLocale
+    ? kind === 'expired'
+      ? '已过期'
+      : '红包'
+    : kind === 'unclaimed'
+      ? 'RED PACKET'
+      : kind === 'claimed'
+        ? 'OPENED'
+        : 'EXPIRED'
 
   const isClaimed = kind === 'claimed'
   const isExpired = kind === 'expired'
@@ -157,6 +339,7 @@ export function RedPacketBubble({
 
   return (
     <div
+      ref={cardRef}
       data-wx-msg-kind="red-packet"
       data-wx-special-status={kind}
       className={`w-[min(220px,72vw)] max-w-full shrink-0 select-none text-left transition-opacity duration-150 ease-out ${
@@ -166,9 +349,9 @@ export function RedPacketBubble({
     >
       <div
         data-wx-special-card
-        className={`overflow-hidden rounded-[14px] px-3.5 py-3 transition-[box-shadow,background-color,border-color] duration-150 ease-out ${shadowCls}`}
+        className={`overflow-hidden rounded-[14px] px-3.5 py-3 transition-[box-shadow,background,border-color] duration-150 ease-out ${shadowCls}`}
         style={{
-          backgroundColor: isExpired ? '#f9fafb' : 'var(--wx-special-rp-bg, #ffffff)',
+          background: isExpired ? '#f9fafb' : 'var(--wx-special-rp-bg, #ffffff)',
           borderWidth: 1,
           borderStyle: 'solid',
           borderColor: isClaimed
@@ -179,7 +362,10 @@ export function RedPacketBubble({
         }}
       >
         <div className="flex min-w-0 items-center gap-3">
-          <span data-wx-special-part="icon">
+          <span
+            data-wx-special-part="icon"
+            style={{ color: 'var(--wx-special-rp-accent, #D4AF37)' }}
+          >
             {kind === 'unclaimed' ? <IconClosedEnvelope /> : null}
             {kind === 'claimed' ? <IconOpenedMark /> : null}
             {kind === 'expired' ? <IconExpired /> : null}
@@ -187,18 +373,23 @@ export function RedPacketBubble({
           <div className="min-w-0 flex-1">
             <p
               data-wx-special-part="label"
-              className={`truncate text-[14px] font-medium leading-snug tracking-wide ${
-                isExpired ? 'text-gray-400 line-through decoration-gray-300' : ''
-              }`}
+              className={`truncate text-[15px] font-medium leading-snug ${
+                zhLocale ? 'tracking-normal' : 'tracking-wide'
+              } ${isExpired ? 'text-gray-400 line-through decoration-gray-300' : ''}`}
               style={isExpired ? undefined : { color: 'var(--wx-special-rp-text, #1f2937)' }}
             >
               {remarkLegacy}
             </p>
+            {isClaimed && zhLocale ? (
+              <p data-wx-special-part="claimed" className="mt-0.5 text-[12px] text-gray-400">
+                已领取
+              </p>
+            ) : null}
             <p
               data-wx-special-part="status"
-              className={`mt-1 text-[9px] font-semibold tracking-[0.28em] transition-colors duration-300 ${
-                isExpired ? 'text-gray-400' : isClaimed ? 'text-gray-400' : ''
-              }`}
+              className={`mt-1 text-[12px] transition-colors duration-300 ${
+                zhLocale ? 'font-medium tracking-normal' : 'text-[9px] font-semibold tracking-[0.28em]'
+              } ${isExpired ? 'text-gray-400' : isClaimed ? 'text-gray-400' : ''}`}
               style={
                 isExpired || isClaimed ? undefined : { color: 'var(--wx-special-rp-tag, rgba(212, 175, 55, 0.55))' }
               }

@@ -11,7 +11,10 @@ import {
   wasCharacterStickerRefUsedRecently,
 } from './stickers/stickerAntiRepeat'
 import { parseCharacterImageGenLine } from './wechatCharacterImageGen'
-import { stickerUrlToImagePayload } from './wechatStickerImagePayload'
+import {
+  stickerUrlToSendPayload,
+  toWeChatChatImageFromStickerPayload,
+} from './wechatStickerImagePayload'
 import {
   isCharacterMusicSyncDirectiveArtifactLine,
   parseCharacterMusicSyncDirectiveFromArtifactLine,
@@ -66,7 +69,7 @@ export type PlannedProactiveBubble = {
   thinking?: string
   timestamp: number
   voice?: WeChatVoicePayload
-  images?: { base64: string; type: WeChatImageMime }[]
+  images?: { base64: string; type: WeChatImageMime; remoteUrl?: string }[]
   imageGenPending?: boolean
   imageGenAwaitingConfirm?: boolean
   imageGenFailed?: boolean
@@ -239,7 +242,7 @@ async function planProactiveBubbleLineAsync(
       return null
     }
     try {
-      const payloadSticker = await stickerUrlToImagePayload(charSticker.url)
+      const payloadSticker = await stickerUrlToSendPayload(charSticker.url)
       recentCharacterStickerRefs.push(charSticker.ref)
       return {
         id: meta.id,
@@ -247,7 +250,7 @@ async function planProactiveBubbleLineAsync(
         stickerRef: charSticker.ref,
         thinking: meta.thinking,
         timestamp: meta.timestamp,
-        images: [{ base64: payloadSticker.base64, type: payloadSticker.mime }],
+        images: [toWeChatChatImageFromStickerPayload(payloadSticker)],
       }
     } catch {
       return null
@@ -402,12 +405,12 @@ export async function repairStoredStickerMessageRow(m: WeChatChatMessage): Promi
   if (!charSticker) return m
   if (!looksLikeCharacterStickerProtocolLine(content) && !m.stickerRef?.trim()) return m
   try {
-    const payloadSticker = await stickerUrlToImagePayload(charSticker.url)
+    const payloadSticker = await stickerUrlToSendPayload(charSticker.url)
     return {
       ...m,
       content: formatStickerTranscriptLine(charSticker.ref),
       stickerRef: m.stickerRef?.trim() || charSticker.ref,
-      images: [{ base64: payloadSticker.base64, type: payloadSticker.mime }],
+      images: [toWeChatChatImageFromStickerPayload(payloadSticker)],
     }
   } catch {
     return m

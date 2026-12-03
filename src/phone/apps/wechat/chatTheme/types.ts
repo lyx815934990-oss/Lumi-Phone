@@ -9,7 +9,7 @@ export interface ChatTheme {
     buttonColor: string
     backgroundColor: string
     /** 输入栏布局：lumi 为项目默认；wechat 为微信 App 模版；其余为 Messenger 高仿 */
-    layout?: 'lumi' | 'wechat' | 'imessage' | 'telegram' | 'talkmaker' | 'twitter'
+    layout?: 'lumi' | 'wechat' | 'imessage' | 'telegram' | 'talkmaker' | 'line' | 'twitter' | 'magazine' | 'pixel' | 'receipt' | 'seoul' | 'otome' | 'vapor' | 'nokia-lcd' | 'win-xp' | 'qq-2008' | 'y2k-jelly' | 'pop-comic' | 'dessert-menu' | 'summer-pool' | 'morandi-fog' | 'sakura-story' | 'pure-black' | 'discord'
     /**
      * 微信模版触发方式（仅 layout=wechat 生效）：
      * - enter：仅回车发送/催回复（默认，贴近当前行为）
@@ -74,7 +74,25 @@ export function normalizeChatTheme(raw: unknown): ChatTheme {
         ib.layout === 'imessage' ||
         ib.layout === 'telegram' ||
         ib.layout === 'talkmaker' ||
-        ib.layout === 'twitter'
+        ib.layout === 'twitter' ||
+        ib.layout === 'line' ||
+        ib.layout === 'magazine' ||
+        ib.layout === 'pixel' ||
+        ib.layout === 'receipt' ||
+        ib.layout === 'seoul' ||
+        ib.layout === 'otome' ||
+        ib.layout === 'vapor' ||
+        ib.layout === 'nokia-lcd' ||
+        ib.layout === 'win-xp' ||
+        ib.layout === 'qq-2008' ||
+        ib.layout === 'y2k-jelly' ||
+        ib.layout === 'pop-comic' ||
+        ib.layout === 'dessert-menu' ||
+        ib.layout === 'summer-pool' ||
+        ib.layout === 'morandi-fog' ||
+        ib.layout === 'sakura-story' ||
+        ib.layout === 'pure-black' ||
+        ib.layout === 'discord'
           ? ib.layout
           : 'lumi',
       wechatSendMode: ib.wechatSendMode === 'button' ? 'button' : 'enter',

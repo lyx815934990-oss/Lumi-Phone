@@ -4,7 +4,15 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { Pressable } from '../../../components/Pressable'
+import { useCustomization } from '../../../CustomizationContext'
 import { ShareContactSheet } from '../favorites/ShareContactSheet'
+import {
+  PURE_BLACK,
+  PureBlackFontFaces,
+  isPureBlackPresetActive,
+  pureBlackFontStyle,
+  pureBlackMetaStyle,
+} from '../wechatBubblePureBlackUi'
 import { requestOpenWeChatPersonaChat } from '../wechatFocusChatNavigation'
 import { LocationMessageCard } from './LocationMessageCard'
 import {
@@ -28,24 +36,48 @@ function UnderlineField({
   value,
   onChange,
   placeholder,
+  dark,
 }: {
   label: string
   subLabel: string
   value: string
   onChange: (v: string) => void
   placeholder?: string
+  dark?: boolean
 }) {
   return (
     <label className="block">
       <div className="flex items-baseline gap-2">
-        <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-neutral-400">{label}</span>
-        <span className="text-[10px] text-neutral-300">{subLabel}</span>
+        <span
+          className={`font-mono text-[10px] uppercase tracking-[0.2em] ${dark ? '' : 'text-neutral-400'}`}
+          style={dark ? pureBlackMetaStyle({ fontSize: 10, letterSpacing: '0.2em' }) : undefined}
+        >
+          {label}
+        </span>
+        <span
+          className={dark ? 'text-[10px]' : 'text-[10px] text-neutral-300'}
+          style={dark ? pureBlackMetaStyle({ fontSize: 10 }) : undefined}
+        >
+          {subLabel}
+        </span>
       </div>
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="mt-2 w-full border-0 border-b border-dashed border-neutral-300 bg-transparent py-2 text-[15px] text-black outline-none placeholder:text-neutral-300 focus:border-neutral-800"
+        className={
+          dark
+            ? 'mt-2 w-full border-0 border-b border-dashed bg-transparent py-2 text-[15px] outline-none'
+            : 'mt-2 w-full border-0 border-b border-dashed border-neutral-300 bg-transparent py-2 text-[15px] text-black outline-none placeholder:text-neutral-300 focus:border-neutral-800'
+        }
+        style={
+          dark
+            ? {
+                ...pureBlackFontStyle({ fontSize: 15, color: PURE_BLACK.ink }),
+                borderColor: PURE_BLACK.line,
+              }
+            : undefined
+        }
       />
     </label>
   )
@@ -75,6 +107,8 @@ export function LocationSpoofModal({
   userLabel?: string
   characterLabel?: string
 }) {
+  const { state } = useCustomization()
+  const pureBlack = isPureBlackPresetActive(state.wechatTheme)
   const [portalRoot, setPortalRoot] = useState<HTMLElement | null>(() => getWeChatPageRoot())
   const [loading, setLoading] = useState(false)
   const [draft, setDraft] = useState<LocationSpoofDraft | null>(null)
@@ -171,8 +205,11 @@ export function LocationSpoofModal({
           <motion.button
             type="button"
             aria-label="关闭"
-            className="absolute inset-0 bg-black/25 backdrop-blur-[2px]"
-            style={{ zIndex: PICKER_Z - 1 }}
+            className={pureBlack ? 'absolute inset-0' : 'absolute inset-0 bg-black/25 backdrop-blur-[2px]'}
+            style={{
+              zIndex: PICKER_Z - 1,
+              ...(pureBlack ? { background: 'rgba(0,0,0,0.72)' } : {}),
+            }}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -181,25 +218,59 @@ export function LocationSpoofModal({
             }}
           />
           <motion.div
-            className="absolute inset-x-0 bottom-0 flex max-h-[min(92vh,780px)] flex-col overflow-hidden rounded-t-[24px] border-t border-white/40 bg-white/82 shadow-[0_-12px_48px_rgba(0,0,0,0.12)] backdrop-blur-2xl"
-            style={{ zIndex: PICKER_Z }}
+            className={
+              pureBlack
+                ? 'absolute inset-x-0 bottom-0 flex max-h-[min(92vh,780px)] flex-col overflow-hidden rounded-t-[14px]'
+                : 'absolute inset-x-0 bottom-0 flex max-h-[min(92vh,780px)] flex-col overflow-hidden rounded-t-[24px] border-t border-white/40 bg-white/82 shadow-[0_-12px_48px_rgba(0,0,0,0.12)] backdrop-blur-2xl'
+            }
+            style={{
+              zIndex: PICKER_Z,
+              ...(pureBlack
+                ? {
+                    background: PURE_BLACK.bg,
+                    borderTop: `1px solid ${PURE_BLACK.line}`,
+                    fontFamily: PURE_BLACK.font,
+                    color: PURE_BLACK.ink,
+                    boxShadow: 'none',
+                  }
+                : {}),
+            }}
+            data-wx-pure-black-location={pureBlack ? '1' : undefined}
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
-            transition={{ type: 'spring', stiffness: 380, damping: 42 }}
+            transition={
+              pureBlack
+                ? { duration: PURE_BLACK.panelMs / 1000, ease: 'linear' }
+                : { type: 'spring', stiffness: 380, damping: 42 }
+            }
           >
+            {pureBlack ? <PureBlackFontFaces /> : null}
             <div className="flex shrink-0 items-center justify-between px-5 pb-2 pt-4">
               <div className="w-8" />
               <div className="text-center">
-                <p className="font-mono text-[10px] uppercase tracking-[0.28em] text-neutral-500">
+                <p
+                  className={pureBlack ? 'font-mono text-[10px] uppercase tracking-[0.28em]' : 'font-mono text-[10px] uppercase tracking-[0.28em] text-neutral-500'}
+                  style={pureBlack ? pureBlackMetaStyle({ fontSize: 10, letterSpacing: '0.28em' }) : undefined}
+                >
                   Override Coordinates
                 </p>
-                <p className="mt-0.5 text-[13px] font-medium tracking-wide text-black">坐标重定向</p>
+                <p
+                  className={pureBlack ? 'mt-0.5 text-[13px] font-medium tracking-wide' : 'mt-0.5 text-[13px] font-medium tracking-wide text-black'}
+                  style={pureBlack ? pureBlackFontStyle({ fontSize: 13, color: PURE_BLACK.white, fontWeight: 600 }) : undefined}
+                >
+                  坐标重定向
+                </p>
               </div>
               <Pressable
                 onClick={onClose}
                 disabled={busy}
-                className="flex size-8 items-center justify-center rounded-full text-neutral-500 hover:bg-black/5 disabled:opacity-40"
+                className={
+                  pureBlack
+                    ? 'flex size-8 items-center justify-center disabled:opacity-40'
+                    : 'flex size-8 items-center justify-center rounded-full text-neutral-500 hover:bg-black/5 disabled:opacity-40'
+                }
+                style={pureBlack ? { color: PURE_BLACK.muted } : undefined}
                 aria-label="关闭"
               >
                 <X className="size-4" strokeWidth={1.75} />
@@ -207,7 +278,10 @@ export function LocationSpoofModal({
             </div>
 
             {loading || !draft || !previewPayload ? (
-              <div className="flex flex-1 items-center justify-center py-20 text-neutral-500">
+              <div
+                className={`flex flex-1 items-center justify-center py-20 ${pureBlack ? '' : 'text-neutral-500'}`}
+                style={pureBlack ? { color: PURE_BLACK.muted } : undefined}
+              >
                 <Loader2 className="mr-2 size-5 animate-spin" />
                 <span className="font-mono text-[11px] uppercase tracking-widest">Initializing</span>
               </div>
@@ -221,6 +295,7 @@ export function LocationSpoofModal({
                       value={draft.name}
                       onChange={(name) => setDraft((d) => (d ? { ...d, name } : d))}
                       placeholder="Blue Note Jazz Club"
+                      dark={pureBlack}
                     />
                     <UnderlineField
                       label="Details"
@@ -228,13 +303,22 @@ export function LocationSpoofModal({
                       value={draft.address}
                       onChange={(address) => setDraft((d) => (d ? { ...d, address } : d))}
                       placeholder="朝阳区三里屯路…"
+                      dark={pureBlack}
                     />
                     <div>
                       <div className="flex items-baseline gap-2">
-                        <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-neutral-400">
+                        <span
+                          className={`font-mono text-[10px] uppercase tracking-[0.2em] ${pureBlack ? '' : 'text-neutral-400'}`}
+                          style={pureBlack ? pureBlackMetaStyle({ fontSize: 10, letterSpacing: '0.2em' }) : undefined}
+                        >
                           Proximity
                         </span>
-                        <span className="text-[10px] text-neutral-300">相对距离</span>
+                        <span
+                          className={pureBlack ? 'text-[10px]' : 'text-[10px] text-neutral-300'}
+                          style={pureBlack ? pureBlackMetaStyle({ fontSize: 10 }) : undefined}
+                        >
+                          相对距离
+                        </span>
                       </div>
                       <div className="mt-3 flex items-center gap-3">
                         <input
@@ -244,32 +328,59 @@ export function LocationSpoofModal({
                           step={0.05}
                           value={Math.min(DISTANCE_SLIDER_MAX_KM, Math.max(0, distanceKm))}
                           onChange={(e) => syncDistanceFromKm(Number(e.target.value))}
-                          className="min-w-0 flex-1 accent-black"
+                          className={`min-w-0 flex-1 ${pureBlack ? '' : 'accent-black'}`}
+                          style={pureBlack ? { accentColor: PURE_BLACK.white } : undefined}
                           disabled={draft.distanceMeters < 0}
                         />
                         <input
                           value={distanceInput}
                           onChange={(e) => setDistanceInput(e.target.value)}
                           onBlur={handleDistanceInputBlur}
-                          className="w-[88px] shrink-0 border-0 border-b border-dashed border-neutral-300 bg-transparent py-1 text-right font-mono text-[12px] text-[#8B7355] outline-none focus:border-neutral-800"
+                          className={
+                            pureBlack
+                              ? 'w-[88px] shrink-0 border-0 border-b border-dashed bg-transparent py-1 text-right font-mono text-[12px] outline-none'
+                              : 'w-[88px] shrink-0 border-0 border-b border-dashed border-neutral-300 bg-transparent py-1 text-right font-mono text-[12px] text-[#8B7355] outline-none focus:border-neutral-800'
+                          }
+                          style={
+                            pureBlack
+                              ? { color: PURE_BLACK.muted, borderColor: PURE_BLACK.line, fontFamily: PURE_BLACK.mono }
+                              : undefined
+                          }
                           aria-label="精确距离"
                         />
                       </div>
-                      <p className="mt-2 font-mono text-[9px] uppercase tracking-[0.16em] text-neutral-400">
+                      <p
+                        className={`mt-2 font-mono text-[9px] uppercase tracking-[0.16em] ${pureBlack ? '' : 'text-neutral-400'}`}
+                        style={pureBlack ? pureBlackMetaStyle({ fontSize: 9, letterSpacing: '0.16em' }) : undefined}
+                      >
                         0 — {DISTANCE_SLIDER_MAX_KM.toLocaleString('en-US')} KM · 可手填 0.05 km 或 Unknown
                       </p>
                     </div>
                   </div>
 
                   <div className="mt-8">
-                    <p className="mb-2 font-mono text-[9px] uppercase tracking-[0.2em] text-neutral-400">Preview</p>
+                    <p
+                      className={`mb-2 font-mono text-[9px] uppercase tracking-[0.2em] ${pureBlack ? '' : 'text-neutral-400'}`}
+                      style={pureBlack ? pureBlackMetaStyle({ fontSize: 9, letterSpacing: '0.2em' }) : undefined}
+                    >
+                      Preview
+                    </p>
                     <LocationMessageCard data={previewPayload} compact />
                   </div>
                 </div>
 
                 <div
-                  className="shrink-0 border-t border-neutral-200/80 bg-white/70 px-5 py-4 backdrop-blur-xl"
-                  style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom, 0px))' }}
+                  className={
+                    pureBlack
+                      ? 'shrink-0 px-5 py-4'
+                      : 'shrink-0 border-t border-neutral-200/80 bg-white/70 px-5 py-4 backdrop-blur-xl'
+                  }
+                  style={{
+                    paddingBottom: 'max(16px, env(safe-area-inset-bottom, 0px))',
+                    ...(pureBlack
+                      ? { borderTop: `1px solid ${PURE_BLACK.line}`, background: PURE_BLACK.bg }
+                      : {}),
+                  }}
                 >
                   {shareError ? (
                     <p className="mb-2 text-center text-[12px] text-red-500">{shareError}</p>
@@ -277,7 +388,16 @@ export function LocationSpoofModal({
                   <Pressable
                     onClick={handleSend}
                     disabled={busy || !previewPayload}
-                    className="flex h-12 w-full items-center justify-center rounded-none bg-black font-mono text-[12px] uppercase tracking-[0.22em] text-white disabled:opacity-40"
+                    className="flex h-12 w-full items-center justify-center rounded-none font-mono text-[12px] uppercase tracking-[0.22em] disabled:opacity-40"
+                    style={
+                      pureBlack
+                        ? {
+                            background: PURE_BLACK.white,
+                            color: PURE_BLACK.bg,
+                            borderRadius: PURE_BLACK.radius,
+                          }
+                        : { background: '#000', color: '#fff' }
+                    }
                   >
                     {sending ? (
                       <Loader2 className="size-4 animate-spin" />
@@ -293,7 +413,21 @@ export function LocationSpoofModal({
                         setShareOpen(true)
                       }}
                       disabled={busy || !previewPayload}
-                      className="mt-2 flex h-11 w-full items-center justify-center border border-neutral-300 bg-white font-mono text-[11px] uppercase tracking-[0.18em] text-neutral-700 disabled:opacity-40"
+                      className="mt-2 flex h-11 w-full items-center justify-center font-mono text-[11px] uppercase tracking-[0.18em] disabled:opacity-40"
+                      style={
+                        pureBlack
+                          ? {
+                              border: `1px solid ${PURE_BLACK.white}`,
+                              background: 'transparent',
+                              color: PURE_BLACK.white,
+                              borderRadius: PURE_BLACK.radius,
+                            }
+                          : {
+                              border: '1px solid #d4d4d4',
+                              background: '#fff',
+                              color: '#404040',
+                            }
+                      }
                     >
                       发送给… · Send To
                     </Pressable>

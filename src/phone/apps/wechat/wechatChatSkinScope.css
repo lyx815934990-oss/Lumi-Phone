@@ -17,11 +17,28 @@
   --wx-chat-input-text-color: var(--wx-text);
   --wx-chat-input-placeholder: #8e8e93;
 
+  --wx-special-locale: zh;
   --wx-special-rp-bg: #ffffff;
   --wx-special-rp-border: rgba(212, 175, 55, 0.3);
   --wx-special-rp-accent: #d4af37;
   --wx-special-rp-text: #1f2937;
   --wx-special-rp-tag: rgba(212, 175, 55, 0.55);
+  --wx-pay-page-bg: #f7f7f7;
+  --wx-pay-header-bg: #ffffff;
+  --wx-pay-header-border: #ececec;
+  --wx-pay-header-text: #222222;
+  --wx-pay-card-bg: #ffffff;
+  --wx-pay-card-border: rgba(0, 0, 0, 0.08);
+  --wx-pay-ink: #1a1a1a;
+  --wx-pay-muted: #9a9a9a;
+  --wx-pay-accent: #c9a76a;
+  --wx-pay-amount: #111111;
+  --wx-pay-cta-bg: #111111;
+  --wx-pay-cta-text: #ffffff;
+  --wx-pay-keyboard-bg: #ffffff;
+  --wx-pay-key-bg: #ffffff;
+  --wx-pay-key-text: #111111;
+  --wx-pay-locale: zh;
 
   --wx-special-tf-bg: #ffffff;
   --wx-special-tf-accent-pending: #d4af37;
@@ -64,4 +81,33 @@
   --wx-plus-tile-bg: #2c2c2c;
   --wx-plus-dot-active: #ffffff;
   --wx-plus-dot-idle: rgba(255, 255, 255, 0.35);
+}
+
+/* 红包 / 转账：统一吃主题 --wx-special-*，避免各装饰主题仍像默认铂金卡 */
+[data-wx-chat-skin-scope] [data-wx-msg-kind="red-packet"] [data-wx-special-card] {
+  background: var(--wx-special-rp-bg) !important;
+  border-color: var(--wx-special-rp-border) !important;
+  color: var(--wx-special-rp-text) !important;
+}
+[data-wx-chat-skin-scope] [data-wx-msg-kind="red-packet"] [data-wx-special-part="label"],
+[data-wx-chat-skin-scope] [data-wx-msg-kind="red-packet"] [data-wx-special-part="claimed"] {
+  color: var(--wx-special-rp-text) !important;
+}
+[data-wx-chat-skin-scope] [data-wx-msg-kind="red-packet"] [data-wx-special-part="status"] {
+  color: var(--wx-special-rp-tag) !important;
+  letter-spacing: 0.04em !important;
+  text-transform: none !important;
+}
+[data-wx-chat-skin-scope] [data-wx-msg-kind="red-packet"] [data-wx-special-part="icon"] {
+  color: var(--wx-special-rp-accent) !important;
+}
+[data-wx-chat-skin-scope] [data-wx-msg-kind="transfer"] [data-wx-special-card] {
+  background: var(--wx-special-tf-bg) !important;
+}
+[data-wx-chat-skin-scope] [data-wx-msg-kind="transfer"] [data-wx-special-part="amount"] {
+  color: var(--wx-special-tf-amount) !important;
+}
+[data-wx-chat-skin-scope] [data-wx-msg-kind="transfer"] [data-wx-special-part="label"],
+[data-wx-chat-skin-scope] [data-wx-msg-kind="transfer"] [data-wx-special-part="status"] {
+  color: var(--wx-special-tf-muted) !important;
 }

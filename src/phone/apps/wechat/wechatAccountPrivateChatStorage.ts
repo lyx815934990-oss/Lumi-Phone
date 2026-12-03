@@ -321,6 +321,100 @@ export async function repairSplitPrivateChatHistoriesForWechatAccount(wechatAcco
   return n
 }
 
+/**
+ * 归档导入后强制合并：同一马甲+角色的所有私聊桶并入「最新消息」所在会话，
+ * 避免新消息留在未打开的分裂键里，聊天室最新一条看起来像倒退。
+ */
+export async function forceConsolidatePrivateChatsAfterArchiveImport(
+  wechatAccountId: string,
+): Promise<number> {
+  const acc = wechatAccountId.trim()
+  if (!acc) return 0
+
+  const keys = await personaDb.listDistinctWeChatConversationKeysFromMessages()
+  const byChar = new Map<string, string[]>()
+
+  for (const raw of keys) {
+    const k = raw.trim()
+    if (!k) continue
+    const scoped = parseWechatAccountPrivateConversationKey(k)
+    if (scoped?.wechatAccountId === acc) {
+      const list = byChar.get(scoped.characterId) ?? []
+      list.push(k)
+      byChar.set(scoped.characterId, list)
+      continue
+    }
+    if (isWechatAccountPrivateConversationKey(k)) continue
+    const leg = parsePrivateWeChatConversationCharacterAndSession(k)
+    if (!leg) continue
+    const owner = await resolveWechatAccountIdForSessionPlayerIdentity(leg.sessionPlayerId, acc)
+    if (owner !== acc) continue
+    const list = byChar.get(leg.characterId) ?? []
+    list.push(k)
+    byChar.set(leg.characterId, list)
+  }
+
+  let moved = 0
+  for (const [cid, charKeys] of byChar) {
+    if (!cid || !charKeys.length) continue
+
+    let bestTs = -1
+    let bestPid = '__none__'
+    for (const k of charKeys) {
+      const latest = await personaDb.peekLatestWeChatChatMessage(k)
+      const ts =
+        typeof latest?.timestamp === 'number' && Number.isFinite(latest.timestamp) ? latest.timestamp : -1
+      if (ts > bestTs) {
+        bestTs = ts
+        const scoped = parseWechatAccountPrivateConversationKey(k)
+        if (scoped) bestPid = scoped.sessionPlayerId
+        else {
+          const leg = parsePrivateWeChatConversationCharacterAndSession(k)
+          bestPid = leg?.sessionPlayerId || '__none__'
+        }
+      }
+    }
+
+    if (!bestPid || bestPid === '__none__') {
+      bestPid = await resolveActivePrivateChatSessionPlayerIdentityId({
+        characterId: cid,
+        wechatAccountId: acc,
+        appPlayerIdentityId: (await personaDb.getCurrentIdentityId()).trim() || '__none__',
+      })
+    }
+
+    const targetKey = resolvePrivateWeChatStorageConversationKey(cid, acc, bestPid)
+    for (const k of charKeys) {
+      if (k === targetKey) continue
+      moved += await personaDb.rekeyWeChatConversation({
+        fromConversationKey: k,
+        toConversationKey: targetKey,
+        sessionPlayerIdentityId: bestPid,
+      })
+    }
+
+    try {
+      const st = await personaDb.getChatConversationSettings(targetKey)
+      const cut = st?.uiOnlyHiddenBeforeTimestamp
+      if (typeof cut === 'number' && Number.isFinite(cut) && cut > 0 && bestTs > 0) {
+        // cut ≥ 最新消息时会把真正的末尾藏掉；导入后清掉，避免「最新一条倒退」
+        if (cut >= bestTs) {
+          await personaDb.upsertChatConversationSettings({
+            conversationKey: targetKey,
+            peerCharacterId: st?.peerCharacterId?.trim() || cid,
+            playerIdentityId: st?.playerIdentityId?.trim() || bestPid,
+            clearUiOnlyHiddenBeforeTimestamp: true,
+          })
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  return moved
+}
+
 /** 将旧版（无马甲前缀 / 误用全局绑定身份）私聊会话迁入当前微信账号隔离键。 */
 export async function ensureAccountScopedPrivateConversation(params: {
   wechatAccountId: string

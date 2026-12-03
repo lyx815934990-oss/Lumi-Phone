@@ -179,7 +179,28 @@ function normalizeBubble(raw: unknown): WeChatBubbleTheme {
   if (!isPlainObject(raw)) throw new Error('preset.bubble 无效')
   const tail = raw.bubbleTailStyle
   const bubbleTailStyle =
-    tail === 'wechat' || tail === 'imessage' || tail === 'telegram' || tail === 'talkmaker'
+    tail === 'wechat' ||
+    tail === 'imessage' ||
+    tail === 'telegram' ||
+    tail === 'talkmaker' ||
+    tail === 'line' ||
+    tail === 'magazine' ||
+    tail === 'pixel' ||
+    tail === 'receipt' ||
+    tail === 'seoul' ||
+    tail === 'otome' ||
+    tail === 'vapor' ||
+    tail === 'nokia-lcd' ||
+    tail === 'win-xp' ||
+    tail === 'qq-2008' ||
+    tail === 'y2k-jelly' ||
+    tail === 'pop-comic' ||
+    tail === 'dessert-menu' ||
+    tail === 'summer-pool' ||
+    tail === 'morandi-fog' ||
+    tail === 'sakura-story' ||
+    tail === 'pure-black' ||
+    tail === 'discord'
       ? tail
       : undefined
   const messengerRaw = raw.messengerBubbleStyle
@@ -188,7 +209,25 @@ function normalizeBubble(raw: unknown): WeChatBubbleTheme {
     messengerRaw === 'wechat' ||
     messengerRaw === 'imessage' ||
     messengerRaw === 'telegram' ||
-    messengerRaw === 'talkmaker'
+    messengerRaw === 'talkmaker' ||
+    messengerRaw === 'line' ||
+    messengerRaw === 'magazine' ||
+    messengerRaw === 'pixel' ||
+    messengerRaw === 'receipt' ||
+    messengerRaw === 'seoul' ||
+    messengerRaw === 'otome' ||
+    messengerRaw === 'vapor' ||
+    messengerRaw === 'nokia-lcd' ||
+    messengerRaw === 'win-xp' ||
+    messengerRaw === 'qq-2008' ||
+    messengerRaw === 'y2k-jelly' ||
+    messengerRaw === 'pop-comic' ||
+    messengerRaw === 'dessert-menu' ||
+    messengerRaw === 'summer-pool' ||
+    messengerRaw === 'morandi-fog' ||
+    messengerRaw === 'sakura-story' ||
+    messengerRaw === 'pure-black' ||
+    messengerRaw === 'discord'
       ? messengerRaw
       : undefined
   const showBubbleTail = pickBool(raw.showBubbleTail, !!bubbleTailStyle)
@@ -199,8 +238,8 @@ function normalizeBubble(raw: unknown): WeChatBubbleTheme {
   const bubble: WeChatBubbleTheme = {
     selfBubbleBg: pickStr(raw.selfBubbleBg, '#95EC69') || '#95EC69',
     otherBubbleBg: pickStr(raw.otherBubbleBg, '#FFFFFF') || '#FFFFFF',
-    selfBubbleRadiusPx: pickNum(raw.selfBubbleRadiusPx, 12, 4, 28),
-    otherBubbleRadiusPx: pickNum(raw.otherBubbleRadiusPx, 12, 4, 28),
+    selfBubbleRadiusPx: pickNum(raw.selfBubbleRadiusPx, 12, 0, 28),
+    otherBubbleRadiusPx: pickNum(raw.otherBubbleRadiusPx, 12, 0, 28),
     showAvatar: pickBool(raw.showAvatar, true),
     avatarRadiusPx: pickNum(raw.avatarRadiusPx, 8, 0, 18),
     showBubbleTail,
@@ -227,7 +266,25 @@ function normalizeChatThemePatch(raw: unknown): ChatThemePatch | undefined {
     ibRaw.layout === 'imessage' ||
     ibRaw.layout === 'telegram' ||
     ibRaw.layout === 'talkmaker' ||
-    ibRaw.layout === 'twitter'
+    ibRaw.layout === 'line' ||
+    ibRaw.layout === 'twitter' ||
+    ibRaw.layout === 'magazine' ||
+    ibRaw.layout === 'pixel' ||
+    ibRaw.layout === 'receipt' ||
+    ibRaw.layout === 'seoul' ||
+    ibRaw.layout === 'otome' ||
+    ibRaw.layout === 'vapor' ||
+    ibRaw.layout === 'nokia-lcd' ||
+    ibRaw.layout === 'win-xp' ||
+    ibRaw.layout === 'qq-2008' ||
+    ibRaw.layout === 'y2k-jelly' ||
+    ibRaw.layout === 'pop-comic' ||
+    ibRaw.layout === 'dessert-menu' ||
+    ibRaw.layout === 'summer-pool' ||
+    ibRaw.layout === 'morandi-fog' ||
+    ibRaw.layout === 'sakura-story' ||
+    ibRaw.layout === 'pure-black' ||
+    ibRaw.layout === 'discord'
       ? ibRaw.layout
       : undefined
   const inputBar: NonNullable<ChatThemePatch['inputBar']> = {}

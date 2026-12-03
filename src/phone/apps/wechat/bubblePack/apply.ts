@@ -1,5 +1,5 @@
 import type { ChatThemePatch } from '../ChatThemeContext'
-import type { WeChatBubblePreset } from '../wechatBubblePresets'
+import { roomBgPatchFromPreset, type WeChatBubblePreset } from '../wechatBubblePresets'
 import {
   collectWeChatAvatarChromeAssetIds,
   emptyWeChatAvatarChrome,
@@ -10,7 +10,7 @@ import {
   loadWeChatAvatarChromeAssetDataUrl,
   listWeChatAvatarChromeAssets,
 } from '../wechatAvatarChromePersist'
-import type { WeChatBubbleTheme, WeChatTheme } from '../../../types'
+import type { WeChatBubbleTheme, WeChatChatRoomBg, WeChatTheme } from '../../../types'
 import { ensureFrostedBubbleCss, extractBubbleBackdropBlurPx, normalizeBubblePackScopedCss } from './scopedCss'
 import { ensureCssSkinSpecialRules } from './cssSkinStarter'
 import {
@@ -45,6 +45,8 @@ export type ApplyBubblePackArgs = {
   bubbleScope: ApplyBubblePackScope
   bubbleRole: string
   wechatBubbleByRole: Record<string, WeChatBubbleTheme>
+  /** 当前聊天室背景；用于决定是否写入预设纯色（保留图片/渐变壁纸） */
+  chatRoomDefaultBg?: WeChatChatRoomBg
   setWeChatTheme: (patch: Partial<WeChatTheme>) => void
   updateChatTheme: (patch: ChatThemePatch) => void
   /** 未带 avatarChrome 字段时是否清空（默认 false，保留当前） */
@@ -59,6 +61,7 @@ export async function applyBubblePack(args: ApplyBubblePackArgs): Promise<void> 
     bubbleScope,
     bubbleRole,
     wechatBubbleByRole,
+    chatRoomDefaultBg,
     setWeChatTheme,
     updateChatTheme,
     clearAvatarChromeIfAbsent = false,
@@ -128,10 +131,14 @@ export async function applyBubblePack(args: ApplyBubblePackArgs): Promise<void> 
     chatSkinEngine: cssEngine ? 'css' : 'structured',
   }
 
-  // 套用皮肤时永不覆盖用户聊天室背景图 / 默认壁纸
+  // 纯色聊天室背景随模版写入；仅保留用户图片壁纸（默认近白渐变可被覆盖）
   const rawThemePatch = preset.wechatThemePatch ?? {}
-  const { chatRoomDefaultBg: _ignoreRoomBg, ...themePatchSansRoom } = rawThemePatch
-  const wechatPatch = { ...themePatchSansRoom }
+  const { chatRoomDefaultBg: _presetRoomBg, ...themePatchSansRoom } = rawThemePatch
+  const roomBgPatch = roomBgPatchFromPreset(
+    _presetRoomBg ?? preset.chatRoomDefaultBg,
+    chatRoomDefaultBg,
+  )
+  const wechatPatch = { ...themePatchSansRoom, ...roomBgPatch }
 
   if (pack.avatarChrome) {
     skinPatch.avatarChrome = { ...emptyWeChatAvatarChrome(), ...pack.avatarChrome }
@@ -168,6 +175,7 @@ export async function applyBubblePack(args: ApplyBubblePackArgs): Promise<void> 
     bubbleByRole: { ...wechatBubbleByRole, [bubbleRole]: nextBubble },
     selfBubbleText: preset.selfBubbleText,
     otherBubbleText: preset.otherBubbleText,
+    ...roomBgPatch,
     ...skinPatch,
   })
 }

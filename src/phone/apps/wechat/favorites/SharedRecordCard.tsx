@@ -94,7 +94,7 @@ export function SharedRecordCard({ data, personaContacts, playerDisplayName }: P
     <motion.div
       data-wx-msg-kind="favorite"
       data-wx-special-card
-      className="w-[min(280px,calc(100vw-120px))] overflow-hidden rounded-[16px] border border-gray-100 bg-[var(--wx-special-fav-bg,#F9F9FA)] text-left shadow-[0_4px_24px_rgba(0,0,0,0.04)]"
+      className="relative w-[min(240px,calc(100vw-120px))] overflow-hidden rounded-[16px] border border-gray-100 bg-[var(--wx-special-fav-bg,#F9F9FA)] text-left shadow-[0_4px_24px_rgba(0,0,0,0.04)]"
       style={{ borderColor: 'var(--wx-special-fav-border, rgba(0,0,0,0.06))' }}
       {...CARD_MOTION}
     >
@@ -158,9 +158,19 @@ export function SharedRecordCard({ data, personaContacts, playerDisplayName }: P
           ) : null}
         </div>
 
-        <p className="mt-3 text-[10px] text-gray-400">
+        <p
+          className="mt-3 text-[11px]"
+          style={{ color: 'var(--wx-special-fav-muted, #8e8e8e)' }}
+        >
           原消息 · <ListenNumericText text={formatFavoriteRelativeTime(data.timestamp)} />
         </p>
+        <span
+          className="absolute bottom-3 right-3 text-[14px] leading-none"
+          style={{ color: 'var(--wx-special-game-accent, var(--wx-special-claim-accent, #FF7EC8))' }}
+          aria-hidden
+        >
+          ★
+        </span>
       </div>
     </motion.div>
   )

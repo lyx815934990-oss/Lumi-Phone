@@ -5,7 +5,9 @@ import { PLATINUM } from './constants'
 import { MigrationPanel } from './MigrationPanel'
 import { WeChatLocalDataCheckPanel } from './WeChatLocalDataCheckPanel'
 import { OverviewCards } from './OverviewCards'
+import { StorageCategorySheet } from './StorageCategorySheet'
 import { StoragePieChart, type StoragePieVariant } from './StoragePieChart'
+import { isBrowsableSegmentName } from './storageCategoryBrowse'
 import { useStorageScanner } from './useStorageScanner'
 
 type Props = {
@@ -22,6 +24,7 @@ const STORAGE_TABS: { id: StorageTab; label: string; variant: StoragePieVariant 
 
 export function DataArchiveApp({ onBack }: Props) {
   const [storageTab, setStorageTab] = useState<StorageTab>('merged')
+  const [browseSegment, setBrowseSegment] = useState<string | null>(null)
   const {
     segmentsIndexedDb,
     segmentsLocalStorage,
@@ -83,7 +86,7 @@ export function DataArchiveApp({ onBack }: Props) {
         transition={{ duration: 0.4 }}
       >
         <p className="mb-4 text-center text-[11px] leading-relaxed" style={{ color: PLATINUM.ash }}>
-          圆心「可打包约」为导出 <span className="font-mono">.json</span> 时主内容字节估算（localStorage + 微信
+          圆心「可打包约」为导出 <span className="font-mono">.lumi</span> 时主内容字节估算（localStorage + 微信
           IndexedDB），不含 Service Worker 离线缓存等浏览器自带占用；灵感消耗为累计 tok，单独展示。
         </p>
 
@@ -100,7 +103,7 @@ export function DataArchiveApp({ onBack }: Props) {
         >
           <p className="text-center text-[13px] font-semibold">存储构成</p>
           <p className="mx-auto mt-1 max-w-[280px] text-center text-[11px] leading-relaxed" style={{ color: PLATINUM.ash }}>
-            切换标签查看分项占比；圆心在全部分栏下均为「可归档」总字节（与导出范围一致），仅环图随标签切换为库侧或本地侧明细。
+            切换标签查看分项占比；带「可清理」的项（如字体、配图）可点开勾选删除，方便缩小大存档体积。
           </p>
 
           <div
@@ -140,9 +143,18 @@ export function DataArchiveApp({ onBack }: Props) {
               indexedDbOutsideRingBytes={storageTab === 'local' ? indexedDbTotalBytes : 0}
               tokenSummary={{ count: tokensTotal }}
               rebuildableCacheBytes={rebuildableCacheBytes}
+              isSegmentBrowsable={isBrowsableSegmentName}
+              onSegmentClick={(name) => setBrowseSegment(name)}
             />
           </div>
         </div>
+
+        <StorageCategorySheet
+          open={browseSegment != null}
+          segmentName={browseSegment ?? ''}
+          onClose={() => setBrowseSegment(null)}
+          onDeleted={() => void refresh()}
+        />
 
         <div
           className="mt-5 rounded-[22px] border px-4 py-5 shadow-[0_12px_40px_rgba(28,28,30,0.05)]"
@@ -155,9 +167,10 @@ export function DataArchiveApp({ onBack }: Props) {
         >
           <p className="text-center text-[13px] font-semibold">数据引流与归档</p>
           <p className="mx-auto mt-1 max-w-[300px] text-center text-[11px] leading-relaxed" style={{ color: PLATINUM.ash }}>
-            可先「压缩本机数据」清掉可重建缓存、无人引用的剧情附图，以及已删角色留下的字体文件；导出{' '}
-            <span className="font-mono text-[10px]">.json</span> 时也只打包用户活动数据。旧版{' '}
-            <span className="font-mono text-[10px]">.lumi</span> 仍可导入。
+            导入主路径是 IndexedDB。大旧{' '}
+            <span className="font-mono text-[10px]">.json</span> 在手机易闪退：点「复制提示词」，打开豆包等
+            AI，上传文件 + 粘贴提示词，下载生成的{' '}
+            <span className="font-mono text-[10px]">.lumi</span> 再回来导入。
           </p>
           <MigrationPanel />
         </div>

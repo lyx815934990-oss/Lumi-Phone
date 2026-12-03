@@ -141,6 +141,12 @@ export type DatingPlotSnapshotItem = {
   /** 剧情气泡 id；约会关联记忆按轮覆盖时需要 */
   id?: string
   planSummary?: string
+  /** 故事内公历日（可选；与 timelineDelta.story_day 同源） */
+  storyDay?: string
+  /** 故事内时刻（可选） */
+  storyTime?: string
+  /** 故事内时间展示标签（可选） */
+  storyTimeLabel?: string
   /** 故事内时间轴 JSON（供承接锚点，非落库时刻） */
   timelineDelta?: import('./memory/storyTimelineTypes').StoryTimelineSummaryDelta
   timelineSnapshot?: string
@@ -179,6 +185,18 @@ function extractPlotsFromArchives(raw: unknown, characterId: string): DatingPlot
       o.timelineDelta && typeof o.timelineDelta === 'object'
         ? parseStoryTimelineSummaryDelta(o.timelineDelta)
         : undefined
+    const storyDay =
+      typeof o.storyDay === 'string' && o.storyDay.trim()
+        ? o.storyDay.trim()
+        : timelineDelta?.story_day?.trim() || undefined
+    const storyTime =
+      typeof o.storyTime === 'string' && o.storyTime.trim()
+        ? o.storyTime.trim()
+        : timelineDelta?.story_time?.trim() || undefined
+    const storyTimeLabel =
+      typeof o.storyTimeLabel === 'string' && o.storyTimeLabel.trim()
+        ? o.storyTimeLabel.trim()
+        : undefined
     if (!content.trim()) continue
     if (type !== 'player' && type !== 'ai') continue
     out.push({
@@ -187,6 +205,9 @@ function extractPlotsFromArchives(raw: unknown, characterId: string): DatingPlot
       timestamp,
       ...(id ? { id } : {}),
       ...(planSummary ? { planSummary } : {}),
+      ...(storyDay ? { storyDay } : {}),
+      ...(storyTime ? { storyTime } : {}),
+      ...(storyTimeLabel ? { storyTimeLabel } : {}),
       ...(timelineDelta ? { timelineDelta } : {}),
       ...(timelineSnapshot ? { timelineSnapshot } : {}),
     })

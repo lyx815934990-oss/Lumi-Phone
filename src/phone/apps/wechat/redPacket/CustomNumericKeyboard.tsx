@@ -19,8 +19,8 @@ export function CustomNumericKeyboard({
   variant: 'amount' | 'pin'
   onKey: (key: KeyId) => void
   className?: string
-  /** 白金风：浅底 + 香槟金描边 */
-  tone?: 'default' | 'platinum'
+  /** default | 白金风 | 跟随 --wx-pay-* 主题 */
+  tone?: 'default' | 'platinum' | 'theme'
 }) {
   const keys: (KeyId | null)[][] =
     variant === 'pin'
@@ -37,18 +37,35 @@ export function CustomNumericKeyboard({
           ['.', '0', 'back'],
         ]
 
-  const cellClass =
-    tone === 'platinum'
+  const themed = tone === 'theme'
+  const platinum = tone === 'platinum'
+
+  const cellClass = themed
+    ? 'flex h-12 items-center justify-center rounded-xl border text-[20px] font-medium tracking-wide transition-transform duration-100 ease-out active:scale-[0.98]'
+    : platinum
       ? 'flex h-12 items-center justify-center rounded-xl border bg-white text-[20px] font-medium tracking-wide text-[#333] transition-transform duration-100 ease-out active:scale-[0.98] active:bg-[#faf8f4]'
       : 'flex h-12 items-center justify-center rounded-xl border border-[#e8e8e8] bg-white text-[20px] font-medium tracking-wide text-black transition-transform duration-100 ease-out active:scale-[0.98] active:bg-[#f5f5f5]'
-  const cellStyle =
-    tone === 'platinum'
+
+  const cellStyle = themed
+    ? {
+        ...phoneNumStyle,
+        background: 'var(--wx-pay-key-bg, var(--wx-pay-card-bg, #ffffff))',
+        borderColor: 'var(--wx-pay-card-border, #e8e8e8)',
+        color: 'var(--wx-pay-key-text, var(--wx-pay-ink, #111))',
+      }
+    : platinum
       ? {
           ...phoneNumStyle,
           borderColor: PLATINUM_BORDER,
           color: '#333',
         }
       : phoneNumStyle
+
+  const backColor = themed
+    ? 'var(--wx-pay-accent, var(--wx-special-claim-accent, #666))'
+    : platinum
+      ? PLATINUM_GOLD
+      : '#666'
 
   return (
     <div className={`grid gap-2 ${className}`}>
@@ -66,7 +83,7 @@ export function CustomNumericKeyboard({
                 style={cellStyle}
               >
                 {k === 'back' ? (
-                  <span className="text-[15px] font-normal" style={{ color: tone === 'platinum' ? PLATINUM_GOLD : '#666' }}>
+                  <span className="text-[15px] font-normal" style={{ color: backColor }}>
                     删除
                   </span>
                 ) : (

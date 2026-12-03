@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion'
+import { ElasticCapsuleSwitch } from '../../phone/components/ElasticCapsuleSwitch'
 
 type Props = {
   checked: boolean
@@ -8,22 +8,16 @@ type Props = {
 
 export function MomentsMinimalSwitch({ checked, onChange, label }: Props) {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
+    <ElasticCapsuleSwitch
+      checked={checked}
+      onChange={onChange}
       aria-label={label}
-      onClick={() => onChange(!checked)}
-      className={`relative h-7 w-12 shrink-0 rounded-full transition-colors duration-200 ${
-        checked ? 'bg-[#1C1C1E]' : 'bg-gray-200'
-      }`}
-    >
-      <motion.span
-        layout
-        transition={{ type: 'spring', stiffness: 520, damping: 34 }}
-        className="absolute top-0.5 block size-6 rounded-full bg-white shadow-[0_1px_4px_rgba(0,0,0,0.12)]"
-        style={{ left: checked ? '22px' : '2px' }}
-      />
-    </button>
+      width={48}
+      height={28}
+      thumbSize={24}
+      thumbInset={2}
+      onColor="#1C1C1E"
+      offColor="#e5e7eb"
+    />
   )
 }

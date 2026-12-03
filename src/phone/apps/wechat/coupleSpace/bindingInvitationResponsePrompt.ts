@@ -78,7 +78,8 @@ export function parseBindingInvitationResponse(
         : 'hard_reject'
   }
 
-  const cn = /【情侣空间绑定】\s*结果\s*[:：]\s*(完全接受|勉强接受|婉拒|完全拒绝)/.exec(text)
+  const cn =
+    /[\[【]\s*情侣空间绑定\s*[\]】]\s*结果\s*[:：]\s*(完全接受|勉强接受|婉拒|完全拒绝)/.exec(text)
   if (cn?.[1]) {
     const map: Record<string, CoupleSpaceInviteOutcome> = {
       完全接受: 'full_accept',
@@ -91,7 +92,11 @@ export function parseBindingInvitationResponse(
 
   const replyText = text
     .replace(LEGACY_MARKER_RE, '')
-    .replace(/【情侣空间绑定】\s*结果\s*[:：]\s*(完全接受|勉强接受|婉拒|完全拒绝)/g, '')
+    .replace(
+      /[\[【]\s*情侣空间绑定\s*[\]】]\s*结果\s*[:：]\s*(完全接受|勉强接受|婉拒|完全拒绝)(?:\s*[｜|][^\n]*)?/g,
+      '',
+    )
+    .replace(/[｜|]?\s*(?:消息id|messageId|inviteId)\s*[:：]\s*\S+/gi, '')
     .replace(/\[COUPLE_SPACE_(FULL_ACCEPT|RELUCTANT_ACCEPT|SOFT_REJECT|HARD_REJECT)\][^\n]*/gi, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim()

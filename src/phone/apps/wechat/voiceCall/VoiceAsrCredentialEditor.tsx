@@ -2,6 +2,7 @@ import { Eye, EyeOff } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { BUILTIN_SILICONFLOW_PROXY_HINT } from '../../api/builtinSiliconflow'
 import { apiTheme } from '../../api/theme'
+import { ElasticCapsuleSwitch } from '../../../components/ElasticCapsuleSwitch'
 import { VOICE_ASR_CUSTOM_URL_PLACEHOLDER, editableVoiceAsrUrl } from './voiceAsrSettings'
 
 export function VoiceAsrCredentialEditor({
@@ -38,20 +39,14 @@ export function VoiceAsrCredentialEditor({
             {BUILTIN_SILICONFLOW_PROXY_HINT}
           </p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={useBuiltin}
+        <ElasticCapsuleSwitch
+          checked={useBuiltin}
+          onChange={onUseBuiltinChange}
           aria-label="使用内置 Key"
-          onClick={() => onUseBuiltinChange(!useBuiltin)}
-          className="relative mt-0.5 h-8 w-[52px] shrink-0 rounded-full transition-colors"
-          style={{ background: useBuiltin ? apiTheme.accent : apiTheme.borderStrong }}
-        >
-          <span
-            className="absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-[left]"
-            style={{ left: useBuiltin ? 26 : 4 }}
-          />
-        </button>
+          className="mt-0.5"
+          onColor={apiTheme.accent}
+          offColor={apiTheme.borderStrong}
+        />
       </div>
 
       {useBuiltin ? (

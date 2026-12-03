@@ -1,6 +1,6 @@
 import type { WeChatAlbumItem } from '../newFriendsPersona/types'
 import { personaDb } from '../newFriendsPersona/idb'
-import { buildUserImageDataUrl } from '../wechatCharacterProfileImageApply'
+import { resolveWeChatChatImageSrc } from '../wechatStickerImagePayload'
 import { pickBestAlbumImageUrl } from './albumImageProbe'
 import { loadAlbumImage } from './wechatAlbumImageCache'
 
@@ -11,9 +11,8 @@ export async function resolveAlbumItemImageUrl(item: WeChatAlbumItem): Promise<s
   if (mid) {
     const msg = await personaDb.getWeChatChatMessageById(mid)
     const img = msg?.images?.[0]
-    if (img?.base64?.trim()) {
-      chatUrl = buildUserImageDataUrl(img.base64, img.type ?? item.mimeType)
-    }
+    const resolved = resolveWeChatChatImageSrc(img)
+    if (resolved) chatUrl = resolved
   }
 
   const kvKey = item.imageKvKey?.trim()

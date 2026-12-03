@@ -100,6 +100,7 @@ export function LocationMessageCard({
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/10 via-transparent to-black/10" />
         <div className="absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2">
           <span
+            data-wx-special-part="pin"
             className="block size-3 rounded-full ring-4"
             style={{
               backgroundColor: 'var(--wx-special-loc-pin, #D4AF37)',

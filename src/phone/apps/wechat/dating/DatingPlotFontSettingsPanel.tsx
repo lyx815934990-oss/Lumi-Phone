@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Type } from 'lucide-react'
+import { ElasticCapsuleSwitch } from '../../../components/ElasticCapsuleSwitch'
 import { BottomSheet } from '../../../../storyRpg/components/ui/BottomSheet'
 import {
   applyDatingPlotFontPreset,
@@ -280,21 +281,17 @@ function ApplyTab({
             关闭后，未指定区域使用系统默认
           </p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={settings.followGlobal}
-          onClick={() => onChange({ ...settings, followGlobal: !settings.followGlobal })}
-          className={`relative inline-flex h-[24px] w-[44px] shrink-0 items-center rounded-full transition-colors ${
-            settings.followGlobal ? 'bg-[var(--sr-gold)]' : 'bg-[var(--sr-border)]'
-          }`}
-        >
-          <span
-            className={`inline-block size-[20px] rounded-full bg-[var(--sr-gold-on,#0f0f13)] shadow transition-transform ${
-              settings.followGlobal ? 'translate-x-[21px]' : 'translate-x-0.5'
-            }`}
-          />
-        </button>
+        <ElasticCapsuleSwitch
+          checked={settings.followGlobal}
+          onChange={(next) => onChange({ ...settings, followGlobal: next })}
+          width={44}
+          height={24}
+          thumbSize={20}
+          thumbInset={2}
+          onColor="var(--sr-gold)"
+          offColor="var(--sr-border)"
+          thumbColor="var(--sr-gold-on,#0f0f13)"
+        />
       </label>
 
       {!settings.library.length ? (

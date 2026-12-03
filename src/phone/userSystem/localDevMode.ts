@@ -1,7 +1,7 @@
 import { readStoredDeviceId } from './deviceFingerprint'
 import type { UserLoginStatus } from './types'
 
-/** 打开 Lumi 免验证的设备码白名单（仅匹配这些设备码） */
+/** 打开 Lumi 免验证的设备码白名单（仅匹配这些设备码；紧急/管理员硬编码） */
 const AUTH_BYPASS_DEVICE_IDS = new Set<string>([
   'mach_b05d69f055a2473d9cd48cceb6119a68',
 ])
@@ -14,10 +14,15 @@ export function isLocalDevBypassAuth(): boolean {
   return true
 }
 
-/** 指定设备码打开 Lumi 时跳过账号验证 */
-export function isDeviceAuthBypass(): boolean {
+/** 硬编码设备码白名单 */
+export function isHardcodedDeviceAuthBypass(): boolean {
   const deviceId = readStoredDeviceId()
   return !!deviceId && AUTH_BYPASS_DEVICE_IDS.has(deviceId)
+}
+
+/** 指定设备码打开 Lumi 时跳过账号验证 */
+export function isDeviceAuthBypass(): boolean {
+  return isHardcodedDeviceAuthBypass()
 }
 
 /** 本地开发 或 白名单设备码：跳过打开 Lumi 的账号验证 */

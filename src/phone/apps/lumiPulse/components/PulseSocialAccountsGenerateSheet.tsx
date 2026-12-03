@@ -2,6 +2,7 @@ import { motion } from 'framer-motion'
 import { Check, Sparkles } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 
+import { ElasticCapsuleSwitch } from '../../../components/ElasticCapsuleSwitch'
 import { Pressable } from '../../../components/Pressable'
 import { PulseNum } from './PulseNum'
 import { PULSE_COLORS, PULSE_MODAL_SPRING } from '../constants'
@@ -292,28 +293,21 @@ export function PulseSocialAccountsGenerateSheet({
                             : '默认不改角色账号；需要重刷时再打开'}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={overwriteEnabled}
-                      aria-label="覆盖角色社交账号"
+                    <ElasticCapsuleSwitch
+                      checked={overwriteEnabled}
                       disabled={generating}
-                      onClick={() => {
-                        setOverwriteEnabled((v) => {
-                          if (v) setOverwriteCharPovIds([])
-                          return !v
-                        })
+                      aria-label="覆盖角色社交账号"
+                      width={44}
+                      height={24}
+                      thumbSize={20}
+                      thumbInset={2}
+                      onColor="#1C1C1E"
+                      offColor="rgba(0,0,0,0.15)"
+                      onChange={(next) => {
+                        setOverwriteEnabled(next)
+                        if (!next) setOverwriteCharPovIds([])
                       }}
-                      className={`relative h-6 w-11 shrink-0 overflow-hidden rounded-full p-0.5 transition-colors disabled:opacity-40 ${
-                        overwriteEnabled ? 'bg-[#1C1C1E]' : 'bg-black/15'
-                      }`}
-                    >
-                      <span
-                        className={`block size-5 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out ${
-                          overwriteEnabled ? 'translate-x-5' : 'translate-x-0'
-                        }`}
-                      />
-                    </button>
+                    />
                   </div>
                 </div>
 

@@ -7,6 +7,7 @@ import {
   normalizeScheduleEntries,
 } from '../schedule/scheduleEntries'
 import { sanitizeStoredWechatSignature } from './wechatSignatureStyleRules'
+import { normalizeMessageReactions } from '../messageReactions'
 import type {
   Character,
   CharacterMemory,
@@ -1090,6 +1091,16 @@ function normalizeWorldBackground(input: unknown): WorldBackground {
   }
 }
 
+/** 聊天消息时间戳：兼容 number / 数字字符串，禁止无脑 Date.now() 盖掉剧情时钟 */
+export function coerceWeChatChatMessageTimestamp(raw: unknown, fallbackNow = Date.now()): number {
+  if (typeof raw === 'number' && Number.isFinite(raw)) return Math.floor(raw)
+  if (typeof raw === 'string' && raw.trim()) {
+    const n = Number(raw.trim())
+    if (Number.isFinite(n)) return Math.floor(n)
+  }
+  return Math.floor(fallbackNow)
+}
+
 function normalizeWeChatChatMessage(input: unknown): WeChatChatMessage | null {
   const m = (input ?? {}) as Partial<WeChatChatMessage>
   if (typeof m.id !== 'string' || typeof m.characterId !== 'string' || typeof m.playerIdentityId !== 'string') {
@@ -1144,19 +1155,40 @@ function normalizeWeChatChatMessage(input: unknown): WeChatChatMessage | null {
   const images = imagesRaw
     .filter((x) => x && typeof x === 'object')
     .map((x) => {
-      const it = x as { base64?: unknown; type?: unknown }
+      const it = x as { base64?: unknown; type?: unknown; remoteUrl?: unknown }
       const base64 = typeof it.base64 === 'string' ? it.base64 : ''
+      const remoteRaw = typeof it.remoteUrl === 'string' ? it.remoteUrl.trim() : ''
+      const remoteUrl =
+        remoteRaw &&
+        (/^https?:\/\//i.test(remoteRaw) ||
+          remoteRaw.startsWith('/') ||
+          /^data:image\//i.test(remoteRaw) ||
+          remoteRaw.startsWith('blob:'))
+          ? remoteRaw.slice(0, 4000)
+          : ''
       const type =
         it.type === 'image/jpeg' || it.type === 'image/png' || it.type === 'image/gif' || it.type === 'image/webp'
           ? it.type
           : null
-      if (!base64.trim() || !type) return null
+      if ((!base64.trim() && !remoteUrl) || !type) return null
       // 防止单条消息无限膨胀：保守截断 base64 长度（约等于 < 10MB 原图）
       const clipped = base64.length > 14_000_000 ? base64.slice(0, 14_000_000) : base64
-      return { base64: clipped, type }
+      return remoteUrl ? { base64: clipped, type, remoteUrl } : { base64: clipped, type }
     })
-    .filter((x): x is { base64: string; type: 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp' } => !!x)
-  const timestamp = typeof m.timestamp === 'number' ? m.timestamp : Date.now()
+    .filter(
+      (
+        x,
+      ): x is {
+        base64: string
+        type: 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp'
+        remoteUrl?: string
+      } => !!x,
+    )
+  /**
+   * 时间戳必须保留剧情/应用内时钟。若落成字符串却走 Date.now()，
+   * 墙钟往往小于剧情时，导入重键后「最新消息」会回退到更早的气泡。
+   */
+  const timestamp = coerceWeChatChatMessageTimestamp(m.timestamp)
   const systemRecordedAt =
     typeof (m as { systemRecordedAt?: unknown }).systemRecordedAt === 'number' &&
     Number.isFinite((m as { systemRecordedAt: number }).systemRecordedAt)
@@ -1762,6 +1794,7 @@ function normalizeWeChatChatMessage(input: unknown): WeChatChatMessage | null {
     const mutedMessageVisibleToModeratorsOnly = o.mutedMessageVisibleToModeratorsOnly === true
     const undeliveredDueToBlock = o.undeliveredDueToBlock === true
     const blockRejectIcon = o.blockRejectIcon === true
+    const reactions = normalizeMessageReactions(o.reactions)
     if (
       groupBotDarkBubble ||
       centerSystemStrip ||
@@ -1770,7 +1803,8 @@ function normalizeWeChatChatMessage(input: unknown): WeChatChatMessage | null {
       undeliveredDueToBlock ||
       blockRejectIcon ||
       shieldedMessageContent ||
-      muteSuppressStrip
+      muteSuppressStrip ||
+      reactions.length
     ) {
       ext = {
         groupBotDarkBubble: groupBotDarkBubble ? true : undefined,
@@ -1781,6 +1815,7 @@ function normalizeWeChatChatMessage(input: unknown): WeChatChatMessage | null {
         mutedMessageVisibleToModeratorsOnly: mutedMessageVisibleToModeratorsOnly ? true : undefined,
         undeliveredDueToBlock: undeliveredDueToBlock ? true : undefined,
         blockRejectIcon: blockRejectIcon ? true : undefined,
+        reactions: reactions.length ? reactions : undefined,
       }
     }
   }
@@ -7003,6 +7038,51 @@ export class PersonaDb {
   async peekLatestWeChatChatMessage(conversationKey: string): Promise<WeChatChatMessage | null> {
     const rows = await this.listWeChatChatMessagesRecent({ conversationKey, limit: 1 })
     return rows[rows.length - 1] ?? null
+  }
+
+  /**
+   * 归档导入后：把 chatMessages 里字符串时间戳写成 number，避免复合索引按类型分段导致「最新一条」错乱。
+   */
+  async repairChatMessageTimestampTypes(): Promise<number> {
+    const db = await openDb()
+    if (!db.objectStoreNames.contains(CHAT_MSG_STORE)) {
+      db.close()
+      return 0
+    }
+    const txRead = db.transaction(CHAT_MSG_STORE, 'readonly')
+    const all = await new Promise<unknown[]>((resolve, reject) => {
+      const r = txRead.objectStore(CHAT_MSG_STORE).getAll()
+      r.onsuccess = () => resolve((r.result as unknown[]) ?? [])
+      r.onerror = () => reject(r.error ?? new Error('repairChatMessageTimestampTypes getAll'))
+    })
+    await txDone(txRead)
+
+    const fixes: WeChatChatMessage[] = []
+    for (const raw of all) {
+      if (!raw || typeof raw !== 'object') continue
+      const row = raw as Record<string, unknown>
+      if (typeof row.timestamp === 'number' && Number.isFinite(row.timestamp)) continue
+      const coerced = coerceWeChatChatMessageTimestamp(row.timestamp)
+      if (typeof row.timestamp === 'number' && row.timestamp === coerced) continue
+      const next = normalizeWeChatChatMessage({ ...row, timestamp: coerced })
+      if (next) fixes.push(next)
+    }
+    if (!fixes.length) {
+      db.close()
+      return 0
+    }
+
+    const BATCH = 80
+    for (let i = 0; i < fixes.length; i += BATCH) {
+      const slice = fixes.slice(i, i + BATCH)
+      const tx = db.transaction(CHAT_MSG_STORE, 'readwrite')
+      const store = tx.objectStore(CHAT_MSG_STORE)
+      for (const m of slice) store.put(m)
+      await txDone(tx)
+    }
+    db.close()
+    if (fixes.length) emitWeChatStorageChanged()
+    return fixes.length
   }
 
   /**

@@ -12,6 +12,8 @@ export const WxCmd = {
   sticker: '表情包',
   voice: '语音',
   quote: '引用',
+  /** Discord 主题专属：给某条消息贴 emoji 反应 */
+  react: '反应',
   setAvatar: '换头像',
   setCover: '换背景',
   restoreAvatar: '恢复头像',

@@ -1,3 +1,4 @@
+import type { HTMLInputTypeAttribute, InputHTMLAttributes } from 'react'
 import { apiTheme } from '../theme'
 
 export function TextField({
@@ -6,13 +7,19 @@ export function TextField({
   onChange,
   placeholder,
   type = 'text',
+  name,
+  autoComplete,
+  inputMode,
   right,
 }: {
   label: string
   value: string
   onChange: (v: string) => void
   placeholder?: string
-  type?: 'text' | 'password'
+  type?: HTMLInputTypeAttribute
+  name?: string
+  autoComplete?: InputHTMLAttributes<HTMLInputElement>['autoComplete']
+  inputMode?: InputHTMLAttributes<HTMLInputElement>['inputMode']
   right?: React.ReactNode
 }) {
   return (
@@ -26,6 +33,9 @@ export function TextField({
         <input
           value={value}
           type={type}
+          name={name}
+          autoComplete={autoComplete}
+          inputMode={inputMode}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           className={`w-full rounded-xl bg-white py-2.5 text-[15px] outline-none transition-all duration-200 ease-out ${

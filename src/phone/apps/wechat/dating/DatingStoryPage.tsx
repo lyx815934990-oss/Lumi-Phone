@@ -6,6 +6,7 @@ import {
   PenLine,
   Play,
   RefreshCw,
+  SkipForward,
   Undo2,
 } from 'lucide-react'
 import {
@@ -52,7 +53,11 @@ import {
   isDatingPlotContentHintActive,
   subscribeDatingPlotContentHint,
 } from './datingPlotGenerationEvents'
-import { splitDatingAssistantOutput } from './plotCoT'
+import {
+  getDatingPlotStreamDraft,
+  subscribeDatingPlotStreamDraft,
+} from './datingPlotStreamDraft'
+import { looksLikeMetaReasoningLeak, splitDatingAssistantOutput } from './plotCoT'
 import { extractVnVoiceParamsBlock } from './vnVoiceParamsStrip'
 import { StyleSettingsDrawer } from './StyleSettingsDrawer'
 import { DatingArchiveWorldbookSheet } from './DatingArchiveWorldbookSheet'
@@ -87,6 +92,7 @@ import { DatingNum } from './DatingNum'
 import { DatingNetworkMentionControls } from './DatingNetworkMentionControls'
 import { DatingPlotImageSettingsSheet } from './DatingPlotImageSettingsSheet'
 import { DatingCapsuleSwitch } from './DatingCapsuleSwitch'
+import { WxSwitch } from '../../../components/WxSwitch'
 import { DatingStoryNormalLayout } from './DatingStoryNormalLayout'
 import {
   parseDatingPlotImageCountRange,
@@ -100,8 +106,18 @@ import type { HeartWhisper } from '../newFriendsPersona/types'
 import { VNDialogBox } from './VNDialogBox'
 import { VNBottomControls } from './VNBottomControls'
 import { WeChatCenterToast } from '../WeChatCenterToast'
-import { VNStoreProvider, useActiveSprite, useVNStore } from './useVNStore'
+import { resolveSpriteImageUrl, VNStoreProvider, useActiveSprite, useVNStore } from './useVNStore'
 import { SpriteEditorPage } from './SpriteEditorPage'
+import {
+  disambiguateLookToken,
+  extractVnSpriteLookCue,
+  isPresetSpriteEmotion,
+  isVnSpriteLookControlLine,
+  mapVoiceEmotionToSprite,
+  resolveSpriteEmotionKey,
+  type SpriteEmotionKey,
+} from './vnSpriteEmotion'
+import { getVnSpriteConfigCache, listCustomEmotionsForChar, listOutfitNamesForChar } from './vnSpriteWardrobeCatalog'
 import { ChromaKeyRenderer } from './ChromaKeyRenderer'
 import {
   extractVnBackgroundCue,
@@ -109,12 +125,7 @@ import {
   resolveVnBackgroundByName,
   VN_BACKGROUND_ASSETS,
 } from './vnBackgroundCatalog'
-import {
-  extractVnBgmCueName,
-  resolveVnBgmByName,
-  vnBgmAssetDiversityKey,
-  VN_BGM_DIVERSITY_WINDOW,
-} from './vnBgmCatalog'
+import { extractVnBgmCueName, resolveVnBgmByName } from './vnBgmCatalog'
 import { VnRainOverlay } from './vnAtmosphereEffects'
 import {
   readMiniMaxCredentialsFromLocalStorage,
@@ -323,39 +334,78 @@ type VnSplitBubble = {
   backgroundCueName: string | null
   isFlashback: boolean
   shouldShake: boolean
+  /** 本条对应立绘情绪键（内置或自定义 id/名）；旁白可为空（沿用上场） */
+  spriteEmotion: SpriteEmotionKey | null
+  /** 衣柜套装名；旁白可为空（沿用上场，禁止无故跳变） */
+  spriteOutfitName: string | null
 }
 
-/** VN 旁白单行目标约 25 字（略浮动）；超长时在客户端按句号→逗号→硬切顺序拆开，避免一整屏一段 */
-const VN_PROSE_BUBBLE_SOFT_MAX = 30
+/**
+ * VN 气泡少字多句：旁白/对白目标约 18～26 字；内心 OS 略放宽（约 40～52），仍须塞进单框可见区。
+ * 只在 。！？ 与 ，、； 等完整句读处断开；禁止在字/词中间硬切（避免「1-7 在 3 中间断」）。
+ */
+const VN_PROSE_BUBBLE_SOFT_MAX = 26
+/** 内心 OS 单条常 ≥40 字：软上限略高，约两行，避免一长段 OS 塞进单框被截断 */
+const VN_INNER_OS_BUBBLE_SOFT_MAX = 52
+/** 单逗号分句仍超长时允许略放宽，仍不硬切字中 */
+const VN_PROSE_BUBBLE_HARD_CAP = 40
 
 function vnProseGraphemeLen(s: string): number {
   return Array.from(String(s || '')).length
 }
 
-function vnHardSliceProse(text: string, maxChars: number): string[] {
-  const chars = Array.from(text.trim())
-  if (!chars.length) return []
+/** 句末收尾引号/括号：拆句后若单独成段，须粘回上一句（否则会出现只剩 「”」 的气泡） */
+const VN_CLOSING_PUNCT_ONLY_RE = /^[”’"」』】）)\]]+$/u
+
+/** 把「。” / ！”」等收尾符粘在句号后一起切，避免 `。` 后孤儿引号 */
+function splitVnSentencesKeepingClosers(text: string): string[] {
+  const raw = String(text || '')
+  if (!raw) return []
+  // 先把「。\n”」这类换行收尾引号贴回句末，再按句读切
+  const glued = raw.replace(/([。！？!?…])\s*\n+\s*([”’"」』】）)\]]+)/gu, '$1$2')
+  const parts = glued
+    .split(/(?<=[。！？!?…][”’"」』】）)\]]*)/u)
+    .map((x) => x.trim())
+    .filter(Boolean)
+  return glueVnOrphanClosers(parts)
+}
+
+/** 将仅含收尾引号/括号的碎片并回前一段 */
+function glueVnOrphanClosers(parts: string[]): string[] {
   const out: string[] = []
-  for (let i = 0; i < chars.length; i += maxChars) {
-    out.push(chars.slice(i, i + maxChars).join(''))
+  for (const p of parts) {
+    const t = String(p || '').trim()
+    if (!t) continue
+    if (VN_CLOSING_PUNCT_ONLY_RE.test(t) && out.length) {
+      out[out.length - 1] = `${out[out.length - 1]}${t}`
+      continue
+    }
+    out.push(t)
   }
   return out
 }
 
-/** 将一条旁白正文拆成多条气泡文案：优先句末，其次逗号，仍超长则按字数切（最后手段） */
-function splitVnNarrationBodyIntoBubbleChunks(body: string): string[] {
+/** 将旁白/对白/内心正文拆成多条短气泡：句号优先 → 逗号 → 整段保留（不字中硬切） */
+function splitVnProseBodyIntoBubbleChunks(body: string, softMax = VN_PROSE_BUBBLE_SOFT_MAX): string[] {
   const raw = String(body || '').trim()
   if (!raw) return []
-  const SOFT = VN_PROSE_BUBBLE_SOFT_MAX
+  const SOFT = Math.max(12, softMax)
   if (vnProseGraphemeLen(raw) <= SOFT) return [raw]
 
-  const sentences = raw.split(/(?<=[。！？!?…])/u).map((x) => x.trim()).filter(Boolean)
-  const segs = sentences.length ? sentences : [raw]
+  const segs = (() => {
+    const sentences = splitVnSentencesKeepingClosers(raw)
+    return sentences.length ? sentences : [raw]
+  })()
 
   const packOversizedSegment = (text: string): string[] => {
     if (vnProseGraphemeLen(text) <= SOFT) return [text]
-    const commaParts = text.split(/(?<=[，、,])/u).map((x) => x.trim()).filter(Boolean)
-    if (commaParts.length <= 1) return vnHardSliceProse(text, SOFT)
+    const commaParts = glueVnOrphanClosers(
+      text.split(/(?<=[，、,；;：:])/u).map((x) => x.trim()).filter(Boolean),
+    )
+    if (commaParts.length <= 1) {
+      // 无句读可切：整段保留，避免字中截断（对话框用滚动/限高兜底）
+      return [text]
+    }
     const packed: string[] = []
     let buf = ''
     const flush = () => {
@@ -365,18 +415,24 @@ function splitVnNarrationBodyIntoBubbleChunks(body: string): string[] {
     }
     for (const p of commaParts) {
       const next = buf ? buf + p : p
-      if (vnProseGraphemeLen(next) <= SOFT) buf = next
-      else {
+      if (vnProseGraphemeLen(next) <= SOFT) {
+        buf = next
+      } else if (!buf) {
+        // 单段逗号分句本身已超 soft：若未超 hard cap 整段保留，否则仍整段（绝不字中切）
+        packed.push(p)
+        buf = ''
+      } else {
         flush()
         if (vnProseGraphemeLen(p) <= SOFT) buf = p
         else {
-          flush()
-          packed.push(...vnHardSliceProse(p, SOFT))
+          packed.push(p)
+          buf = ''
         }
       }
     }
     flush()
-    return packed.length ? packed : vnHardSliceProse(text, SOFT)
+    // 若拼完仍有一条巨长且无内部分隔，保持原样
+    return glueVnOrphanClosers(packed.length ? packed : [text])
   }
 
   const chunks: string[] = []
@@ -401,12 +457,16 @@ function splitVnNarrationBodyIntoBubbleChunks(body: string): string[] {
     }
   }
   flushBuf()
-  return chunks.length ? chunks : [raw]
+  // 极端：单句无句读且超 hard cap 仍保持完整一句，不拆字
+  return glueVnOrphanClosers(chunks.length ? chunks : [raw]).map((c) => {
+    if (vnProseGraphemeLen(c) <= VN_PROSE_BUBBLE_HARD_CAP) return c
+    return c
+  })
 }
 
 /**
- * 模型一行一条气泡；若单行【旁白】或旧稿无标签旁白过长，在此按约 25～30 字拆成多条旁白气泡。
- * 【对白】【内心】不拆，以免切断台词或 OS。
+ * 模型一行一条气泡；旁白/对白/内心过长时按句读拆成多条短气泡（句完整，不字中断）。
+ * 【内心】与旁白/对白一样拆条，避免长 OS 塞进单框被截断。
  */
 function splitVnContentToBubbles(
   raw: string,
@@ -426,6 +486,20 @@ function splitVnContentToBubbles(
   let flashbackMode = false
   let rainDirective: boolean | null = null
   let pendingShakeNext = false
+  let pendingSpriteEmotion: SpriteEmotionKey | null = null
+  /** 粘性服装：只在【立绘服装】时变更，禁止句间无故跳装 */
+  let pendingSpriteOutfitName: string | null = null
+  const wardrobeCache = getVnSpriteConfigCache()
+  const allOutfitNames: string[] = []
+  const allCustomEmotions = [] as ReturnType<typeof listCustomEmotionsForChar>
+  for (const cid of Object.keys(wardrobeCache)) {
+    for (const n of listOutfitNamesForChar(cid)) {
+      if (!allOutfitNames.includes(n)) allOutfitNames.push(n)
+    }
+    for (const c of listCustomEmotionsForChar(cid)) {
+      if (!allCustomEmotions.some((x) => x.id === c.id)) allCustomEmotions.push(c)
+    }
+  }
   for (const block of blocks) {
     const flashbackCue = extractVnFlashbackCue(block)
     if (flashbackCue.kind === 'start') {
@@ -436,6 +510,22 @@ function splitVnContentToBubbles(
     }
     const coreLine = flashbackCue.rest.trim()
     if (!coreLine) continue
+    // 英文场记 / 规划句不当气泡（即使提到【对白】标签名）
+    if (looksLikeMetaReasoningLeak(coreLine)) continue
+    if (isVnSpriteLookControlLine(coreLine)) {
+      let look = extractVnSpriteLookCue(coreLine)
+      // 【立绘】单 token：结合衣柜名 / 自定义表情消歧
+      if (look?.outfitName && !look.emotionToken) {
+        const only = look.outfitName
+        const dis = disambiguateLookToken(only, allOutfitNames, allCustomEmotions)
+        look = { outfitName: dis.outfitName, emotionToken: dis.emotionToken }
+      }
+      if (look?.outfitName) pendingSpriteOutfitName = look.outfitName
+      if (look?.emotionToken) {
+        pendingSpriteEmotion = resolveSpriteEmotionKey(look.emotionToken, allCustomEmotions)
+      }
+      continue
+    }
     const rainM = coreLine.match(/^【\s*VN雨\s*】\s*(.+)\s*$/u)
     if (rainM) {
       const v = String(rainM[1] || '').trim().toLowerCase()
@@ -503,13 +593,33 @@ function splitVnContentToBubbles(
     }
     if (!clean) continue
 
-    const shouldChunkNarration =
-      tagged.mode === 'tagged-narration' || (tagged.mode === 'legacy' && !speaker && !isInnerThoughtLine)
-    const textChunks = shouldChunkNarration ? splitVnNarrationBodyIntoBubbleChunks(clean) : [clean]
+    // 旁白 / 对白 / 内心：少字多句、只在句读处拆（内心软上限略宽）
+    const shouldChunkProse =
+      isInnerThoughtLine ||
+      isSpokenDialogue ||
+      tagged.mode === 'tagged-narration' ||
+      tagged.mode === 'tagged-dialogue' ||
+      (tagged.mode === 'legacy' && !speaker)
+    const textChunks = shouldChunkProse
+      ? splitVnProseBodyIntoBubbleChunks(
+          clean,
+          isInnerThoughtLine ? VN_INNER_OS_BUBBLE_SOFT_MAX : VN_PROSE_BUBBLE_SOFT_MAX,
+        )
+      : [clean]
 
     textChunks.forEach((chunk, chunkIdx) => {
       const t = chunk.trim()
       if (!t) return
+      // 兜底：万一仍拆出单独收尾引号，粘到上一条同说话人气泡，避免「掉格式」空框只剩 ”
+      if (VN_CLOSING_PUNCT_ONLY_RE.test(t) && out.length) {
+        const prev = out[out.length - 1]!
+        prev.text = `${prev.text}${t}`
+        return
+      }
+      // 有说话人时挂上当前粘性服装+情绪；旁白不改装，只可能沿用情绪标记
+      const hasSpeaker = !!(speaker || isSpokenDialogue || isInnerThoughtLine)
+      const spriteEmotion = hasSpeaker ? pendingSpriteEmotion || 'calm' : pendingSpriteEmotion
+      const spriteOutfitName = hasSpeaker ? pendingSpriteOutfitName : null
       out.push({
         text: t,
         speaker,
@@ -519,6 +629,8 @@ function splitVnContentToBubbles(
         backgroundCueName: chunkIdx === 0 ? pendingBgCue : null,
         isFlashback: flashbackMode,
         shouldShake: chunkIdx === 0 ? pendingShakeNext : false,
+        spriteEmotion,
+        spriteOutfitName,
       })
     })
     pendingShakeNext = false
@@ -526,6 +638,200 @@ function splitVnContentToBubbles(
     pendingBgCue = null
   }
   return { bubbles: out, rainDirective }
+}
+
+/** 流式末行：纯控制/隐藏行 / 英文场记不进对话框 */
+function isVnStreamNonBubbleLine(line: string): boolean {
+  const t = String(line || '').trim()
+  if (!t) return true
+  if (/^【\s*背景\s*】/u.test(t)) return true
+  if (/^背景[：:]/u.test(t)) return true
+  if (extractVnBgmCueName(t)) return true
+  if (/^【\s*VN雨\s*】/u.test(t)) return true
+  if (/^【\s*VN抖\s*】\s*$/u.test(t)) return true
+  if (/^【\s*VN语音参数/u.test(t)) return true
+  if (isVnSpriteLookControlLine(t)) return true
+  if (/^【\s*(?:插叙|闪回|回忆|插叙闪回)(?:\s*开始)?\s*】\s*$/u.test(t)) return true
+  if (/^【\s*(?:插叙|闪回|回忆|插叙闪回)\s*结束\s*】\s*$/u.test(t)) return true
+  if (/^【\s*(?:正常剧情|主线剧情|现实线)\s*】\s*$/u.test(t)) return true
+  if (looksLikeMetaReasoningLeak(t)) return true
+  return false
+}
+
+/**
+ * 流式未换行末行 → 生长中气泡；标签未闭合或纯控制行返回 null。
+ */
+function parseVnGrowingLine(
+  rawLine: string,
+  defaultSpeaker: string,
+  userDisplayName?: string,
+): VnSplitBubble | null {
+  let core = String(rawLine || '')
+  if (!core.trim()) return null
+  const trimmedStart = core.trimStart()
+  if (/^【/.test(trimmedStart) && !trimmedStart.includes('】')) return null
+
+  const flashbackCue = extractVnFlashbackCue(core.trim())
+  const inFlashback = flashbackCue.kind === 'start'
+  if (flashbackCue.kind) {
+    core = flashbackCue.rest
+    if (!core.trim()) return null
+  }
+  if (isVnStreamNonBubbleLine(core.trim())) return null
+
+  const bgCue = extractVnBackgroundCueName(core.trim())
+  if (bgCue.backgroundName && !String(bgCue.rest || '').trim()) return null
+  const lineForBubble = String(bgCue.rest || core).trim()
+  if (!lineForBubble) return null
+  if (/^【/.test(lineForBubble) && !lineForBubble.includes('】')) return null
+
+  const tagged = splitTaggedVnLine(lineForBubble)
+  let speaker: string | null = null
+  let isInnerThoughtLine = false
+  let isSpokenDialogue = false
+  let clean = ''
+
+  if (tagged.mode === 'tagged-narration') {
+    clean = sanitizeDanglingThoughtMarker(String(tagged.body || '').replace(/\*\*/g, ''))
+    if (userDisplayName?.trim()) {
+      clean = stripMisplacedYouInDialogueBody(clean, userDisplayName.trim(), null)
+    }
+  } else if (tagged.mode === 'tagged-inner') {
+    isInnerThoughtLine = true
+    speaker = tagged.innerSpeaker?.trim() ? tagged.innerSpeaker.trim() : null
+    const stripped = stripInnerThoughtDecorators(tagged.body)
+    clean = sanitizeDanglingThoughtMarker(String(stripped || '').replace(/\*\*/g, ''))
+    if (userDisplayName?.trim()) {
+      clean = stripMisplacedYouInDialogueBody(clean, userDisplayName.trim(), speaker)
+    }
+  } else if (tagged.mode === 'tagged-dialogue') {
+    if (!String(tagged.body || '').trim()) {
+      // 「【对白】」已出、正文还在流：先占位空气泡，避免对话框空白闪回旧句
+      return {
+        text: '',
+        speaker: null,
+        isInnerThought: false,
+        isSpokenDialogue: true,
+        bgmCueName: null,
+        backgroundCueName: null,
+        isFlashback: inFlashback,
+        shouldShake: false,
+        spriteEmotion: 'calm',
+        spriteOutfitName: null,
+      }
+    }
+    const parsed = parseVnBubble(tagged.body, defaultSpeaker)
+    speaker = String(parsed.speaker || '').trim() || null
+    isSpokenDialogue = true
+    clean = sanitizeDanglingThoughtMarker(String(parsed.text || tagged.body || '').replace(/\*\*/g, ''))
+    if (userDisplayName?.trim()) {
+      clean = stripMisplacedYouInDialogueBody(clean, userDisplayName.trim(), speaker)
+    }
+  } else {
+    const parsed = parseVnBubble(lineForBubble, defaultSpeaker)
+    if (parsed.speaker && parsed.text) {
+      speaker = String(parsed.speaker || '').trim() || null
+      isSpokenDialogue = true
+      clean = sanitizeDanglingThoughtMarker(String(parsed.text || '').replace(/\*\*/g, ''))
+      if (userDisplayName?.trim()) {
+        clean = stripMisplacedYouInDialogueBody(clean, userDisplayName.trim(), speaker)
+      }
+    } else if (parsed.speaker && !parsed.text) {
+      // 「姓名：」已出、台词还在流
+      return {
+        text: '',
+        speaker: String(parsed.speaker || '').trim() || defaultSpeaker,
+        isInnerThought: false,
+        isSpokenDialogue: true,
+        bgmCueName: null,
+        backgroundCueName: null,
+        isFlashback: inFlashback,
+        shouldShake: false,
+        spriteEmotion: 'calm',
+        spriteOutfitName: null,
+      }
+    } else {
+      clean = sanitizeDanglingThoughtMarker(String(parsed.text || lineForBubble || '').replace(/\*\*/g, ''))
+      if (userDisplayName?.trim()) {
+        clean = stripMisplacedYouInDialogueBody(clean, userDisplayName.trim(), null)
+      }
+    }
+  }
+
+  // 标签已识别但正文尚空：仍展示名条/旁白框，字随后续 token 长出
+  if (!clean && tagged.mode === 'legacy' && !speaker) return null
+
+  return {
+    text: clean,
+    speaker,
+    isInnerThought: isInnerThoughtLine,
+    isSpokenDialogue: isSpokenDialogue && !isInnerThoughtLine,
+    bgmCueName: null,
+    backgroundCueName: null,
+    isFlashback: inFlashback,
+    shouldShake: false,
+    spriteEmotion: speaker || isSpokenDialogue || isInnerThoughtLine ? 'calm' : null,
+    spriteOutfitName: null,
+  }
+}
+
+/**
+ * 流式：完整行走正式拆条；末行未换行作生长中气泡。
+ * 非流式：等同 splitVnContentToBubbles。
+ */
+function buildVnBubblesFromStreamSource(
+  source: string,
+  defaultSpeaker: string,
+  userDisplayName: string | undefined,
+  streaming: boolean,
+): { bubbles: VnSplitBubble[]; streamGrowing: boolean; rainDirective: boolean | null } {
+  const raw = String(source || '')
+  if (!raw.trim()) return { bubbles: [], streamGrowing: false, rainDirective: null }
+  if (!streaming) {
+    const pack = splitVnContentToBubbles(raw, defaultSpeaker, userDisplayName)
+    return { bubbles: pack.bubbles, streamGrowing: false, rainDirective: pack.rainDirective }
+  }
+  const lines = raw.split(/\r?\n/)
+  const incomplete = lines.length ? (lines[lines.length - 1] ?? '') : ''
+  const completeText = lines.length > 1 ? lines.slice(0, -1).join('\n') : ''
+  const pack = splitVnContentToBubbles(completeText, defaultSpeaker, userDisplayName)
+  const growing = parseVnGrowingLine(incomplete, defaultSpeaker, userDisplayName)
+  if (growing) {
+    // 流式末行已写出完整句读时，先拆出前段气泡，仅保留末段继续生长，避免长内心单框溢出
+    const softMax = growing.isInnerThought ? VN_INNER_OS_BUBBLE_SOFT_MAX : VN_PROSE_BUBBLE_SOFT_MAX
+    const growingChunks =
+      growing.text.trim().length > softMax
+        ? splitVnProseBodyIntoBubbleChunks(growing.text, softMax)
+        : [growing.text]
+    if (growingChunks.length > 1) {
+      const sealed = growingChunks.slice(0, -1).map((chunk) => ({
+        ...growing,
+        text: chunk,
+        bgmCueName: null as string | null,
+        backgroundCueName: null as string | null,
+        shouldShake: false,
+      }))
+      const tail = {
+        ...growing,
+        text: growingChunks[growingChunks.length - 1] || growing.text,
+      }
+      return {
+        bubbles: [...pack.bubbles, ...sealed, tail],
+        streamGrowing: true,
+        rainDirective: pack.rainDirective,
+      }
+    }
+    return {
+      bubbles: [...pack.bubbles, growing],
+      streamGrowing: true,
+      rainDirective: pack.rainDirective,
+    }
+  }
+  return {
+    bubbles: pack.bubbles,
+    streamGrowing: incomplete.trim().length > 0,
+    rainDirective: pack.rainDirective,
+  }
 }
 
 function vnProgressLsKey(characterId: string): string {
@@ -698,6 +1004,7 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
     generatePlotDimension,
     persistPlotDimensionLengthTarget,
     persistIfOutputFormat,
+    persistIfInjectOptions,
     setPlotVersionIndex,
     deletePlotItem,
     saveEditedPlotBody,
@@ -786,7 +1093,8 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
   const godLocksNoInterrupt = currentArchive.godPerspective
   const autoUserReaction = !!currentArchive.autoUserReaction
   const thinkingChainEnabled = currentArchive.thinkingChainEnabled !== false
-  const plotSseEnabled = currentArchive.plotSseEnabled !== false
+  /** 展示用：实际请求流式只跟 API 设置，不再用场控默认开 */
+  const plotSseEnabled = apiConfig?.streamEnabled === true
   const plotImageGenEnabled = !!currentArchive.plotImageGenEnabled
   const plotImageCountNode = useMemo(() => {
     const range = parseDatingPlotImageCountRange(
@@ -1298,7 +1606,6 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
     reader.readAsDataURL(file)
   }
 
-  const [vnShownText, setVnShownText] = useState('')
   const [vnTyping, setVnTyping] = useState(false)
   const [vnSubmitting, setVnSubmitting] = useState(false)
   const [vnBubbleIndex, setVnBubbleIndex] = useState(0)
@@ -1308,10 +1615,12 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
   const vnLogScrollRef = useRef<HTMLDivElement | null>(null)
   const vnProgressRestoreReadyRef = useRef(false)
   const vnPendingRestoreIndexRef = useRef<number | null>(null)
+  const vnWasStreamingRef = useRef(false)
+  const vnJumpStartAfterStreamRef = useRef(false)
+  const vnSkipTypingFnRef = useRef<(() => void) | null>(null)
   const vnLatestAiIdRef = useRef('')
   const vnLatestAiSigRef = useRef('')
   const vnCurrentCharIdRef = useRef('')
-  const vnRafRef = useRef<number | null>(null)
   const vnAutoTimerRef = useRef<number | null>(null)
   const vnDragRef = useRef<{ pointerId: number; startX: number; startY: number; moved: boolean } | null>(null)
   const vnAutoAdvanceRef = useRef<() => void>(() => {})
@@ -1370,7 +1679,9 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
   const VN_FAB_SIZE = 44
   const VN_EDGE = 8
   const VN_MENU_W = 220
-  const VN_MENU_H = 360
+  const VN_MENU_H = 400
+  /** 跳到内容最后等：该气泡索引直接铺全文，不打字 */
+  const vnInstantBubbleIndexRef = useRef<number | null>(null)
 
   const isVn = currentArchive.modePreference === 'vn'
 
@@ -1642,11 +1953,8 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
   const vnBgmCurrentUrlRef = useRef('')
   const vnBgmPendingUrlRef = useRef('')
   const vnBgmPendingNameRef = useRef('')
-  const vnBgmPendingDiversityKeyRef = useRef('')
   const vnBgmRequestedUrlRef = useRef('')
   const vnBgmRequestTokenRef = useRef(0)
-  /** 最近成功切换的曲目键（用于「5 次内同一文件最多 3 次」） */
-  const vnBgmRecentKeysRef = useRef<string[]>([])
   const didAutoScrollBottomRef = useRef<string>('')
   const vnLineAudioRef = useRef<HTMLAudioElement | null>(null)
   const vnLineSpeechRef = useRef<SpeechSynthesisUtterance | null>(null)
@@ -1896,16 +2204,12 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
     vnBgmCurrentUrlRef.current = ''
     vnBgmPendingUrlRef.current = ''
     vnBgmPendingNameRef.current = ''
-    vnBgmPendingDiversityKeyRef.current = ''
     vnBgmRequestedUrlRef.current = ''
     vnBgmRequestTokenRef.current += 1
     setVnBgmCurrentName('')
     setVnBgmAwaitingGesture(false)
   }, [])
 
-  useEffect(() => {
-    vnBgmRecentKeysRef.current = []
-  }, [currentCharacter.id])
   const updateVnBgmVolumeScale = useCallback((nextRaw: number) => {
     const next = Math.max(0, Math.min(2, nextRaw))
     setVnBgmVolumeScale(next)
@@ -1923,28 +2227,48 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
     el.volume = vnBgmVolume
   }, [vnBgmVolume])
 
+  const fadeVnBgmVolume = useCallback((el: HTMLAudioElement, from: number, to: number, ms: number) => {
+    return new Promise<void>((resolve) => {
+      const steps = Math.max(8, Math.round(ms / 50))
+      let i = 0
+      const tick = () => {
+        i += 1
+        const t = Math.min(1, i / steps)
+        el.volume = Math.max(0, Math.min(1, from + (to - from) * t))
+        if (t >= 1) {
+          resolve()
+          return
+        }
+        window.setTimeout(tick, Math.max(16, Math.round(ms / steps)))
+      }
+      el.volume = Math.max(0, Math.min(1, from))
+      tick()
+    })
+  }, [])
+
   const switchVnBgmByName = useCallback(
     (rawName: string | null | undefined) => {
       const name = String(rawName || '').trim()
       if (!name) return
-      const hit = resolveVnBgmByName(name, { recentResolvedKeys: vnBgmRecentKeysRef.current })
+      // 模型写的完整曲名 → 原样查表播文件；无替歌、无模糊匹配
+      const hit = resolveVnBgmByName(name)
       if (!hit?.url) return
-      if (vnBgmCurrentUrlRef.current === hit.url) return
+      if (vnBgmCurrentUrlRef.current === hit.url) {
+        setVnBgmCurrentName(hit.name)
+        return
+      }
       if (vnBgmRequestedUrlRef.current === hit.url) return
       vnBgmRequestedUrlRef.current = hit.url
       const token = ++vnBgmRequestTokenRef.current
+      const targetVol = vnBgmVolume
 
       const prev = vnBgmAudioRef.current
-      if (prev) {
-        prev.pause()
-        prev.src = ''
-      }
       const next = new Audio(hit.url)
       next.preload = 'auto'
       next.loop = true
-      next.volume = vnBgmVolume
-      vnBgmAudioRef.current = next
-      const applyStart = () => {
+      next.volume = 0
+
+      const finalizeStart = () => {
         if (vnBgmRequestTokenRef.current !== token) {
           next.pause()
           next.src = ''
@@ -1954,20 +2278,41 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
         vnBgmCurrentUrlRef.current = hit.url
         vnBgmPendingUrlRef.current = ''
         vnBgmPendingNameRef.current = ''
-        vnBgmPendingDiversityKeyRef.current = ''
         vnBgmRequestedUrlRef.current = ''
-        const dk = vnBgmAssetDiversityKey(hit)
-        if (dk) {
-          vnBgmRecentKeysRef.current = [...vnBgmRecentKeysRef.current, dk].slice(-VN_BGM_DIVERSITY_WINDOW)
-        }
         setVnBgmCurrentName(hit.name)
         setVnBgmAwaitingGesture(false)
+      }
+
+      const crossfadeIn = async () => {
+        if (vnBgmRequestTokenRef.current !== token) {
+          next.pause()
+          next.src = ''
+          return
+        }
+        // 旧曲淡出 + 新曲淡入，避免「咔」一下硬切
+        const fadeOutPromise =
+          prev && prev !== next
+            ? fadeVnBgmVolume(prev, prev.volume, 0, 1100).then(() => {
+                if (vnBgmRequestTokenRef.current !== token) return
+                try {
+                  prev.pause()
+                  prev.src = ''
+                } catch {
+                  // ignore
+                }
+              })
+            : Promise.resolve()
+        finalizeStart()
+        await Promise.all([fadeOutPromise, fadeVnBgmVolume(next, 0, targetVol, 1100)])
+        if (vnBgmRequestTokenRef.current === token && vnBgmAudioRef.current === next) {
+          next.volume = targetVol
+        }
       }
 
       void next
         .play()
         .then(() => {
-          applyStart()
+          void crossfadeIn()
         })
         .catch(() => {
           if (vnBgmRequestTokenRef.current !== token) {
@@ -1976,13 +2321,16 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
             return
           }
           // 移动端常见：未发生用户手势时被自动播放策略拦截，等待下一次点击重试。
+          if (prev) {
+            // 保留旧曲继续播，别先掐死
+            vnBgmAudioRef.current = prev
+          }
           vnBgmPendingUrlRef.current = hit.url
           vnBgmPendingNameRef.current = hit.name
-          vnBgmPendingDiversityKeyRef.current = vnBgmAssetDiversityKey(hit)
           setVnBgmAwaitingGesture(true)
         })
     },
-    [vnBgmVolume],
+    [fadeVnBgmVolume, vnBgmVolume],
   )
 
   useEffect(() => {
@@ -1991,31 +2339,43 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
       const url = vnBgmPendingUrlRef.current
       const name = vnBgmPendingNameRef.current
       if (!url || !name) return
+      const token = ++vnBgmRequestTokenRef.current
+      const targetVol = vnBgmVolume
       const next = new Audio(url)
       next.preload = 'auto'
       next.loop = true
-      next.volume = vnBgmVolume
+      next.volume = 0
       void next
         .play()
-        .then(() => {
-          if (vnBgmRequestTokenRef.current === 0) return
-          const prev = vnBgmAudioRef.current
-          if (prev && prev !== next) {
-            prev.pause()
-            prev.src = ''
+        .then(async () => {
+          if (vnBgmRequestTokenRef.current !== token) {
+            next.pause()
+            next.src = ''
+            return
           }
+          const prev = vnBgmAudioRef.current
+          const fadeOut =
+            prev && prev !== next
+              ? fadeVnBgmVolume(prev, prev.volume, 0, 1100).then(() => {
+                  try {
+                    prev.pause()
+                    prev.src = ''
+                  } catch {
+                    // ignore
+                  }
+                })
+              : Promise.resolve()
           vnBgmAudioRef.current = next
           vnBgmCurrentUrlRef.current = url
-          const dk = vnBgmPendingDiversityKeyRef.current
           vnBgmPendingUrlRef.current = ''
           vnBgmPendingNameRef.current = ''
-          vnBgmPendingDiversityKeyRef.current = ''
           vnBgmRequestedUrlRef.current = ''
-          if (dk) {
-            vnBgmRecentKeysRef.current = [...vnBgmRecentKeysRef.current, dk].slice(-VN_BGM_DIVERSITY_WINDOW)
-          }
           setVnBgmCurrentName(name)
           setVnBgmAwaitingGesture(false)
+          await Promise.all([fadeOut, fadeVnBgmVolume(next, 0, targetVol, 1100)])
+          if (vnBgmRequestTokenRef.current === token && vnBgmAudioRef.current === next) {
+            next.volume = targetVol
+          }
         })
         .catch(() => {})
     }
@@ -2025,7 +2385,7 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
       window.removeEventListener('pointerdown', onFirstGesture)
       window.removeEventListener('keydown', onFirstGesture)
     }
-  }, [isVn, vnBgmAwaitingGesture, vnBgmVolume])
+  }, [fadeVnBgmVolume, isVn, vnBgmAwaitingGesture, vnBgmVolume])
 
   const latestAi = useMemo(() => {
     return [...currentArchive.plots].reverse().find((x) => x.type === 'ai') ?? null
@@ -2034,21 +2394,70 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
     return [...currentArchive.plots].reverse().find((x) => x.type === 'player') ?? null
   }, [currentArchive.plots])
 
-  const vnRawContent = useMemo(() => splitDatingAssistantOutput(latestAi?.content || '').content.trim(), [latestAi?.content])
-  const vnVoiceParamsCue = useMemo(() => {
-    const extracted = extractVnVoiceParamsBlock(vnRawContent)
-    // 禁用语音时仍须剥离隐藏参数块再拆气泡，否则 JSON/参数行会混入正文、气泡数量错乱，浮层「自定义输入」永远不出现。
-    if (currentArchive.vnVoiceDisabled) {
-      return { cleanedText: extracted.cleanedText, items: [] as Array<{ idx: number; emotion: string; tone: string }> }
-    }
-    return extracted
-  }, [currentArchive.vnVoiceDisabled, vnRawContent])
-  const vnBgCue = useMemo(() => extractVnBackgroundCue(vnVoiceParamsCue.cleanedText), [vnVoiceParamsCue.cleanedText])
-  const vnSplitPack = useMemo(
-    () => splitVnContentToBubbles(vnBgCue.cleanedText, currentCharacter.realName, vnUserDisplayName),
-    [currentCharacter.realName, vnBgCue.cleanedText, vnUserDisplayName],
+  const draftCharId = currentCharacter.id?.trim() || ''
+  const streamDraft = useSyncExternalStore(
+    subscribeDatingPlotStreamDraft,
+    () => (draftCharId ? getDatingPlotStreamDraft(draftCharId) : null),
+    () => null,
   )
-  const vnBubbles = vnSplitPack.bubbles
+  const vnStreaming = isVn && !!streamDraft
+
+  const vnRawContent = useMemo(() => {
+    if (vnStreaming && streamDraft) {
+      // 思维链期只转圈，禁止把英文场记/规划原文塞进【旁白】当剧情气泡
+      if (streamDraft.thinkingOnly) return ''
+      // 保留换行边界，供末行生长拆条；勿对全文 trim
+      return String(streamDraft.visibleContent ?? '')
+    }
+    return splitDatingAssistantOutput(latestAi?.content || '').content.trim()
+  }, [latestAi?.content, streamDraft, vnStreaming])
+  const vnVoiceParamsExtracted = useMemo(() => extractVnVoiceParamsBlock(vnRawContent), [vnRawContent])
+  const vnVoiceParamsCue = useMemo(() => {
+    // 禁用语音时仍须剥离隐藏参数块再拆气泡；TTS 用空 items，立绘情绪仍可读 extracted.items
+    if (currentArchive.vnVoiceDisabled) {
+      return {
+        cleanedText: vnVoiceParamsExtracted.cleanedText,
+        items: [] as Array<{ idx: number; emotion: string; tone: string }>,
+      }
+    }
+    return vnVoiceParamsExtracted
+  }, [currentArchive.vnVoiceDisabled, vnVoiceParamsExtracted])
+  const vnBgCue = useMemo(
+    () => extractVnBackgroundCue(vnVoiceParamsExtracted.cleanedText),
+    [vnVoiceParamsExtracted.cleanedText],
+  )
+  const vnSplitPack = useMemo(
+    () =>
+      buildVnBubblesFromStreamSource(
+        vnBgCue.cleanedText,
+        currentCharacter.realName,
+        vnUserDisplayName,
+        vnStreaming,
+      ),
+    [currentCharacter.realName, vnBgCue.cleanedText, vnStreaming, vnUserDisplayName],
+  )
+  /** 用语音参数块覆盖内置立绘表情；自定义表情只认【立绘表情】控制行 */
+  const vnBubbles = useMemo(() => {
+    const base = vnSplitPack.bubbles
+    const items = vnVoiceParamsExtracted.items || []
+    if (!base.length) return base
+    const emotionByIdx = new Map<number, SpriteEmotionKey>()
+    for (const r of items) {
+      const idx = Number(r.idx)
+      if (!Number.isFinite(idx)) continue
+      emotionByIdx.set(idx, mapVoiceEmotionToSprite(r.emotion))
+    }
+    if (!emotionByIdx.size) return base
+    return base.map((b, idx) => {
+      const fromVoice = emotionByIdx.get(idx)
+      if (!fromVoice) return b
+      const cur = String(b.spriteEmotion || '').trim()
+      // 自定义键（非内置）不被语音 emotion 覆盖
+      if (cur && !isPresetSpriteEmotion(resolveSpriteEmotionKey(cur))) return b
+      return { ...b, spriteEmotion: fromVoice }
+    })
+  }, [vnSplitPack.bubbles, vnVoiceParamsExtracted.items])
+  const vnStreamGrowing = vnSplitPack.streamGrowing
   const vnCurrentBubble = useMemo(
     () => vnBubbles[Math.max(0, Math.min(vnBubbles.length - 1, vnBubbleIndex))] ?? null,
     [vnBubbles, vnBubbleIndex],
@@ -2083,6 +2492,31 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
       if (!src) return undefined
       const byText = list.find((t) => t.source.trim() === src)?.translatedText?.trim()
       if (byText) return byText
+      // 同源【内心】行被客户端拆条：译文挂在整行 source 上，按本片段在整行中的字占比切片
+      const parent = list.find((t) => {
+        const s = t.source.trim()
+        return s.length > src.length && s.includes(src)
+      })
+      const parentTr = parent?.translatedText?.trim()
+      if (parent && parentTr) {
+        const full = parent.source.trim()
+        const start = full.indexOf(src)
+        if (start >= 0) {
+          const fullChars = Array.from(full)
+          const trChars = Array.from(parentTr)
+          const beforeLen = Array.from(full.slice(0, start)).length
+          const chunkLen = Array.from(src).length
+          if (fullChars.length > 0 && trChars.length > 0) {
+            const a = Math.floor((trChars.length * beforeLen) / fullChars.length)
+            const b = Math.max(
+              a + 1,
+              Math.round((trChars.length * (beforeLen + chunkLen)) / fullChars.length),
+            )
+            const sliced = trChars.slice(a, Math.min(trChars.length, b)).join('').trim()
+            if (sliced) return sliced
+          }
+        }
+      }
       let osIdx = -1
       for (let i = 0; i <= vnBubbleIndex && i < vnBubbles.length; i += 1) {
         if (vnBubbles[i]?.isInnerThought) osIdx += 1
@@ -2111,7 +2545,8 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
     }
     return active
   }, [vnBgCue.backgroundName, vnBubbles, vnBubbleIndex])
-  const vnBubbleText = useMemo(() => (vnShownText || vnTargetText).trim(), [vnShownText, vnTargetText])
+  // 语音/日志用完整目标句；逐字只在 VNDialogBox 内改 DOM，避免父页每字重渲卡成翻页感
+  const vnBubbleText = useMemo(() => String(vnTargetText || '').trim(), [vnTargetText])
   const showVnToast = useCallback((msg: string) => {
     setVnToast(msg)
     if (vnToastTimerRef.current != null) window.clearTimeout(vnToastTimerRef.current)
@@ -2308,15 +2743,6 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
       if (isCurrentAi) {
         const cap = Math.max(0, Math.min(bubbles.length - 1, vnBubbleIndex))
         shown = bubbles.slice(0, cap + 1)
-        if (vnTyping && shown.length) {
-          const partial = String(vnShownText || '').trim()
-          if (!partial) {
-            shown = shown.slice(0, -1)
-          } else {
-            shown = [...shown]
-            shown[shown.length - 1] = { ...shown[shown.length - 1]!, text: partial }
-          }
-        }
       }
       for (let i = 0; i < shown.length; i += 1) {
         const b = shown[i]!
@@ -2340,7 +2766,7 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
       }
     }
     return out
-  }, [currentArchive.plots, currentCharacter.realName, latestAi?.id, resolveVnSpeakerId, vnBubbleIndex, vnShownText, vnTyping, vnUserDisplayName])
+  }, [currentArchive.plots, currentCharacter.realName, latestAi?.id, resolveVnSpeakerId, vnBubbleIndex, vnUserDisplayName])
   const activeSpeakerId = useMemo(() => {
     return resolveVnSpeakerId(vnBubble.speaker)
   }, [resolveVnSpeakerId, vnBubble.speaker])
@@ -2379,6 +2805,7 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
   }, [currentCharacter.realName, vnBubbleIsInnerThought, vnBubbleSpeaker, vnUserDisplayName])
   const vnCanPlayBubbleVoice = useMemo(() => {
     if (!isVn) return false
+    if (vnStreaming) return false
     if (!vnBubbleSpeaker) return false
     if (vnBubbleIsInnerThought) return false
     const sid = String(activeSpeakerId || '').trim()
@@ -2386,7 +2813,16 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
     // 允许「主角色 + NPC」对白语音；玩家/旁白/未知 speaker 一律禁播。
     if (!activeSpeakerVoiceBound && !hasBoundVoiceForSpeaker(sid)) return false
     return !!String(vnBubbleText || '').trim()
-  }, [activeSpeakerId, activeSpeakerVoiceBound, hasBoundVoiceForSpeaker, isVn, vnBubbleIsInnerThought, vnBubbleSpeaker, vnBubbleText])
+  }, [
+    activeSpeakerId,
+    activeSpeakerVoiceBound,
+    hasBoundVoiceForSpeaker,
+    isVn,
+    vnBubbleIsInnerThought,
+    vnBubbleSpeaker,
+    vnBubbleText,
+    vnStreaming,
+  ])
   const vnVoiceCacheKey = useMemo(() => {
     const sid = String(activeSpeakerId || '').trim()
     const aiId = String(latestAi?.id || '')
@@ -2669,10 +3105,41 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
   useEffect(() => {
     if (!isVn || !regeneratingPlotId) return
     stopVnLineVoice()
-    setVnShownText('')
     setVnTyping(false)
   }, [isVn, regeneratingPlotId, stopVnLineVoice])
   const activeSprite = useActiveSprite(activeSpeakerId)
+  /** 当前气泡立绘情绪：本条标注 → 回溯上场有说话人的情绪 → calm */
+  const activeSpriteEmotion = useMemo((): SpriteEmotionKey => {
+    const customs = activeSprite?.customEmotions || []
+    const cur = vnCurrentBubble?.spriteEmotion
+    if (cur) return resolveSpriteEmotionKey(cur, customs)
+    const cap = Math.max(0, Math.min(vnBubbles.length - 1, vnBubbleIndex))
+    for (let i = cap; i >= 0; i -= 1) {
+      const b = vnBubbles[i]
+      if (!b) continue
+      if (!(b.speaker || b.isSpokenDialogue || b.isInnerThought)) continue
+      if (b.spriteEmotion) return resolveSpriteEmotionKey(b.spriteEmotion, customs)
+    }
+    return 'calm'
+  }, [activeSprite?.customEmotions, vnBubbleIndex, vnBubbles, vnCurrentBubble?.spriteEmotion])
+  /** 粘性服装：本条 → 回溯上场有套装名的说话人气泡 → 角色默认套 */
+  const activeSpriteOutfitKey = useMemo((): string | null => {
+    const cur = String(vnCurrentBubble?.spriteOutfitName || '').trim()
+    if (cur) return cur
+    const cap = Math.max(0, Math.min(vnBubbles.length - 1, vnBubbleIndex))
+    for (let i = cap; i >= 0; i -= 1) {
+      const b = vnBubbles[i]
+      if (!b) continue
+      if (!(b.speaker || b.isSpokenDialogue || b.isInnerThought)) continue
+      const name = String(b.spriteOutfitName || '').trim()
+      if (name) return name
+    }
+    return activeSprite?.defaultOutfitId || null
+  }, [activeSprite?.defaultOutfitId, vnBubbleIndex, vnBubbles, vnCurrentBubble?.spriteOutfitName])
+  const activeSpriteImageUrl = useMemo(
+    () => resolveSpriteImageUrl(activeSprite, activeSpriteEmotion, activeSpriteOutfitKey),
+    [activeSprite, activeSpriteEmotion, activeSpriteOutfitKey],
+  )
   const hasNextVnBubble = vnBubbleIndex < vnBubbles.length - 1
   const vnUiLoading = loading || vnSubmitting
   const canVnRollback = useMemo(() => {
@@ -2698,10 +3165,44 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
     loading &&
     !!latestPlayer &&
     (!latestAi || Number(latestAi.timestamp || 0) < Number(latestPlayer.timestamp || 0))
-  const vnBoxLoading = vnUiLoading && !vnTargetText.trim()
+  const vnBoxLoading = vnStreaming
+    ? !String(vnTargetText || '').trim() || !!streamDraft?.thinkingOnly
+    : vnUiLoading && !vnTargetText.trim()
+
+  useEffect(() => {
+    if (!isVn || !vnStreaming) return
+    stopVnLineVoice()
+  }, [isVn, stopVnLineVoice, vnStreaming])
+
+  // 流式进行中：气泡索引跟到最新一条，边收边看
+  useEffect(() => {
+    if (!isVn || !vnStreaming) return
+    if (!vnBubbles.length) return
+    setVnBubbleIndex(vnBubbles.length - 1)
+  }, [isVn, vnStreaming, vnBubbles.length, vnStreamGrowing, vnTargetText])
+
+  // 流式收齐：从跟尾气泡跳回本轮第一句，方便从开头点读
+  useLayoutEffect(() => {
+    if (!isVn) {
+      vnWasStreamingRef.current = false
+      vnJumpStartAfterStreamRef.current = false
+      return
+    }
+    const wasStreaming = vnWasStreamingRef.current
+    vnWasStreamingRef.current = vnStreaming
+    if (!wasStreaming || vnStreaming) return
+    vnJumpStartAfterStreamRef.current = true
+    vnInstantBubbleIndexRef.current = null
+    vnPendingRestoreIndexRef.current = 0
+    vnProgressRestoreReadyRef.current = true
+    setVnBubbleIndex(0)
+    stopVnLineVoice()
+  }, [isVn, stopVnLineVoice, vnStreaming])
+
   useEffect(() => {
     if (!isVn || !vnAutoVoicePlay) return
     if (currentArchive.vnVoiceDisabled) return
+    if (vnStreaming) return
     if (!vnCanPlayBubbleVoice) return
     if (vnTyping || vnBoxLoading) return
     if (vnLineVoicePlaying || vnLineVoiceGenerating) return
@@ -2721,6 +3222,7 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
     vnCanPlayBubbleVoice,
     vnLineVoiceGenerating,
     vnLineVoicePlaying,
+    vnStreaming,
     vnTyping,
     vnAutoPlayOnceKey,
   ])
@@ -2736,6 +3238,7 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
 
   useLayoutEffect(() => {
     if (!isVn || !currentCharacter.id) return
+    if (vnStreaming) return
     const rbKey = vnRollbackJumpStorageKey(currentCharacter.id)
     let ts = 0
     try {
@@ -2780,12 +3283,43 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
       /* ignore */
     }
     stopVnLineVoice()
-    setVnShownText('')
     setVnTyping(false)
-  }, [currentCharacter.id, isVn, latestAi?.content, latestAi?.id, stopVnLineVoice, vnBubbles.length])
+  }, [
+    currentCharacter.id,
+    isVn,
+    latestAi?.content,
+    latestAi?.id,
+    stopVnLineVoice,
+    vnBubbles.length,
+    vnStreaming,
+  ])
 
   useEffect(() => {
     if (!isVn) return
+    if (vnStreaming) return
+    // 刚结束流式：强制本轮第一句，勿被旧进度拉回末条
+    if (vnJumpStartAfterStreamRef.current) {
+      vnJumpStartAfterStreamRef.current = false
+      vnPendingRestoreIndexRef.current = 0
+      setVnBubbleIndex(0)
+      vnProgressRestoreReadyRef.current = true
+      const aiId = String(latestAi?.id || '').trim()
+      if (aiId) {
+        try {
+          const payload = {
+            latestAiId: aiId,
+            latestAiSig: buildVnAiProgressSignature(String(latestAi?.content || '')),
+            bubbleIndex: 0,
+            updatedAt: Date.now(),
+          }
+          localStorage.setItem(vnProgressLsKey(currentCharacter.id), JSON.stringify(payload))
+          localStorage.setItem(VN_PROGRESS_GLOBAL_KEY, JSON.stringify(payload))
+        } catch {
+          /* ignore */
+        }
+      }
+      return
+    }
     vnProgressRestoreReadyRef.current = false
     vnPendingRestoreIndexRef.current = null
     const key = vnProgressLsKey(currentCharacter.id)
@@ -2834,10 +3368,11 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
       setVnBubbleIndex(0)
       vnProgressRestoreReadyRef.current = true
     }
-  }, [isVn, currentCharacter.id, latestAi?.id, latestAi?.timestamp, vnBubbles.length])
+  }, [isVn, currentCharacter.id, latestAi?.content, latestAi?.id, latestAi?.timestamp, vnBubbles.length, vnStreaming])
 
   useEffect(() => {
     if (!isVn) return
+    if (vnStreaming) return
     if (!vnProgressRestoreReadyRef.current) return
     const pending = vnPendingRestoreIndexRef.current
     if (pending != null && Math.round(vnBubbleIndex) !== pending) return
@@ -2861,7 +3396,7 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
     } catch {
       // ignore persistence failures
     }
-  }, [isVn, currentCharacter.id, latestAi?.content, latestAi?.id, vnBubbleIndex, vnBubbles.length])
+  }, [isVn, currentCharacter.id, latestAi?.content, latestAi?.id, vnBubbleIndex, vnBubbles.length, vnStreaming])
 
   const persistVnProgressNow = useCallback((nextIndex: number) => {
     const aiId = String(vnLatestAiIdRef.current || '').trim()
@@ -2883,78 +3418,53 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
   }, [])
 
   const handleVnContinue = useCallback(() => {
+    if (vnStreaming) return
     if (vnTyping) {
-      skipVnTyping()
+      vnSkipTypingFnRef.current?.()
       return
     }
     if (hasNextVnBubble) {
+      vnInstantBubbleIndexRef.current = null
       setVnBubbleIndex((v) => {
         const next = Math.min(v + 1, Math.max(0, vnBubbles.length - 1))
         persistVnProgressNow(next)
         return next
       })
     }
-  }, [hasNextVnBubble, persistVnProgressNow, vnBubbles.length, vnTyping])
+  }, [hasNextVnBubble, persistVnProgressNow, vnBubbles.length, vnStreaming, vnTyping])
 
-  useEffect(() => {
-    if (vnRafRef.current != null) {
-      window.cancelAnimationFrame(vnRafRef.current)
-      vnRafRef.current = null
-    }
-    if (!isVn) return
-    const full = vnTargetText
-    if (!full) {
-      setVnShownText('')
-      setVnTyping(false)
-      return
-    }
-    // 切换下一句时先落一个首字，避免“先空一下再出现”导致的卡顿观感
-    setVnShownText(full.slice(0, 1))
-    setVnTyping(true)
-    let index = Math.min(1, full.length)
-    let lastTs = 0
-    let carryMs = 0
-    // 放慢基础速度：1x 约 58ms/字，且保持随 playSpeed 加速
-    const msPerChar = Math.max(20, Math.round(58 / Math.max(0.5, playSpeed)))
-    const tick = (ts: number) => {
-      if (!lastTs) lastTs = ts
-      const dt = ts - lastTs
-      lastTs = ts
-      carryMs += dt
-      let advanced = false
-      while (carryMs >= msPerChar && index < full.length) {
-        carryMs -= msPerChar
-        index += 1
-        advanced = true
-      }
-      if (advanced) {
-        setVnShownText(full.slice(0, index))
-      }
-      if (index >= full.length) {
-        setVnTyping(false)
-        vnRafRef.current = null
-        return
-      }
-      vnRafRef.current = window.requestAnimationFrame(tick)
-    }
-    vnRafRef.current = window.requestAnimationFrame(tick)
-    return () => {
-      if (vnRafRef.current != null) {
-        window.cancelAnimationFrame(vnRafRef.current)
-        vnRafRef.current = null
-      }
-    }
-  }, [isVn, vnTargetText, playSpeed])
+  const canVnJumpToContentEnd = useMemo(() => {
+    if (!isVn || vnStreaming || vnUiLoading) return false
+    if (!vnBubbles.length) return false
+    return vnBubbleIndex < vnBubbles.length - 1 || vnTyping
+  }, [isVn, vnBubbleIndex, vnBubbles.length, vnStreaming, vnTyping, vnUiLoading])
 
-  const skipVnTyping = () => {
-    if (!vnTyping) return
-    if (vnRafRef.current != null) {
-      window.cancelAnimationFrame(vnRafRef.current)
-      vnRafRef.current = null
+  const jumpVnToContentEnd = useCallback(() => {
+    if (!canVnJumpToContentEnd) return
+    const lastIdx = Math.max(0, vnBubbles.length - 1)
+    const aiId = String(latestAi?.id || '').trim()
+    const aiSig = buildVnAiProgressSignature(String(latestAi?.content || ''))
+    if (aiId) {
+      vnLatestAiIdRef.current = aiId
+      vnLatestAiSigRef.current = aiSig
+      vnCurrentCharIdRef.current = String(currentCharacter.id || '').trim()
     }
-    setVnShownText(vnTargetText)
+    vnInstantBubbleIndexRef.current = lastIdx
+    vnPendingRestoreIndexRef.current = lastIdx
+    vnProgressRestoreReadyRef.current = true
+    setVnBubbleIndex(lastIdx)
+    persistVnProgressNow(lastIdx)
+    stopVnLineVoice()
     setVnTyping(false)
-  }
+  }, [
+    canVnJumpToContentEnd,
+    currentCharacter.id,
+    latestAi?.content,
+    latestAi?.id,
+    persistVnProgressNow,
+    stopVnLineVoice,
+    vnBubbles,
+  ])
 
   useEffect(() => {
     if (!isVn) return
@@ -3091,7 +3601,7 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
       generateParallelOnSend: !!currentArchive.generateParallelOnSend,
       generateIfLineOnSend: !!currentArchive.generateIfLineOnSend,
       thinkingChainEnabled: currentArchive.thinkingChainEnabled !== false,
-      plotSseEnabled: currentArchive.plotSseEnabled !== false,
+      plotSseEnabled: apiConfig?.streamEnabled === true,
       consolePromptsEnabled: currentArchive.consolePromptsEnabled !== false,
       commentModeEnabled: currentArchive.commentModeEnabled === true,
       plotArtifactVisualEnabled: currentArchive.plotArtifactVisualEnabled === true,
@@ -3111,7 +3621,7 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
       currentArchive.generateParallelOnSend,
       currentArchive.generateIfLineOnSend,
       currentArchive.thinkingChainEnabled,
-      currentArchive.plotSseEnabled,
+      apiConfig?.streamEnabled,
       currentArchive.consolePromptsEnabled,
       currentArchive.commentModeEnabled,
       currentArchive.plotArtifactVisualEnabled,
@@ -3231,7 +3741,7 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
       window.clearTimeout(vnAutoTimerRef.current)
       vnAutoTimerRef.current = null
     }
-    if (!isVn || !isAutoPlay || loading || vnTyping) return
+    if (!isVn || !isAutoPlay || loading || vnTyping || vnStreaming) return
     if (!vnTargetText.trim()) return
     const voiceSyncEnabled = vnAutoVoicePlay && !currentArchive.vnVoiceDisabled
     const audio = vnLineAudioRef.current
@@ -3265,6 +3775,7 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
     vnCanPlayBubbleVoice,
     vnLineVoiceGenerating,
     vnLineVoicePlaying,
+    vnStreaming,
     vnTargetText,
     vnTyping,
   ])
@@ -3370,6 +3881,7 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
     generatePlotDimension,
     persistPlotDimensionLengthTarget,
     persistIfOutputFormat,
+    persistIfInjectOptions,
     setPlotVersionIndex,
     deletePlotItem,
     saveEditedPlotBody,
@@ -3399,6 +3911,7 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
     generatePlotDimension,
     persistPlotDimensionLengthTarget,
     persistIfOutputFormat,
+    persistIfInjectOptions,
     godLocksNoInterrupt,
     handleBranchPick,
     handleNormalSend,
@@ -3550,6 +4063,28 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
             >
               <button
                 type="button"
+                disabled={!canVnJumpToContentEnd}
+                title={
+                  canVnJumpToContentEnd
+                    ? '跳到本轮最后一条气泡（普通转 VN 时可跳过重看）'
+                    : '已在本轮末尾，或当前无可跳转内容'
+                }
+                className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[13px] ${
+                  canVnJumpToContentEnd
+                    ? 'text-[#262626] hover:bg-stone-50'
+                    : 'cursor-not-allowed text-[#a3a3a3]'
+                }`}
+                onClick={() => {
+                  if (!canVnJumpToContentEnd) return
+                  jumpVnToContentEnd()
+                  setMenuOpen(false)
+                }}
+              >
+                <SkipForward className="size-3.5 shrink-0 opacity-80" strokeWidth={1.75} />
+                跳到内容最后
+              </button>
+              <button
+                type="button"
                 disabled={!canVnRollback}
                 title={
                   canVnRollback
@@ -3626,14 +4161,24 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
                   }}
                 />
               </div>
-              <div className="flex items-center justify-between rounded-lg px-3 py-2 text-[13px] text-[#262626] hover:bg-stone-50">
-                <span>SSE 流式</span>
-                <DatingCapsuleSwitch
-                  checked={plotSseEnabled}
-                  onToggle={() => {
-                    setPlotSseEnabled(!plotSseEnabled)
-                  }}
-                />
+              <div className="flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-[13px] text-[#262626]">
+                <div className="min-w-0">
+                  <p>接收方式</p>
+                  <p className="mt-0.5 text-[10px] leading-snug text-[#8e8e8e]">
+                    {plotSseEnabled
+                      ? 'API 已开流式：请求走 SSE，正文边出边显。'
+                      : 'API 未开流式：请求整包返回，收齐后一次显示。'}
+                  </p>
+                </div>
+                <span
+                  className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                    plotSseEnabled
+                      ? 'bg-sky-50 text-sky-800'
+                      : 'bg-emerald-50 text-emerald-800'
+                  }`}
+                >
+                  {plotSseEnabled ? '流式' : '整包'}
+                </span>
               </div>
               <div className="flex items-center justify-between rounded-lg px-3 py-2 text-[13px] text-[#262626] hover:bg-stone-50">
                 <span>弹幕模型</span>
@@ -3722,25 +4267,28 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
             </div>
           ) : null}
 
-        {activeSpeakerId && activeSprite?.imageUrl ? (
-          <div className="pointer-events-none absolute inset-x-0 bottom-[calc(170px+max(10px,env(safe-area-inset-bottom,0px)))] z-[9] flex justify-center px-4">
-            <motion.div
-              key={`vn-speaker-sprite-${activeSpeakerId}`}
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.24, ease: 'easeOut' }}
+        {activeSpeakerId && activeSpriteImageUrl ? (
+          // 锚回对话框上方原位（约 170px）；外层吃用户位移/缩放，内层只做入场，避免 animate.y 把位移清零
+          <div className="pointer-events-none absolute inset-x-0 bottom-[calc(170px+max(10px,env(safe-area-inset-bottom,0px)))] z-[9] flex justify-center overflow-visible px-4">
+            <div
               style={{
-                x: vnSpriteOffsetPx.x,
-                y: vnSpriteOffsetPx.y,
-                scale: activeSprite?.scale ?? 1,
+                transform: `translate(${vnSpriteOffsetPx.x}px, ${vnSpriteOffsetPx.y}px) scale(${activeSprite?.scale ?? 1})`,
+                transformOrigin: 'center bottom',
               }}
             >
-              <ChromaKeyRenderer
-                imageUrl={activeSprite.imageUrl}
-                chromaKey={activeSprite.chromaKey}
-                className="max-h-[50dvh] w-auto shadow-[0_12px_28px_rgba(0,0,0,0.12)]"
-              />
-            </motion.div>
+              <motion.div
+                key={`vn-speaker-sprite-${activeSpeakerId}-${activeSpriteOutfitKey || 'default'}-${activeSpriteEmotion}`}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.2, ease: 'easeOut' }}
+              >
+                <ChromaKeyRenderer
+                  imageUrl={activeSpriteImageUrl}
+                  chromaKey={activeSprite?.chromaKey ?? { enabled: false, targetColor: '#00FF00', tolerance: 24, edgeSoftness: 18 }}
+                  className="max-h-[50dvh] w-auto shadow-[0_12px_28px_rgba(0,0,0,0.12)]"
+                />
+              </motion.div>
+            </div>
           </div>
         ) : null}
 
@@ -3810,6 +4358,9 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
               <VNDialogBox
                 name={vnDialogName}
                 loading={vnBoxLoading}
+                fullText={vnBubbleText}
+                instant={vnStreaming || vnInstantBubbleIndexRef.current === vnBubbleIndex}
+                playSpeed={playSpeed}
                 innerVoice={vnBubbleIsInnerThought}
                 showNameTag={!!vnBubble.speaker || vnBubbleIsInnerThought}
                 canPlayVoice={vnCanPlayBubbleVoice}
@@ -3821,11 +4372,11 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
                 }}
                 onDisabledVoiceClick={() => showVnToast('已禁用语音合成，可在 VN 菜单关闭后恢复')}
                 onContinue={handleVnContinue}
-                showContinueHint={!vnBoxLoading}
+                onTypingChange={setVnTyping}
+                skipTypingRef={vnSkipTypingFnRef}
+                showContinueHint={!vnBoxLoading && !vnStreaming}
                 translationText={vnBubbleTranslationText}
-              >
-                {vnBubble.text}
-              </VNDialogBox>
+              />
             </div>
           </div>
 
@@ -3867,7 +4418,28 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
             />
           </div>
 
-          {regeneratingPlotId ? (
+          {/* 开流式：不挡对话框，边收边显；未开流式：保留整屏等待弹窗 */}
+          {regeneratingPlotId && plotSseEnabled && streamDraft ? (
+            <div className="pointer-events-none absolute inset-x-0 top-[max(12px,env(safe-area-inset-top))] z-[130] flex justify-center px-4">
+              <div className="pointer-events-auto flex max-w-[min(92vw,360px)] items-center gap-2 rounded-full border border-white/30 bg-black/55 px-3 py-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.28)] backdrop-blur-md">
+                <Loader2 className="size-3.5 shrink-0 animate-spin text-white/90" strokeWidth={2} />
+                <span className="min-w-0 flex-1 truncate text-[12px] text-white/90">
+                  {streamDraft.thinkingOnly
+                    ? '思维链生成中…正文将逐字出现'
+                    : vnTargetText.trim()
+                      ? '重新生成中 · 边出边显'
+                      : '重新生成中…'}
+                </span>
+                <button
+                  type="button"
+                  className="shrink-0 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-white/25"
+                  onClick={() => stopPlotGeneration()}
+                >
+                  停止
+                </button>
+              </div>
+            </div>
+          ) : regeneratingPlotId ? (
             <div
               className="absolute inset-0 z-[130] flex flex-col items-center justify-center gap-3 touch-none bg-black/50 px-6"
               aria-busy="true"
@@ -3960,22 +4532,22 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
         ) : null}
       </AnimatePresence>
       {isVn && vnCustomInputModalOpen ? (
-        <div className="absolute inset-0 z-50 flex items-end justify-center bg-black/35 p-4">
-          <div className="w-full max-w-[520px] rounded-2xl border border-stone-200 bg-white shadow-lg">
-            <div className="flex items-center justify-between border-b border-stone-100 px-4 py-3">
-              <div className="flex items-center gap-1.5">
+        <div className="absolute inset-0 z-50 flex items-end justify-center overflow-hidden bg-black/35 p-3 sm:p-4">
+          <div className="flex max-h-[min(92dvh,100%)] w-full min-w-0 max-w-[min(520px,100%)] flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-lg">
+            <div className="flex shrink-0 items-center justify-between border-b border-stone-100 px-4 py-3">
+              <div className="flex min-w-0 items-center gap-1.5">
                 <p className="text-[14px] font-semibold text-stone-900">自定义输入</p>
                 <DirectorModeHelpButton onClick={() => setDirectorModeHelpOpen(true)} />
               </div>
               <button
                 type="button"
-                className="rounded-lg px-2 py-1 text-[13px] text-stone-500 hover:bg-stone-50 hover:text-stone-700"
+                className="shrink-0 rounded-lg px-2 py-1 text-[13px] text-stone-500 hover:bg-stone-50 hover:text-stone-700"
                 onClick={() => setVnCustomInputModalOpen(false)}
               >
                 关闭
               </button>
             </div>
-            <div className="space-y-2 px-4 py-4">
+            <div className="min-h-0 flex-1 space-y-2 overflow-x-hidden overflow-y-auto px-4 py-4">
               <DatingLanguageSettingsButton
                 value={normalizeDatingLanguageSettings({
                   plotOutputLanguage: currentArchive.plotOutputLanguage,
@@ -3992,22 +4564,11 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
                 <div className="flex min-w-0 items-center gap-1">
                   <p className="text-[13px] font-medium text-[#262626]">导演模式</p>
                 </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={!!currentArchive.directorMode}
+                <WxSwitch
+                  on={!!currentArchive.directorMode}
                   aria-label="导演模式"
-                  onClick={() => setDirectorMode(!currentArchive.directorMode)}
-                  className={`relative h-8 w-[52px] shrink-0 rounded-full p-1 transition-colors ${
-                    currentArchive.directorMode ? 'bg-black' : 'bg-[#cccccc]'
-                  }`}
-                >
-                  <span
-                    className={`block h-6 w-6 rounded-full bg-white shadow-sm transition-transform ${
-                      currentArchive.directorMode ? 'translate-x-5' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
+                  onToggle={() => setDirectorMode(!currentArchive.directorMode)}
+                />
               </div>
               <div className="rounded-xl border border-stone-200 bg-stone-50/80 px-3 py-2.5">
                 <p className="mb-2 text-[13px] font-medium text-[#262626]">剧情推进速度</p>
@@ -4016,39 +4577,17 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
               <div className="grid grid-cols-2 gap-2">
                 <div className="flex items-center justify-between rounded-lg border border-stone-200 bg-white px-3 py-2">
                   <p className="text-[13px] text-[#262626]">上帝视角</p>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={currentArchive.godPerspective}
-                    onClick={() => setGodPerspective(!currentArchive.godPerspective)}
-                    className={`relative h-8 w-[52px] rounded-full p-1 transition-colors ${
-                      currentArchive.godPerspective ? 'bg-black' : 'bg-[#cccccc]'
-                    }`}
-                  >
-                    <span
-                      className={`block h-6 w-6 rounded-full bg-white transition-transform ${
-                        currentArchive.godPerspective ? 'translate-x-5' : 'translate-x-0'
-                      }`}
-                    />
-                  </button>
+                  <WxSwitch
+                    on={currentArchive.godPerspective}
+                    onToggle={() => setGodPerspective(!currentArchive.godPerspective)}
+                  />
                 </div>
                 <div className="flex items-center justify-between rounded-lg border border-stone-200 bg-white px-3 py-2">
                   <p className="text-[13px] text-[#262626]">侧幕叙写</p>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={!!currentArchive.mainCharacterOffstage}
-                    onClick={() => setMainCharacterOffstage(!currentArchive.mainCharacterOffstage)}
-                    className={`relative h-8 w-[52px] rounded-full p-1 transition-colors ${
-                      currentArchive.mainCharacterOffstage ? 'bg-black' : 'bg-[#cccccc]'
-                    }`}
-                  >
-                    <span
-                      className={`block h-6 w-6 rounded-full bg-white transition-transform ${
-                        currentArchive.mainCharacterOffstage ? 'translate-x-5' : 'translate-x-0'
-                      }`}
-                    />
-                  </button>
+                  <WxSwitch
+                    on={!!currentArchive.mainCharacterOffstage}
+                    onToggle={() => setMainCharacterOffstage(!currentArchive.mainCharacterOffstage)}
+                  />
                 </div>
               </div>
               <div className="grid grid-cols-1 gap-2">
@@ -4059,72 +4598,42 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
                       关闭后跳过自检分册，模型直出正文（更快）
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={thinkingChainEnabled}
+                  <WxSwitch
+                    on={thinkingChainEnabled}
                     aria-label="思维链"
-                    onClick={toggleThinkingChain}
-                    className={`relative h-8 w-[52px] shrink-0 rounded-full p-1 transition-colors ${
-                      thinkingChainEnabled ? 'bg-black' : 'bg-[#cccccc]'
-                    }`}
-                  >
-                    <span
-                      className={`block h-6 w-6 rounded-full bg-white transition-transform ${
-                        thinkingChainEnabled ? 'translate-x-5' : 'translate-x-0'
-                      }`}
-                    />
-                  </button>
+                    onToggle={toggleThinkingChain}
+                  />
                 </div>
                 <div className="flex items-center justify-between rounded-lg border border-stone-200 bg-white px-3 py-2">
                   <div className="min-w-0 pr-2">
-                    <p className="text-[13px] text-[#262626]">SSE 流式</p>
+                    <p className="text-[13px] text-[#262626]">接收方式</p>
                     <p className="mt-0.5 text-[10px] leading-snug text-[#8e8e8e]">
-                      开：边收边拼（断线可保半成品）；关：整包返回。仅本角色约会，不改 API 设置页。
+                      {plotSseEnabled
+                        ? 'API 已开流式：约会主线边出边显；IF / 平行同样走流式请求，收齐后展示。'
+                        : 'API 未开流式：约会 / IF / 平行均为整包请求与整包展示。'}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={plotSseEnabled}
-                    aria-label="SSE 流式"
-                    onClick={() => setPlotSseEnabled(!plotSseEnabled)}
-                    className={`relative h-8 w-[52px] shrink-0 rounded-full p-1 transition-colors ${
-                      plotSseEnabled ? 'bg-black' : 'bg-[#cccccc]'
+                  <span
+                    className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium ${
+                      plotSseEnabled
+                        ? 'bg-sky-50 text-sky-800'
+                        : 'bg-emerald-50 text-emerald-800'
                     }`}
                   >
-                    <span
-                      className={`block h-6 w-6 rounded-full bg-white transition-transform ${
-                        plotSseEnabled ? 'translate-x-5' : 'translate-x-0'
-                      }`}
-                    />
-                  </button>
+                    {plotSseEnabled ? '流式' : '整包'}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between rounded-lg border border-stone-200 bg-white px-3 py-2">
                   <p className={`text-[13px] ${godLocksNoInterrupt ? 'text-[#a3a3a3]' : 'text-[#262626]'}`}>抢话</p>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={!godLocksNoInterrupt && autoUserReaction}
+                  <WxSwitch
+                    on={!godLocksNoInterrupt && autoUserReaction}
                     disabled={godLocksNoInterrupt}
-                    onClick={() => {
+                    offColor={godLocksNoInterrupt ? '#d6d6d6' : '#cccccc'}
+                    onToggle={() => {
                       if (godLocksNoInterrupt) return
                       setAutoUserReaction(!autoUserReaction)
                     }}
-                    className={`relative h-8 w-[52px] rounded-full p-1 transition-colors ${
-                      godLocksNoInterrupt
-                        ? 'cursor-not-allowed bg-[#d6d6d6]'
-                        : autoUserReaction
-                          ? 'bg-black'
-                          : 'bg-[#cccccc]'
-                    }`}
-                  >
-                    <span
-                      className={`block h-6 w-6 rounded-full bg-white transition-transform ${
-                        !godLocksNoInterrupt && autoUserReaction ? 'translate-x-5' : 'translate-x-0'
-                      }`}
-                    />
-                  </button>
+                  />
                 </div>
               </div>
               <div className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5">
@@ -4140,18 +4649,18 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
                   value={lengthTargetChars}
                   onChange={(e) => setLengthTargetChars(e.target.value)}
                   onBlur={() => blurPersistLengthTarget()}
-                  className="w-full rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-[13px] text-[#262626] outline-none focus:border-stone-400"
+                  className="box-border w-full min-w-0 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-[13px] text-[#262626] outline-none focus:border-stone-400"
                   placeholder="如 500"
                 />
-                <p className="mt-1 text-[10px] leading-snug text-[#9a9a9a]">
+                <p className="mt-1 break-words text-[10px] leading-snug text-[#9a9a9a]">
                   范围 {DATING_AI_LENGTH_TARGET_MIN} - {DATING_AI_LENGTH_TARGET_MAX}；失焦后写入当前角色存档。VN 下「汉字」含各气泡标签后的对白与旁白，不含语音参数 JSON。
                 </p>
               </div>
-              <div className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5">
+              <div className="min-w-0 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5">
                 <div className="mb-2 flex items-center justify-between">
                   <p className="text-[12px] text-[#525252]">近端剧情注入</p>
                 </div>
-                <div className="mb-2 flex flex-wrap gap-2">
+                <div className="mb-2 flex min-w-0 flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => setPlotContextInjectMode('full_text')}
@@ -4190,10 +4699,10 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
                       step={1}
                       value={plotSummaryInjectRounds}
                       onChange={(e) => setPlotSummaryInjectRounds(Number(e.target.value))}
-                      className="w-full accent-stone-700"
+                      className="box-border w-full min-w-0 accent-stone-700"
                       aria-label="近端摘要轮数"
                     />
-                    <p className="mt-1 text-[10px] leading-snug text-[#9a9a9a]">
+                    <p className="mt-1 break-words text-[10px] leading-snug text-[#9a9a9a]">
                       思维溯源③显示「近端 · {plotSummaryInjectRounds} 轮线下摘要」。
                     </p>
                   </>
@@ -4212,20 +4721,20 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
                       step={1000}
                       value={maxContextTokens}
                       onChange={(e) => setMaxContextTokens(Number(e.target.value))}
-                      className="w-full accent-stone-700"
+                      className="box-border w-full min-w-0 accent-stone-700"
                       aria-label="最大上下文 Token"
                     />
                     <div className="mt-1 flex justify-between text-[10px] text-[#9a9a9a]">
                       <span>{DATING_AI_MIN_CONTEXT_TOKENS.toLocaleString()}</span>
                       <span>{DATING_AI_MAX_CONTEXT_TOKENS.toLocaleString()}</span>
                     </div>
-                    <p className="mt-1 text-[10px] leading-snug text-[#9a9a9a]">
+                    <p className="mt-1 break-words text-[10px] leading-snug text-[#9a9a9a]">
                       自最新往历史装填原文；思维溯源③显示「剧情上下文」。
                     </p>
                   </>
                 )}
               </div>
-              <div className="mb-2 flex flex-wrap items-center gap-2">
+              <div className="mb-2 flex min-w-0 flex-wrap items-center gap-2">
                 <DatingNetworkMentionControls
                   datingCharacterId={currentCharacter.id}
                   text={vnCustomInput}
@@ -4265,13 +4774,13 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
                       ? '输入剧情走向…'
                       : '输入已发生的剧情…'
                 }
-                rows={4}
+                rows={3}
                 enterKeyHint="send"
                 autoComplete="off"
-                className="w-full resize-y rounded-xl border border-stone-200 bg-white px-3 py-2 text-[14px] text-stone-900 outline-none focus:border-stone-400"
+                className="box-border max-h-[28vh] min-h-[72px] w-full min-w-0 resize-y rounded-xl border border-stone-200 bg-white px-3 py-2 text-[14px] text-stone-900 outline-none focus:border-stone-400"
               />
             </div>
-            <div className="flex items-center justify-end gap-2 border-t border-stone-100 px-4 py-3">
+            <div className="flex shrink-0 items-center justify-end gap-2 border-t border-stone-100 px-4 py-3">
               <button
                 type="button"
                 className="rounded-xl border border-stone-200 bg-white px-4 py-2 text-[13px] text-stone-700 hover:bg-stone-50"
@@ -4801,7 +5310,7 @@ function DatingStoryPageInner({ onBackToSelect }: Props) {
             <p className="mt-2 text-[13px] leading-relaxed text-stone-600">
               当前已接入 VN 自动切歌。
               {vnBgmCurrentName ? `正在播放：${vnBgmCurrentName}。` : vnBgmAwaitingGesture ? '等待你的首次点击后播放 BGM。' : '当前暂无播放。'}
-              你可以继续往 BGM 文件夹放歌，系统会自动纳入候选并在剧情节点前切换。
+              你可以继续往 BGM 文件夹放歌；按剧情氛围节点切歌（不是跟背景图绑死），切换时会淡入淡出。
             </p>
             <div className="mt-3 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5">
               <div className="flex items-center justify-between text-[12px] text-stone-700">

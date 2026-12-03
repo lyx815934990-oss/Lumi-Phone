@@ -1,3 +1,5 @@
+import { ElasticCapsuleSwitch } from '../../../phone/components/ElasticCapsuleSwitch'
+
 type Props = {
   checked: boolean
   onCheckedChange: (v: boolean) => void
@@ -21,27 +23,19 @@ export function CapsuleSwitch({ checked, onCheckedChange, label, disabled }: Pro
           {label}
         </span>
       ) : null}
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={label || undefined}
-        aria-disabled={disabled || undefined}
+      <ElasticCapsuleSwitch
+        checked={checked}
+        onChange={onCheckedChange}
         disabled={disabled}
-        onClick={() => {
-          if (disabled) return
-          onCheckedChange(!checked)
-        }}
-        className={`relative inline-flex h-[24px] w-[44px] shrink-0 items-center rounded-full transition-colors duration-300 ${
-          checked ? 'bg-[var(--sr-gold)]' : 'bg-[var(--sr-border)]'
-        } ${disabled ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}
-      >
-        <span
-          className={`inline-block size-[20px] rounded-full bg-[var(--sr-gold-on,#0f0f13)] shadow transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
-            checked ? 'translate-x-[21px]' : 'translate-x-0.5'
-          }`}
-        />
-      </button>
+        aria-label={label || undefined}
+        width={44}
+        height={24}
+        thumbSize={20}
+        thumbInset={2}
+        onColor="var(--sr-gold)"
+        offColor="var(--sr-border)"
+        thumbColor="var(--sr-gold-on,#0f0f13)"
+      />
     </div>
   )
 }

@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Check, PenLine, Plus, Trash2, X } from 'lucide-react'
-import { useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { Check, PenLine, Plus, Trash2, Upload, X } from 'lucide-react'
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { DatingCapsuleSwitch } from './DatingCapsuleSwitch'
 import {
   createDatingCustomWritingEntry,
@@ -8,6 +8,7 @@ import {
   DATING_WRITING_SYSTEM_PRESET_ID,
   deleteDatingCustomWritingPreset,
   getDatingWritingPresetsSnapshotForStore,
+  importDatingWritingPresetsJson,
   saveDatingCustomWritingPreset,
   setActiveDatingWritingPresetId,
   subscribeDatingWritingPresets,
@@ -42,6 +43,7 @@ export function DatingWritingPresetsSheet({ open, onClose, themeStyle }: Props) 
   )
   const [editor, setEditor] = useState<EditorState | null>(null)
   const [saveHint, setSaveHint] = useState('')
+  const importInputRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
     if (!open) {
@@ -49,6 +51,23 @@ export function DatingWritingPresetsSheet({ open, onClose, themeStyle }: Props) 
       setSaveHint('')
     }
   }, [open])
+
+  const onImportFile = async (file: File | null) => {
+    if (!file) return
+    try {
+      const text = await file.text()
+      const result = importDatingWritingPresetsJson(text, 'merge')
+      if (!result.ok) {
+        setSaveHint(result.error)
+        return
+      }
+      setSaveHint(`已导入 ${result.imported} 个预设并启用`)
+    } catch {
+      setSaveHint('读取文件失败')
+    } finally {
+      if (importInputRef.current) importInputRef.current.value = ''
+    }
+  }
 
   const activeName =
     store.activeId === DATING_WRITING_SYSTEM_PRESET_ID
@@ -195,19 +214,39 @@ export function DatingWritingPresetsSheet({ open, onClose, themeStyle }: Props) 
                     </ul>
                   </section>
 
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setEditor({
-                        preset: createEmptyDatingCustomWritingPreset(),
-                        isNew: true,
-                      })
-                    }
-                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[var(--sr-border)] bg-[var(--sr-panel)] px-3 py-3 text-[13px] font-medium text-[var(--sr-text)] transition-colors hover:border-[var(--sr-gold)]/50 hover:text-[var(--sr-gold)]"
-                  >
-                    <Plus className="size-4" aria-hidden />
-                    新建自定义预设
-                  </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditor({
+                          preset: createEmptyDatingCustomWritingPreset(),
+                          isNew: true,
+                        })
+                      }
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-[var(--sr-border)] bg-[var(--sr-panel)] px-3 py-3 text-[13px] font-medium text-[var(--sr-text)] transition-colors hover:border-[var(--sr-gold)]/50 hover:text-[var(--sr-gold)]"
+                    >
+                      <Plus className="size-4" aria-hidden />
+                      新建预设
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => importInputRef.current?.click()}
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-[var(--sr-border)] bg-[var(--sr-panel)] px-3 py-3 text-[13px] font-medium text-[var(--sr-text)] transition-colors hover:border-[var(--sr-gold)]/50 hover:text-[var(--sr-gold)]"
+                    >
+                      <Upload className="size-4" aria-hidden />
+                      导入 JSON
+                    </button>
+                  </div>
+                  <input
+                    ref={importInputRef}
+                    type="file"
+                    accept="application/json,.json"
+                    className="hidden"
+                    onChange={(e) => void onImportFile(e.target.files?.[0] ?? null)}
+                  />
+                  {saveHint && !editor ? (
+                    <p className="text-center text-[11px] text-[var(--sr-gold)]">{saveHint}</p>
+                  ) : null}
                 </>
               )}
             </div>

@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Check, Sparkles } from 'lucide-react'
 import { useState } from 'react'
 
+import { ElasticCapsuleSwitch } from '../../../components/ElasticCapsuleSwitch'
 import { Pressable } from '../../../components/Pressable'
 import { PulseNumericText } from './PulseNum'
 import { PULSE_COLORS, PULSE_SHEET_SPRING } from '../constants'
@@ -616,23 +617,18 @@ export function CharacterDynamicsGenerateSheet({
                         : '评论区仅网友互评，不出现本人回评'}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={includeAuthorReplies}
-                    aria-label="角色本人二级回复"
+                  <ElasticCapsuleSwitch
+                    checked={includeAuthorReplies}
+                    onChange={setIncludeAuthorReplies}
                     disabled={loading}
-                    onClick={() => setIncludeAuthorReplies((v) => !v)}
-                    className={`relative h-6 w-11 shrink-0 overflow-hidden rounded-full p-0.5 transition-colors disabled:opacity-40 ${
-                      includeAuthorReplies ? 'bg-[#E5989B]' : 'bg-black/15'
-                    }`}
-                  >
-                    <span
-                      className={`block size-5 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out ${
-                        includeAuthorReplies ? 'translate-x-5' : 'translate-x-0'
-                      }`}
-                    />
-                  </button>
+                    aria-label="角色本人二级回复"
+                    width={44}
+                    height={24}
+                    thumbSize={20}
+                    thumbInset={2}
+                    onColor="#E5989B"
+                    offColor="rgba(0,0,0,0.15)"
+                  />
                 </div>
               </div>
 
@@ -646,23 +642,18 @@ export function CharacterDynamicsGenerateSheet({
                         : '禁止出现用户本人、玩家称呼或 @用户'}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={includeUserMention}
-                    aria-label="提到用户本人"
+                  <ElasticCapsuleSwitch
+                    checked={includeUserMention}
+                    onChange={setIncludeUserMention}
                     disabled={loading}
-                    onClick={() => setIncludeUserMention((v) => !v)}
-                    className={`relative h-6 w-11 shrink-0 overflow-hidden rounded-full p-0.5 transition-colors disabled:opacity-40 ${
-                      includeUserMention ? 'bg-[#E5989B]' : 'bg-black/15'
-                    }`}
-                  >
-                    <span
-                      className={`block size-5 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out ${
-                        includeUserMention ? 'translate-x-5' : 'translate-x-0'
-                      }`}
-                    />
-                  </button>
+                    aria-label="提到用户本人"
+                    width={44}
+                    height={24}
+                    thumbSize={20}
+                    thumbInset={2}
+                    onColor="#E5989B"
+                    offColor="rgba(0,0,0,0.15)"
+                  />
                 </div>
               </div>
 

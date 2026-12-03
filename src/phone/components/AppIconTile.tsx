@@ -2,6 +2,7 @@ import { AppLineIcon } from '../icons/AppLineIcons'
 import type { AppSlot } from '../types'
 import { useCustomization } from '../CustomizationContext'
 import { useState } from 'react'
+import { UnreadBadgeBounce } from './UnreadBadgeBounce'
 
 /** 默认纯白 1:1 底 */
 export const DEFAULT_ICON_BG = '#ffffff'
@@ -85,15 +86,14 @@ export function AppIconTile({
           />
         )}
       </span>
-      {badgeCount > 0 ? (
-        <span
-          className="pointer-events-none absolute flex min-h-[18px] min-w-[18px] items-center justify-center rounded-full px-[5px] text-[10px] font-bold leading-none text-white"
-          style={{ top: -6, right: -6, background: '#fa5151', boxShadow: '0 0 0 1.5px rgba(255,255,255,0.95)' }}
-          aria-label={`未读 ${badgeCount}`}
-        >
-          {badgeCount > 99 ? '99+' : badgeCount}
-        </span>
-      ) : null}
+      <UnreadBadgeBounce
+        count={badgeCount}
+        className="pointer-events-none absolute flex min-h-[18px] min-w-[18px] items-center justify-center rounded-full px-[5px] text-[10px] font-bold leading-none text-white"
+        style={{ top: -6, right: -6, background: '#fa5151', boxShadow: '0 0 0 1.5px rgba(255,255,255,0.95)' }}
+        aria-label={`未读 ${badgeCount}`}
+      >
+        {badgeCount > 99 ? '99+' : badgeCount}
+      </UnreadBadgeBounce>
     </span>
   )
 }

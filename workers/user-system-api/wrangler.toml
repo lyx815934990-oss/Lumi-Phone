@@ -1,0 +1,17 @@
+name = "user-system-api"
+main = "_patched-script.js"
+compatibility_date = "2024-12-01"
+workers_dev = true
+
+[vars]
+ADMIN_USERNAME = "123"
+CORS_ORIGINS = "*"
+DISCORD_CLIENT_ID = "1498858116639621130"
+DISCORD_GUILD_ID = "1495319174044712993"
+DISCORD_VERIFIED_ROLE_ID = "1518890227635191928"
+QQ_GROUP_IDS = "1084498477"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "user-system"
+database_id = "b215bdc2-74d7-479e-a564-7e962a13d9f3"

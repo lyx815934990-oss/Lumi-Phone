@@ -1,5 +1,5 @@
 import type { Favorite, WeChatChatMessage } from '../newFriendsPersona/types'
-import { buildUserImageDataUrl } from '../wechatCharacterProfileImageApply'
+import { resolveWeChatChatImageSrc } from '../wechatStickerImagePayload'
 import type { FavoriteItem } from './favoriteItemTypes'
 import { SHARED_RECORD_PLAYER_ORIGIN_ID } from './sharedRecordOrigin'
 
@@ -88,7 +88,7 @@ export function mapFavoriteToItem(
 
   if (msg?.images?.length) {
     const imageUrls = msg.images
-      .map((img) => buildUserImageDataUrl(img.base64, img.type))
+      .map((img) => resolveWeChatChatImageSrc(img))
       .filter(Boolean)
     if (imageUrls.length) {
       return { ...base, type: 'image', imageUrls }

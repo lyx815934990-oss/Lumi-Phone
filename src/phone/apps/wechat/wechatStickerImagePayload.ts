@@ -1,4 +1,4 @@
-import type { WeChatImageMime } from './newFriendsPersona/types'
+import type { WeChatChatImage, WeChatImageMime } from './newFriendsPersona/types'
 
 function parseDataUrlParts(dataUrl: string): { mime: string; base64: string } | null {
   const m = /^data:([^;]+);base64,(.+)$/i.exec(dataUrl.trim())
@@ -10,7 +10,7 @@ function isSupportedStickerMime(mime: string): mime is WeChatImageMime {
   return mime === 'image/jpeg' || mime === 'image/png' || mime === 'image/gif' || mime === 'image/webp'
 }
 
-function guessStickerMimeFromUrl(url: string): WeChatImageMime | null {
+export function guessStickerMimeFromUrl(url: string): WeChatImageMime | null {
   const path = url.split('?')[0]?.split('#')[0]?.toLowerCase() ?? ''
   if (path.endsWith('.gif')) return 'image/gif'
   if (path.endsWith('.webp')) return 'image/webp'
@@ -65,13 +65,22 @@ function arrayBufferToBase64(buf: ArrayBuffer): string {
   return btoa(binary)
 }
 
-function resolveFetchUrl(raw: string): string {
+export function resolveFetchUrl(raw: string): string {
   const t = raw.trim()
   if (/^https?:\/\//i.test(t) || t.startsWith('blob:') || t.startsWith('data:')) return t
   if (typeof window !== 'undefined' && t.startsWith('/')) {
     return new URL(t, window.location.origin).href
   }
   return t
+}
+
+function isDisplayableRemoteStickerUrl(url: string): boolean {
+  const t = url.trim()
+  if (!t) return false
+  if (/^https?:\/\//i.test(t)) return true
+  if (t.startsWith('/')) return true
+  if (/^data:image\/(?:jpeg|png|gif|webp)/i.test(t)) return true
+  return false
 }
 
 function loadImageElement(src: string, crossOrigin = false): Promise<HTMLImageElement> {
@@ -88,9 +97,13 @@ async function fetchStickerBytes(url: string): Promise<{ base64: string; mime: W
   const resolved = resolveFetchUrl(url)
   let resp: Response
   try {
-    resp = await fetch(resolved, { mode: 'cors' })
+    resp = await fetch(resolved, { mode: 'cors', credentials: 'omit', cache: 'force-cache' })
   } catch {
-    resp = await fetch(resolved)
+    try {
+      resp = await fetch(resolved, { credentials: 'omit' })
+    } catch {
+      throw new Error('sticker_fetch_network_failed')
+    }
   }
   if (!resp.ok) throw new Error(`sticker_fetch_failed:${resp.status}`)
   const buf = await resp.arrayBuffer()
@@ -162,7 +175,7 @@ export async function stickerUrlToImagePayload(url: string): Promise<{ base64: s
       if (fetched.mime === 'image/gif' || fetched.mime === 'image/webp') return fetched
       if (isSupportedStickerMime(fetched.mime)) return fetched
     } catch {
-      // 外链无 CORS 时改走 Image 栅格化
+      // 外链无 CORS 时改走 Image 栅格化（动图下一步单独处理）
     }
   }
 
@@ -184,6 +197,71 @@ export async function stickerUrlToImagePayload(url: string): Promise<{ base64: s
   }
 
   return rasterizeStaticImageToJpeg(raw)
+}
+
+export type StickerSendPayload =
+  | { mode: 'embedded'; base64: string; mime: WeChatImageMime }
+  | { mode: 'remote'; url: string; mime: WeChatImageMime; reason: string }
+
+/**
+ * 表情包发送载荷：优先内嵌 base64；GIF/WebP 等外链若因 CORS 读不到字节，
+ * 回退为 remoteUrl 展示（浏览器能打开的链接仍可当图发），避免退化成纯文本提示句。
+ */
+export async function stickerUrlToSendPayload(url: string): Promise<StickerSendPayload> {
+  const raw = url.trim()
+  if (!raw) throw new Error('empty_sticker_url')
+  try {
+    const embedded = await stickerUrlToImagePayload(raw)
+    return { mode: 'embedded', base64: embedded.base64, mime: embedded.mime }
+  } catch (e) {
+    const reason = e instanceof Error ? e.message : String(e)
+    if (!isDisplayableRemoteStickerUrl(raw)) throw e instanceof Error ? e : new Error(reason)
+    const mime = guessStickerMimeFromUrl(raw) ?? 'image/gif'
+    return { mode: 'remote', url: resolveFetchUrl(raw), mime, reason }
+  }
+}
+
+export function toWeChatChatImageFromStickerPayload(payload: StickerSendPayload): WeChatChatImage {
+  if (payload.mode === 'embedded') {
+    return { base64: payload.base64, type: payload.mime }
+  }
+  return { base64: '', type: payload.mime, remoteUrl: payload.url }
+}
+
+/** 气泡 / 相册 / 收藏用的可显示 src */
+export function resolveWeChatChatImageSrc(img: {
+  base64?: string
+  type?: string
+  remoteUrl?: string
+} | null | undefined): string {
+  if (!img) return ''
+  const remote = String(img.remoteUrl ?? '').trim()
+  if (remote) {
+    if (/^https?:\/\//i.test(remote) || remote.startsWith('/') || remote.startsWith('data:') || remote.startsWith('blob:')) {
+      return remote.startsWith('/') ? resolveFetchUrl(remote) : remote
+    }
+  }
+  const raw = String(img.base64 ?? '').trim()
+  if (!raw) return ''
+  if (/^https?:\/\//i.test(raw) || raw.startsWith('data:') || raw.startsWith('blob:')) return raw
+  const mime =
+    img.type === 'image/png' || img.type === 'image/gif' || img.type === 'image/webp' || img.type === 'image/jpeg'
+      ? img.type
+      : 'image/jpeg'
+  const clipped = raw.replace(/^data:image\/(?:jpeg|png|gif|webp);base64,/i, '')
+  if (!clipped) return ''
+  return `data:${mime};base64,${clipped}`
+}
+
+/** 是否有可用于 vision / 离线内嵌的真实 base64（排除 remote-only） */
+export function hasEmbeddedWeChatChatImage(img: {
+  base64?: string
+  remoteUrl?: string
+} | null | undefined): boolean {
+  const b64 = String(img?.base64 ?? '')
+    .trim()
+    .replace(/^data:image\/(?:jpeg|png|gif|webp);base64,/i, '')
+  return b64.length >= 64
 }
 
 export function arrayBufferToBase64ForMedia(buf: ArrayBuffer): string {

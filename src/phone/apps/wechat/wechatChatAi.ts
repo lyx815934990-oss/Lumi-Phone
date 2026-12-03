@@ -112,6 +112,7 @@ import {
 import { LUMI_ASSISTANT_SYSTEM_PROMPT } from './lumiAssistantPrompt'
 import {
   WECHAT_LUMI_ASSISTANT_OUTPUT_APPENDIX,
+  WECHAT_DISCORD_STICKER_REACT_APPENDIX,
   buildWechatReplyFormatAppendix,
   buildWechatReplyStyleAppendix,
   buildWechatThinkingChainAppendix,
@@ -2548,6 +2549,8 @@ export async function requestWeChatPeerReplyBubbles(params: {
   perRoundMemoryAppendix?: string
   /** 共同好友传话协议附录 */
   mutualFriendChainNotes?: string
+  /** Discord 主题：注入贴纸反应协议（`反应 emoji wxm-…`） */
+  discordStickerReactionsEnabled?: boolean
 }): Promise<WeChatPeerReplyResult> {
   const cfg = params.apiConfig
   if (!cfg?.apiUrl?.trim() || !cfg.apiKey?.trim() || !cfg.modelId?.trim()) {
@@ -2678,6 +2681,9 @@ export async function requestWeChatPeerReplyBubbles(params: {
   let earlyOutputAppendix = turnFormatLock
     ? `${turnFormatLock}\n\n${outputAppendix}`
     : outputAppendix
+  if (params.discordStickerReactionsEnabled === true && !params.friendRequestAdjudication) {
+    earlyOutputAppendix = `${earlyOutputAppendix}\n\n${WECHAT_DISCORD_STICKER_REACT_APPENDIX}`
+  }
   if (
     !params.friendRequestAdjudication &&
     !isLumi &&
@@ -3236,6 +3242,8 @@ export async function requestWeChatPeerReplyBubblesWithImage(params: {
   playerWechatAvatarUrl?: string | null
   /** 共同好友传话协议附录 */
   mutualFriendChainNotes?: string
+  /** Discord 主题：注入贴纸反应协议（`反应 emoji wxm-…`） */
+  discordStickerReactionsEnabled?: boolean
 }): Promise<WeChatPeerReplyResult> {
   const cfg = params.apiConfig
   if (!cfg?.apiUrl?.trim() || !cfg.apiKey?.trim() || !cfg.modelId?.trim()) {
@@ -3404,9 +3412,12 @@ export async function requestWeChatPeerReplyBubblesWithImage(params: {
         voiceSynthToneTokensEnabled: params.voiceSynthToneTokensEnabled === true,
         voiceSynthEmotionEnabled: params.voiceSynthEmotionEnabled === true,
       })
-  const visionOutputAppendix = turnFormatLockVision
+  let visionOutputAppendix = turnFormatLockVision
     ? `${turnFormatLockVision}\n\n${outputAppendix}`
     : outputAppendix
+  if (params.discordStickerReactionsEnabled === true) {
+    visionOutputAppendix = `${visionOutputAppendix}\n\n${WECHAT_DISCORD_STICKER_REACT_APPENDIX}`
+  }
   const imageAppendixTitle = params.userImageIsScreenShare ? '【一起刷·屏幕画面附加要求】' : '【图片消息附加要求】'
   // 与纯文字链路一致：头像/记忆配图须先转成 data URL，否则站内相对路径会拖垮整次识图请求
   const visionPolicy = resolveApiVisionInput(cfg)
@@ -5058,9 +5069,13 @@ export async function requestStoryTimelineSummaryOnly(params: {
         `${identityAppendix}${genderAppendix}${calendarAppendix}`,
     },
   ]
+  console.info(
+    `[memory] 线下摘要单独请求 model=${cfg.modelId} stream=off max_tokens=5000`,
+  )
   const text = await openAiCompatibleChatLenient(cfg, messages, {
     temperature: 0.35,
     max_tokens: 5000,
+    stream: false,
   })
   if (!text.trim()) return undefined
   const parsed = parseUnifiedMemorySummaryWithLinkedModelOutput(text)
@@ -5068,6 +5083,11 @@ export async function requestStoryTimelineSummaryOnly(params: {
   if (!delta || !hasTimelineDeltaContent(delta)) {
     // 兼容：整段只有 [TIMELINE] 无 PRIMARY
     delta = parseTimelineMarkupFromBlock(text) ?? delta
+  }
+  if (!delta || !hasTimelineDeltaContent(delta)) {
+    console.warn(
+      `[memory] 线下摘要单独请求已返回但未解析到有效 TIMELINE（约 ${text.trim().length} 字）· model=${cfg.modelId}`,
+    )
   }
   return delta && hasTimelineDeltaContent(delta) ? delta : undefined
 }
@@ -6091,6 +6111,8 @@ export function buildWeChatGroupMultiSpeakerSystem(params: {
   heartWhisperSyncEnabled?: boolean
   voiceSynthToneTokensEnabled?: boolean
   voiceSynthEmotionEnabled?: boolean
+  /** Discord 主题：注入贴纸反应协议 */
+  discordStickerReactionsEnabled?: boolean
 }): string {
   const isLumi = params.promptMode === 'lumi-assistant'
   const archiveInject = resolveWorldbookLoreInjection({
@@ -6191,7 +6213,7 @@ export function buildWeChatGroupMultiSpeakerSystem(params: {
   const recallGuide = isLumi
     ? `【撤回】仅在明显误发时可极少使用输出协议中的撤回格式；禁止用于恋爱拉扯或虚构剧情。`
     : WECHAT_CHARACTER_RECALL_GUIDE
-  const outputAppendix = isLumi
+  const outputAppendixBase = isLumi
     ? WECHAT_LUMI_ASSISTANT_OUTPUT_APPENDIX
     : buildWechatOutputProtocolAppendix(
         params.includeThinkingChain === true,
@@ -6208,6 +6230,10 @@ export function buildWeChatGroupMultiSpeakerSystem(params: {
           emotion: params.voiceSynthEmotionEnabled === true,
         },
       )
+  const outputAppendix =
+    params.discordStickerReactionsEnabled === true
+      ? `${outputAppendixBase}\n\n${WECHAT_DISCORD_STICKER_REACT_APPENDIX}`
+      : outputAppendixBase
 
   if (isLumi) {
     return `${LUMI_ASSISTANT_SYSTEM_PROMPT}\n\n${loreLead}${core}${groupUnsum}${offline}${bias}${time}${playerScheduleBlock}\n${params.playerSection}${recallGuide ? `\n\n${recallGuide}` : ''}\n\n${outputAppendix}${danmakuInstr ? `\n\n${danmakuInstr}` : ''}\n\n${stickerCat}`
@@ -6270,6 +6296,47 @@ function coerceGroupMultiSpeakerToBotIfTextClaimsRole(
     return { characterId: bot, text }
   }
   return { characterId, text }
+}
+
+/**
+ * 群聊 SPEAKER 昵称→角色 ID 映射。
+ * 优先级：本群昵称 > 微信昵称 > 人设名；高优先级已占用的 key 不可被低优先级覆盖，
+ * 避免「A 人设名 = B 群昵称」时模型写 <<SPEAKER:群昵称>> 被解析成对方 ID（A/B 对调）。
+ */
+export function buildGroupSpeakerNickToId(
+  members: Array<{
+    charId: string
+    groupNickname?: string | null
+    wechatNickname?: string | null
+    name?: string | null
+  }>,
+): Map<string, string> {
+  const nickToId = new Map<string, string>()
+  const occupiedLower = new Map<string, string>()
+
+  const trySet = (rawKey: string | null | undefined, charId: string): boolean => {
+    const key = String(rawKey ?? '').trim()
+    const cid = charId.trim()
+    if (!key || !cid) return false
+    const lower = key.toLowerCase()
+    const existing = occupiedLower.get(lower)
+    if (existing && existing !== cid) return false
+    if (existing === cid && nickToId.has(key)) return true
+    nickToId.set(key, cid)
+    occupiedLower.set(lower, cid)
+    return true
+  }
+
+  for (const m of members) {
+    trySet(m.groupNickname, m.charId)
+  }
+  for (const m of members) {
+    trySet(m.wechatNickname, m.charId)
+  }
+  for (const m of members) {
+    trySet(m.name, m.charId)
+  }
+  return nickToId
 }
 
 function resolveGroupSpeakerId(
@@ -6353,7 +6420,16 @@ export function parseWeChatGroupMultiSpeakerModelText(
   const allowed = options.allowedCharIds
   const metaAllowed = new Set(allowed)
   metaAllowed.add(WECHAT_GROUP_USER_CHAR_ID)
+  /** 仅作「整轮无任何 SPEAKER 可解析」时的最后兜底；单行错标不再挂到首名成员 */
   const fallbackId = [...allowed][0] || ''
+
+  const lastBubbleCharacterId = (): string | null => {
+    for (let i = orderedItems.length - 1; i >= 0; i -= 1) {
+      const it = orderedItems[i]
+      if (it?.kind === 'bubble' && it.characterId.trim()) return it.characterId.trim()
+    }
+    return null
+  }
 
   const pushBubble = (characterId: string, text: string) => {
     const t0 = text.trim()
@@ -6434,14 +6510,23 @@ export function parseWeChatGroupMultiSpeakerModelText(
       const rawId = String(m[1] ?? '').trim()
       const text = String(m[2] ?? '').trim()
       const resolved = resolveGroupSpeakerId(rawId, allowed, options.nickToId)
-      const id = resolved ?? fallbackId
-      if (!resolved && rawId.trim()) {
-        logConsole(
-          'ai',
-          `[group-multi] SPEAKER 无法解析为列表内角色ID，已回退：raw="${rawId.slice(0, 96)}"`,
-        )
+      if (!resolved) {
+        const contId = lastBubbleCharacterId()
+        if (contId && text) {
+          logConsole(
+            'ai',
+            `[group-multi] SPEAKER 无法解析，续挂上一人：raw="${rawId.slice(0, 96)}" → ${contId}`,
+          )
+          pushBubble(contId, text)
+        } else {
+          logConsole(
+            'ai',
+            `[group-multi] SPEAKER 无法解析且无上一人可续，已丢弃：raw="${rawId.slice(0, 96)}"`,
+          )
+        }
+        continue
       }
-      if (text) pushBubble(id, text)
+      if (text) pushBubble(resolved, text)
       continue
     }
     const lastOrd = orderedItems[orderedItems.length - 1]
@@ -6456,11 +6541,16 @@ export function parseWeChatGroupMultiSpeakerModelText(
         pushBubble(nickPick.characterId, nickPick.body)
         continue
       }
-      // 不再把无 <<SPEAKER>> 的尾行合并进上一条气泡正文，避免缺标时整段错挂上一角色头像。
+      // 无 <<SPEAKER>> 的续行并进上一说话人（同人多行裸续约定）。
       pushBubble(lastOrd.characterId, line)
       continue
-    } else if (fallbackId && line) {
-      pushBubble(fallbackId, line)
+    } else if (line) {
+      const nickPick = tryResolveGroupSpeakerFromNicknameColonLead(line, allowed, options.nickToId)
+      if (nickPick) {
+        pushBubble(nickPick.characterId, nickPick.body)
+        continue
+      }
+      logConsole('ai', `[group-multi] 无 SPEAKER 且无上一人，已丢弃裸行：${line.slice(0, 96)}`)
     }
   }
 
@@ -6479,6 +6569,18 @@ export function parseWeChatGroupMultiSpeakerModelText(
     }
     const plain = parseWeChatPeerReplyWithThinking(normalized)
     const id = fallbackId
+    if (!id) {
+      logWeChatAiReplyDebug('group-multi', normalized, [])
+      return {
+        orderedItems: [],
+        segments: [],
+        thinking: plain.thinking ?? thinking,
+        danmakuLines: plain.danmakuLines?.length ? plain.danmakuLines : danmakuLines,
+        worldBookPatches: wbPatches,
+        worldBookEpilogueJudged: worldBookEpilogueJudged || plain.worldBookEpilogueJudged === true,
+        groupHeartWhisperEntries: inlineGroupHeartWhisper ?? plain.groupHeartWhisperEntries,
+      }
+    }
     const oi: WeChatGroupMultiSpeakerOrderedItem[] = []
     for (const b of plain.bubbles) {
       const t0 = String(b ?? '').trim()

@@ -495,6 +495,66 @@
     .actions { margin-top: 0.75rem; }
     .actions .btn { width: 100%; }
 
+    .scope-bar {
+      display: flex;
+      gap: 0.35rem;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 0.05rem 0 0.15rem;
+      margin-bottom: 0.55rem;
+      scrollbar-width: none;
+    }
+    .scope-bar::-webkit-scrollbar { display: none; }
+    .scope-chip {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--muted);
+      font-family: var(--sans);
+      font-weight: 600;
+      font-size: 0.78rem;
+      padding: 0.42rem 0.72rem;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+      min-height: 36px;
+      flex: 0 0 auto;
+    }
+    .scope-chip.active {
+      background: var(--ink);
+      border-color: var(--ink);
+      color: #f4faf6;
+    }
+    .scope-chip.active[data-scope="all"] {
+      background: var(--best);
+      border-color: var(--best);
+    }
+
+    .usage-best-line {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--muted);
+      line-height: 1.35;
+      padding-top: 0.1rem;
+    }
+    .usage-best-line b { color: var(--best); font-weight: 700; }
+
+    .rank-scope-label {
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--best);
+      margin-bottom: 0.35rem;
+    }
+    .rank-mode-note {
+      margin: -0.15rem 0 0.55rem;
+      font-size: 0.78rem;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+
     /* 底部主导航 Tab */
     .tabbar {
       position: fixed;
@@ -555,7 +615,7 @@
 <body>
   <div class="app">
     <div class="top">
-      <div class="kicker">CNY · Tab 编辑</div>
+      <div class="kicker">CNY · 可分项对比</div>
       <h1>按量 vs 按次</h1>
       <div class="credit-box">
         <div class="credit-badges">
@@ -571,7 +631,7 @@
       <div class="verdict-main">
         <div class="lab">结论</div>
         <div class="title" id="vMainTitle">—</div>
-        <div class="meta" id="vMainMeta">在下方 Tab 里分别编辑调用和费率</div>
+        <div class="meta" id="vMainMeta">合计结论在上方；到「排名」可分别查看每个调用的费率榜</div>
       </div>
       <div class="verdict-pair">
         <div class="mini-card vol">
@@ -599,7 +659,7 @@
           </div>
           <div class="usage-list" id="usageList"></div>
           <div class="hint">
-            结算 <b>人民币 ¥</b><br />
+            结算 <b>人民币 ¥</b> · 每条调用可单独比价，不必合成一段连续消费<br />
             <span id="usageSummary">—</span>
           </div>
         </div>
@@ -636,11 +696,14 @@
           <div class="col-head">
             <h2>方案排名</h2>
           </div>
+          <div class="rank-scope-label" id="rankScopeLabel">选择调用方案</div>
+          <div class="scope-bar" id="rankScopeBar" role="tablist" aria-label="选择调用方案查看排名"></div>
+          <p class="rank-mode-note" id="rankModeNote">调用清单会自动保存并实时计算；点下方某个调用，即可单独看它的费率排名。</p>
           <div class="rank-list" id="rankList"></div>
           <div class="actions">
             <button class="btn ghost" type="button" id="resetPresets">恢复示例</button>
           </div>
-          <div class="hint">按量 = Σ(输入/1e6×输入价 + 输出/1e6×输出价)；按次 = 单价 × 次数。数据保存在本机。</div>
+          <div class="hint">按量 = 输入/1e6×输入价 + 输出/1e6×输出价；按次 = 单价 × 次数。切换调用互不影响，不必合成连续消费。数据保存在本机。</div>
         </div>
       </section>
     </div>
@@ -693,7 +756,7 @@
   </nav>
 
   <script>
-    const STORAGE_KEY = "billing-mode-compare-cny-v3";
+    const STORAGE_KEY = "billing-mode-compare-cny-v4";
     const NOTICE_KEY = "billing-mode-notice-accepted-v1";
 
     const PRESETS = {
@@ -718,6 +781,8 @@
       volume: structuredClone(PRESETS.volume),
       perCall: structuredClone(PRESETS.perCall),
       mainTab: "usage",
+      /** "all" | usageId — 默认第一条调用，可在排名页切换 */
+      rankScope: PRESETS.usages[0].id,
     };
 
     const $ = (id) => document.getElementById(id);
@@ -727,6 +792,8 @@
       volPlans: $("volPlans"),
       callPlans: $("callPlans"),
       rankList: $("rankList"),
+      rankScopeBar: $("rankScopeBar"),
+      rankModeNote: $("rankModeNote"),
       vMainTitle: $("vMainTitle"),
       vMainMeta: $("vMainMeta"),
       vVolTitle: $("vVolTitle"),
@@ -764,12 +831,15 @@
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) {
           // 兼容上一版存储
-          const old = localStorage.getItem("billing-mode-compare-cny-v2");
-          if (old) {
+          for (const key of ["billing-mode-compare-cny-v3", "billing-mode-compare-cny-v2"]) {
+            const old = localStorage.getItem(key);
+            if (!old) continue;
             const data = JSON.parse(old);
             if (Array.isArray(data.usages) && data.usages.length) state.usages = data.usages;
             if (Array.isArray(data.volume)) state.volume = data.volume;
             if (Array.isArray(data.perCall)) state.perCall = data.perCall;
+            if (["usage", "vol", "call", "rank"].includes(data.mainTab)) state.mainTab = data.mainTab;
+            break;
           }
           return;
         }
@@ -778,6 +848,12 @@
         if (Array.isArray(data.volume)) state.volume = data.volume;
         if (Array.isArray(data.perCall)) state.perCall = data.perCall;
         if (["usage", "vol", "call", "rank"].includes(data.mainTab)) state.mainTab = data.mainTab;
+        if (data.rankScope === "all" || state.usages.some((u) => u.id === data.rankScope)) {
+          state.rankScope = data.rankScope;
+        } else if (state.usages[0]) {
+          // 旧版「分项」或失效 id → 默认落在第一条调用
+          state.rankScope = state.usages[0].id;
+        }
       } catch (_) {}
     }
 
@@ -787,7 +863,19 @@
         volume: state.volume,
         perCall: state.perCall,
         mainTab: state.mainTab,
+        rankScope: state.rankScope,
       }));
+    }
+
+    function defaultUsageScope() {
+      return state.usages[0]?.id || "all";
+    }
+
+    function normalizeScope() {
+      if (state.rankScope === "all") return;
+      if (!state.usages.some((u) => u.id === state.rankScope)) {
+        state.rankScope = defaultUsageScope();
+      }
     }
 
     function usageStats() {
@@ -803,6 +891,14 @@
       return { totalCalls, totalIn, totalOut, rows: state.usages.length };
     }
 
+    function usageCalls(u) {
+      return Math.max(1, Math.floor(num(u.repeat, 1)));
+    }
+    function usageLabel(u, idx) {
+      const name = (u.label || "").trim();
+      return name || `第 ${idx + 1} 次调用`;
+    }
+
     function costVolumeOnce(plan, inTok, outTok) {
       return (inTok / 1e6) * num(plan.inPerM) + (outTok / 1e6) * num(plan.outPerM);
     }
@@ -810,41 +906,66 @@
       return num(plan.pricePerCall);
     }
 
+    function costVolumeForUsage(plan, u) {
+      return costVolumeOnce(plan, Math.max(0, num(u.inTokens)), Math.max(0, num(u.outTokens))) * usageCalls(u);
+    }
+    function costPerCallForUsage(plan, u) {
+      return costPerCallOnce(plan) * usageCalls(u);
+    }
+
     function totalForVolume(plan) {
-      let total = 0;
-      state.usages.forEach((u) => {
-        const repeat = Math.max(1, Math.floor(num(u.repeat, 1)));
-        total += costVolumeOnce(plan, Math.max(0, num(u.inTokens)), Math.max(0, num(u.outTokens))) * repeat;
-      });
-      return total;
+      return state.usages.reduce((sum, u) => sum + costVolumeForUsage(plan, u), 0);
     }
     function totalForPerCall(plan) {
-      let total = 0;
-      state.usages.forEach((u) => {
-        const repeat = Math.max(1, Math.floor(num(u.repeat, 1)));
-        total += costPerCallOnce(plan) * repeat;
-      });
-      return total;
+      return state.usages.reduce((sum, u) => sum + costPerCallForUsage(plan, u), 0);
+    }
+
+    /** scope: "all" | usage object */
+    function rowsForScope(scope) {
+      const rows = [];
+      if (scope === "all") {
+        const { totalCalls } = usageStats();
+        state.volume.forEach((p) => {
+          const total = totalForVolume(p);
+          rows.push({
+            id: p.id, name: p.name, mode: "volume", modeLabel: "按量",
+            avg: totalCalls > 0 ? total / totalCalls : 0, total,
+          });
+        });
+        state.perCall.forEach((p) => {
+          const total = totalForPerCall(p);
+          rows.push({
+            id: p.id, name: p.name, mode: "perCall", modeLabel: "按次",
+            avg: totalCalls > 0 ? total / totalCalls : 0, total,
+          });
+        });
+      } else {
+        const calls = usageCalls(scope);
+        state.volume.forEach((p) => {
+          const total = costVolumeForUsage(p, scope);
+          rows.push({
+            id: p.id, name: p.name, mode: "volume", modeLabel: "按量",
+            avg: calls > 0 ? total / calls : 0, total,
+          });
+        });
+        state.perCall.forEach((p) => {
+          const total = costPerCallForUsage(p, scope);
+          rows.push({
+            id: p.id, name: p.name, mode: "perCall", modeLabel: "按次",
+            avg: calls > 0 ? total / calls : 0, total,
+          });
+        });
+      }
+      return rows.sort((a, b) => a.total - b.total);
     }
 
     function allRows() {
-      const { totalCalls } = usageStats();
-      const rows = [];
-      state.volume.forEach((p) => {
-        const total = totalForVolume(p);
-        rows.push({
-          id: p.id, name: p.name, mode: "volume", modeLabel: "按量",
-          avg: totalCalls > 0 ? total / totalCalls : 0, total,
-        });
-      });
-      state.perCall.forEach((p) => {
-        const total = totalForPerCall(p);
-        rows.push({
-          id: p.id, name: p.name, mode: "perCall", modeLabel: "按次",
-          avg: totalCalls > 0 ? total / totalCalls : 0, total,
-        });
-      });
-      return rows.sort((a, b) => a.total - b.total);
+      return rowsForScope("all");
+    }
+
+    function bestForUsage(u) {
+      const rows = rowsForScope(u);
+      return rows[0] || null;
     }
 
     function setMainTab(tab, scrollPage = true) {
@@ -896,6 +1017,13 @@
             </label>
           </div>
         `;
+        const best = bestForUsage(u);
+        if (best) {
+          const line = document.createElement("div");
+          line.className = "usage-best-line";
+          line.innerHTML = `本条最优：<b>${esc(best.name)}</b>（${best.modeLabel}）· ${money(best.total)} · 均次 ${money(best.avg)}`;
+          card.appendChild(line);
+        }
         card.querySelectorAll("[data-k]").forEach((input) => {
           const apply = () => {
             const key = input.getAttribute("data-k");
@@ -911,6 +1039,7 @@
         if (!del.disabled) {
           del.addEventListener("click", () => {
             state.usages.splice(idx, 1);
+            normalizeScope();
             render();
           });
         }
@@ -918,7 +1047,7 @@
       });
       const s = usageStats();
       el.usageSummary.textContent =
-        `共 ${s.rows} 种 · 合计 ${s.totalCalls} 次 · 输入 ${s.totalIn.toLocaleString()} / 输出 ${s.totalOut.toLocaleString()} tokens`;
+        `共 ${s.rows} 种 · 合计 ${s.totalCalls} 次 · 输入 ${s.totalIn.toLocaleString()} / 输出 ${s.totalOut.toLocaleString()} tokens · 可在「排名」里分项对比`;
     }
 
     function renderPlans(bestId) {
@@ -1026,10 +1155,49 @@
       el.vMainMeta.textContent = mainMeta;
     }
 
-    function renderRank(rows) {
-      el.rankList.innerHTML = "";
+    function renderRankScopeBar() {
+      normalizeScope();
+      const chips = [
+        ...state.usages.map((u, idx) => ({ id: u.id, label: usageLabel(u, idx) })),
+        { id: "all", label: "全部合计" },
+      ];
+      el.rankScopeBar.innerHTML = "";
+      chips.forEach((c) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "scope-chip" + (state.rankScope === c.id ? " active" : "");
+        btn.dataset.scope = c.id;
+        btn.textContent = c.label;
+        btn.setAttribute("aria-selected", state.rankScope === c.id ? "true" : "false");
+        btn.addEventListener("click", () => {
+          state.rankScope = c.id;
+          render(false);
+        });
+        el.rankScopeBar.appendChild(btn);
+      });
+
+      if (state.rankScope === "all") {
+        const s = usageStats();
+        el.rankModeNote.textContent =
+          `当前按全部 ${s.rows} 种调用合计（共 ${s.totalCalls} 次）算费率排名。点上方某个调用名可只看那一条。`;
+      } else {
+        const idx = state.usages.findIndex((u) => u.id === state.rankScope);
+        const u = state.usages[idx];
+        if (!u) {
+          el.rankModeNote.textContent = "请选择一个调用方案查看排名。";
+          return;
+        }
+        const calls = usageCalls(u);
+        const inTok = Math.max(0, num(u.inTokens));
+        const outTok = Math.max(0, num(u.outTokens));
+        el.rankModeNote.textContent =
+          `当前以「${usageLabel(u, idx)}」单独排名 · 输入 ${inTok.toLocaleString()} / 输出 ${outTok.toLocaleString()} · ×${calls}。修改调用后会自动重算。`;
+      }
+    }
+
+    function appendRankCards(container, rows) {
       if (!rows.length) {
-        el.rankList.innerHTML = '<div class="empty">暂无方案，先去「按量 / 按次」添加。</div>';
+        container.innerHTML = '<div class="empty">暂无方案，先去「按量 / 按次」添加。</div>';
         return;
       }
       const max = Math.max(...rows.map((r) => r.total));
@@ -1052,8 +1220,24 @@
           </div>
           <div class="bar ${r.mode === "volume" ? "vol" : "call"}"><i style="width:${pct.toFixed(1)}%"></i></div>
         `;
-        el.rankList.appendChild(card);
+        container.appendChild(card);
       });
+    }
+
+    function renderRank() {
+      renderRankScopeBar();
+      el.rankList.innerHTML = "";
+
+      if (!state.usages.length) {
+        el.rankList.innerHTML = '<div class="empty">请先在「调用」里追加至少一条用量。</div>';
+        return;
+      }
+
+      const scope =
+        state.rankScope === "all"
+          ? "all"
+          : state.usages.find((u) => u.id === state.rankScope) || "all";
+      appendRankCards(el.rankList, rowsForScope(scope));
     }
 
     let focusSnapshot = null;
@@ -1086,12 +1270,13 @@
 
     function render(resetFocus = true) {
       if (!resetFocus) focusSnapshot = captureFocus();
+      normalizeScope();
       const rows = allRows();
       const bestId = rows[0]?.id || null;
       renderUsages();
       renderVerdict(rows);
       renderPlans(bestId);
-      renderRank(rows);
+      renderRank();
       setMainTab(state.mainTab, false);
       save();
       if (!resetFocus) requestAnimationFrame(() => restoreFocus(focusSnapshot));
@@ -1103,13 +1288,15 @@
 
     $("addUsage").addEventListener("click", () => {
       const last = state.usages[state.usages.length - 1];
-      state.usages.push({
+      const next = {
         id: uid("u"),
         label: "",
         inTokens: last ? last.inTokens : 2000,
         outTokens: last ? last.outTokens : 800,
         repeat: 1,
-      });
+      };
+      state.usages.push(next);
+      state.rankScope = next.id;
       setMainTab("usage", false);
       render();
       el.usageList.lastElementChild?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -1117,6 +1304,7 @@
     $("clearUsages").addEventListener("click", () => {
       if (!confirm("清空调用清单，只留一次？")) return;
       state.usages = [{ id: uid("u"), label: "", inTokens: 2000, outTokens: 800, repeat: 1 }];
+      state.rankScope = state.usages[0].id;
       render();
     });
     $("addVol").addEventListener("click", () => {
@@ -1134,6 +1322,7 @@
       state.usages = structuredClone(PRESETS.usages);
       state.volume = structuredClone(PRESETS.volume);
       state.perCall = structuredClone(PRESETS.perCall);
+      state.rankScope = state.usages[0].id;
       render();
     });
 

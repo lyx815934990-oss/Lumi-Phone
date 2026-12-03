@@ -958,6 +958,11 @@ function formatGapHintFromMs(gapMs: number): string {
   return '几乎刚发生 / 连着聊'
 }
 
+/** 短间隔：连着聊级别，禁止「刚去倒水」式报备 */
+const ONLINE_CHAT_GAP_CONTINUOUS_MS = 3 * 60_000
+/** 明显空档：才可轻提「隔了会儿」，仍禁琐碎离线流水账 */
+const ONLINE_CHAT_GAP_NOTABLE_MS = 15 * 60_000
+
 function resolveMessageStoryOrClockMs(m: WeChatChatMessage): number {
   const storyMs = parseStoryAnchorLabelToMs(m.storyTimeLabel)
   if (storyMs != null) return storyMs
@@ -968,6 +973,10 @@ function resolveMessageStoryOrClockMs(m: WeChatChatMessage): number {
 function formatMessageTimeLabel(m: WeChatChatMessage): string {
   return m.storyTimeLabel?.trim() || formatWechatUnsummarizedLineTime(m)
 }
+
+/** 禁句：短空档里编造琐碎「刚去干了啥」当延迟借口 */
+const ONLINE_CHAT_NO_TRIVIAL_AWAY_REPORT =
+  '**禁止**为解释「隔了多久才回」编造琐碎离线事由（如「刚倒水」「刚发呆」「刚整理书桌」「刚去上厕所」等），也**禁止**每轮开场例行报备自己刚在干嘛。'
 
 /**
  * 线上私聊：对照「当前剧情现在」与最近用户/对方消息，明示双方未回复间隔。
@@ -1020,25 +1029,46 @@ export async function buildLastOnlineChatContinuityNote(params: {
     }
 
     if (latest.type === 'player' && lastUser) {
-      const wait = formatGapHintFromMs(nowMs - resolveMessageStoryOrClockMs(lastUser))
-      lines.push(
-        `- **待回复**：最新消息来自用户；若距「现在」已明显过去（本轮约 ${wait}），须体现你刚看到/隔了一会儿才回，**禁止**装作秒回或不知用户等了多久。`,
-      )
-    } else if (latest.type === 'character' && lastChar && lastUser) {
-      const userAfterChar =
-        resolveMessageStoryOrClockMs(lastUser) > resolveMessageStoryOrClockMs(lastChar)
-      if (userAfterChar) {
-        const gap = formatGapHintFromMs(
-          resolveMessageStoryOrClockMs(lastUser) - resolveMessageStoryOrClockMs(lastChar),
-        )
+      const waitMs = Math.max(0, nowMs - resolveMessageStoryOrClockMs(lastUser))
+      const wait = formatGapHintFromMs(waitMs)
+      if (waitMs < ONLINE_CHAT_GAP_CONTINUOUS_MS) {
         lines.push(
-          `- **用户回你间隔**：用户在你上一条之后隔了约 ${gap} 才发来；可自然接这个间隔（忙完才回/隔了会儿），勿当成无缝连聊。`,
+          `- **待回复**：最新消息来自用户；本轮约 ${wait}——**按连着聊直接接话**，勿提「刚看到/隔了会儿才回」，${ONLINE_CHAT_NO_TRIVIAL_AWAY_REPORT}`,
         )
+      } else if (waitMs < ONLINE_CHAT_GAP_NOTABLE_MS) {
+        lines.push(
+          `- **待回复**：最新消息来自用户；本轮约 ${wait}——仍按正常接话即可；语气可略松一点，但**不必**交代自己刚才去哪了，${ONLINE_CHAT_NO_TRIVIAL_AWAY_REPORT}`,
+        )
+      } else {
+        lines.push(
+          `- **待回复**：最新消息来自用户；距「现在」已明显过去（本轮约 ${wait}）——可在语气上自然带过「隔了会儿才看到」，**禁止**装作秒回或不知用户等了多久；若提延迟，一笔带过即可，${ONLINE_CHAT_NO_TRIVIAL_AWAY_REPORT}`,
+        )
+      }
+    } else if (latest.type === 'character' && lastChar && lastUser) {
+      const userMs = resolveMessageStoryOrClockMs(lastUser)
+      const charMs = resolveMessageStoryOrClockMs(lastChar)
+      if (userMs > charMs) {
+        const gapMs = Math.max(0, userMs - charMs)
+        const gap = formatGapHintFromMs(gapMs)
+        if (gapMs < ONLINE_CHAT_GAP_CONTINUOUS_MS) {
+          lines.push(
+            `- **用户回你间隔**：约 ${gap}——当连着聊，直接接话题；勿点破对方「隔了多久才回」，${ONLINE_CHAT_NO_TRIVIAL_AWAY_REPORT}`,
+          )
+        } else if (gapMs < ONLINE_CHAT_GAP_NOTABLE_MS) {
+          lines.push(
+            `- **用户回你间隔**：用户在你上一条之后隔了约 ${gap} 才发来——可正常接话，**不必**追问对方刚才干嘛，也**禁止**借机自报琐碎行踪。`,
+          )
+        } else {
+          lines.push(
+            `- **用户回你间隔**：用户在你上一条之后隔了约 ${gap} 才发来——可按空档自然接（语气略像「隔了会儿又聊」），勿当成无缝连聊；仍${ONLINE_CHAT_NO_TRIVIAL_AWAY_REPORT}`,
+          )
+        }
       }
     }
 
     lines.push(
-      `- 须按真实间隔理解（刚分别不久 / 已过数小时 / 隔日再聊等）；**禁止**装作不知刚线下见过，也**禁止**把数小时前的作息当「此刻刚醒」。`,
+      `- 间隔只用于理解时序（连着聊 / 过了很久 / 隔日再聊等）；**禁止**装作不知刚线下见过，也**禁止**把数小时前的作息当「此刻刚醒」。` +
+        `短空档默认无缝接话，勿用琐事报备填空白。`,
     )
     return lines.join('\n')
   } catch {

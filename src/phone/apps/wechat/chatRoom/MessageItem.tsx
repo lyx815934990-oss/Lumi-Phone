@@ -10,6 +10,8 @@ export type MessageItemShellProps = {
   isHighlighted: boolean
   isRecallAnimating: boolean
   isSelected: boolean
+  /** 长按功能面板打开时：抬升 z-index + 1.04 缩放，压在模糊背景之上 */
+  isActionFocused?: boolean
   showAvatarColumnSelf: boolean
   showAvatarColumnOther: boolean
   otherAnimated?: boolean
@@ -31,6 +33,7 @@ function MessageItemShellInner({
   isHighlighted,
   isRecallAnimating,
   isSelected,
+  isActionFocused = false,
   bubbleCluster,
   children,
   onToggleSelect,
@@ -40,6 +43,17 @@ function MessageItemShellInner({
 
   const hiCls = isHighlighted ? 'rounded-[8px] bg-black/5 transition-colors duration-300' : ''
   const recallAnimCls = isRecallAnimating ? 'animate-[wxRecallShake_420ms_ease-in-out]' : ''
+  const focusStyle = isActionFocused
+    ? ({
+        position: 'relative',
+        zIndex: 1185,
+        transform: 'scale(1.04)',
+        transformOrigin: 'center center',
+        transition: 'transform 280ms cubic-bezier(0.34, 1.4, 0.64, 1)',
+      } as const)
+    : ({
+        transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+      } as const)
 
   if (!isMultiSelectMode) {
     return (
@@ -47,6 +61,8 @@ function MessageItemShellInner({
         className={`wx-chat-msg-row ${gap} ${hiCls} ${recallAnimCls}`}
         data-wx-msg-id={messageId}
         data-wx-bubble-cluster={bubbleCluster}
+        data-wx-action-focus={isActionFocused ? '1' : undefined}
+        style={focusStyle}
       >
         {children}
       </div>
@@ -59,6 +75,8 @@ function MessageItemShellInner({
       data-wx-msg-id={messageId}
       data-wx-bubble-cluster={bubbleCluster}
       data-wx-selected={isSelected ? 'true' : undefined}
+      data-wx-action-focus={isActionFocused ? '1' : undefined}
+      style={focusStyle}
       onClickCapture={(e) => {
         e.stopPropagation()
         onToggleSelect?.()
@@ -77,6 +95,7 @@ function messageItemShellEqual(a: MessageItemShellProps, b: MessageItemShellProp
     a.isHighlighted === b.isHighlighted &&
     a.isRecallAnimating === b.isRecallAnimating &&
     a.isSelected === b.isSelected &&
+    a.isActionFocused === b.isActionFocused &&
     a.showAvatarColumnSelf === b.showAvatarColumnSelf &&
     a.showAvatarColumnOther === b.showAvatarColumnOther &&
     a.otherAnimated === b.otherAnimated &&

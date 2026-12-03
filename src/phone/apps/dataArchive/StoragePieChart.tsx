@@ -45,6 +45,8 @@ export function StoragePieChart({
   indexedDbOutsideRingBytes = 0,
   tokenSummary,
   rebuildableCacheBytes = 0,
+  onSegmentClick,
+  isSegmentBrowsable,
 }: {
   variant?: StoragePieVariant
   segments: StorageSegment[]
@@ -58,6 +60,9 @@ export function StoragePieChart({
   tokenSummary?: { count: number } | null
   /** 听一听 / TTS 等可重建缓存，不进环图、不进可打包 */
   rebuildableCacheBytes?: number
+  /** 点击分项（字体等可清理类） */
+  onSegmentClick?: (segmentName: string) => void
+  isSegmentBrowsable?: (segmentName: string) => boolean
 }) {
   const cx = 100
   const cy = 100
@@ -192,25 +197,52 @@ export function StoragePieChart({
       ) : null}
 
       <ul className="mt-4 w-full max-w-[320px] space-y-2 px-1">
-        {segments.slice(0, 10).map((s, i) => (
-          <li key={`${s.name}-${i}`} className="flex items-center justify-between gap-2 text-[12px]">
-            <span className="flex min-w-0 items-center gap-2">
-              <span
-                className="size-2 shrink-0 rounded-full"
-                style={{ background: sliceColor(Math.min(i, ringSegs.length - 1), Math.max(ringSegs.length, 1)) }}
-              />
-              <span className="truncate font-medium" style={{ color: PLATINUM.ink }}>
-                {s.name}
+        {segments.slice(0, 12).map((s, i) => {
+          const browsable = Boolean(isSegmentBrowsable?.(s.name) && onSegmentClick)
+          const row = (
+            <>
+              <span className="flex min-w-0 items-center gap-2">
+                <span
+                  className="size-2 shrink-0 rounded-full"
+                  style={{ background: sliceColor(Math.min(i, ringSegs.length - 1), Math.max(ringSegs.length, 1)) }}
+                />
+                <span className="truncate font-medium" style={{ color: PLATINUM.ink }}>
+                  {s.name}
+                </span>
+                {browsable ? (
+                  <span
+                    className="shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-medium"
+                    style={{ background: 'rgba(197,168,128,0.18)', color: PLATINUM.gold }}
+                  >
+                    可清理
+                  </span>
+                ) : null}
               </span>
-            </span>
-            <span className="shrink-0 tabular-nums" style={{ color: PLATINUM.ash }}>
-              {formatBytes(s.size)}
-            </span>
-          </li>
-        ))}
-        {segments.length > 10 ? (
+              <span className="shrink-0 tabular-nums" style={{ color: PLATINUM.ash }}>
+                {formatBytes(s.size)}
+              </span>
+            </>
+          )
+          return (
+            <li key={`${s.name}-${i}`}>
+              {browsable ? (
+                <button
+                  type="button"
+                  onClick={() => onSegmentClick?.(s.name)}
+                  className="flex w-full items-center justify-between gap-2 rounded-lg px-1 py-1 text-left text-[12px] active:opacity-80"
+                  style={{ background: 'transparent' }}
+                >
+                  {row}
+                </button>
+              ) : (
+                <div className="flex items-center justify-between gap-2 px-1 py-1 text-[12px]">{row}</div>
+              )}
+            </li>
+          )
+        })}
+        {segments.length > 12 ? (
           <li className="text-center text-[11px]" style={{ color: PLATINUM.ash }}>
-            +{segments.length - 10} 项…
+            +{segments.length - 12} 项…
           </li>
         ) : null}
       </ul>
@@ -236,14 +268,25 @@ export function StoragePieChart({
       ) : null}
 
       {rebuildableCacheBytes > 0 ? (
-        <p className="mt-3 max-w-[320px] px-2 text-center text-[10px] leading-relaxed" style={{ color: PLATINUM.ash }}>
-          可重建缓存 {formatBytes(rebuildableCacheBytes)}（听一听接口、语音合成等），不计入上方数字。点「压缩本机数据」可清掉。
-        </p>
+        onSegmentClick ? (
+          <button
+            type="button"
+            onClick={() => onSegmentClick('可重建缓存（听一听 / TTS 等）')}
+            className="mt-3 max-w-[320px] rounded-xl border px-3 py-2 text-center text-[10px] leading-relaxed active:opacity-80"
+            style={{ borderColor: PLATINUM.line, color: PLATINUM.ash, background: 'rgba(255,255,255,0.4)' }}
+          >
+            可重建缓存 {formatBytes(rebuildableCacheBytes)}（听一听 / TTS 等）· 点此勾选删除
+          </button>
+        ) : (
+          <p className="mt-3 max-w-[320px] px-2 text-center text-[10px] leading-relaxed" style={{ color: PLATINUM.ash }}>
+            可重建缓存 {formatBytes(rebuildableCacheBytes)}（听一听接口、语音合成等），不计入上方数字。点「清理本机冗余缓存」可清掉。
+          </p>
+        )
       ) : null}
 
       {variant === 'merged' ? (
         <p className="mt-3 max-w-[320px] px-2 text-center text-[10px] leading-relaxed" style={{ color: PLATINUM.ash }}>
-          与导出 <span className="font-mono">.json</span> 主内容一致（不含浏览器离线缓存等）；环图为二者合并占比。
+          与导出 <span className="font-mono">.lumi</span> 主内容一致（不含浏览器离线缓存等）；环图为二者合并占比。
         </p>
       ) : null}
     </div>

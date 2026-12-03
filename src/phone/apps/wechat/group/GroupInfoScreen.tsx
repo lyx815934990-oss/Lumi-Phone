@@ -27,6 +27,7 @@ import {
   clampChatBackgroundBlur,
 } from '../wechatDefaultChatBackgrounds'
 import { resolvePublicImageUrl } from '../../../../publicAssetUrl'
+import { WxSwitch } from '../../../components/WxSwitch'
 
 function Cell({
   label,
@@ -77,35 +78,6 @@ function groupMemberGridLabels(
   return { primary, remarkSub }
 }
 
-function WxSwitch({
-  on,
-  onToggle,
-  disabled,
-}: {
-  on: boolean
-  onToggle: () => void
-  disabled?: boolean
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      disabled={disabled}
-      onClick={() => {
-        if (!disabled) onToggle()
-      }}
-      className={`relative h-8 w-[52px] shrink-0 rounded-full transition-colors duration-200 ${disabled ? 'cursor-not-allowed opacity-45' : ''}`}
-      style={{ backgroundColor: on ? '#111827' : '#D1D5DB' }}
-    >
-      <span
-        className="absolute top-1 h-6 w-6 rounded-full bg-white shadow-sm transition-[left] duration-200 ease-out"
-        style={{ left: on ? 26 : 4 }}
-        aria-hidden
-      />
-    </button>
-  )
-}
 
 export function GroupInfoScreen({
   groupId,
@@ -1154,6 +1126,8 @@ export function GroupInfoScreen({
             </div>
             <WxSwitch
               on={convSettings?.showGroupMemberNicknameInChat !== false}
+              onColor="#111827"
+              offColor="#D1D5DB"
               onToggle={() =>
                 void patchConvSettings({
                   showGroupMemberNicknameInChat: !(convSettings?.showGroupMemberNicknameInChat !== false),
@@ -1168,6 +1142,8 @@ export function GroupInfoScreen({
             </div>
             <WxSwitch
               on={!!convSettings?.showGroupRankBadgesInChat}
+              onColor="#111827"
+              offColor="#D1D5DB"
               onToggle={() =>
                 void patchConvSettings({
                   showGroupRankBadgesInChat: !convSettings?.showGroupRankBadgesInChat,
@@ -1184,6 +1160,8 @@ export function GroupInfoScreen({
             </div>
             <WxSwitch
               on={!!convSettings?.isDanmakuMode}
+              onColor="#111827"
+              offColor="#D1D5DB"
               onToggle={() =>
                 void patchConvSettings({
                   isDanmakuMode: !(convSettings?.isDanmakuMode ?? false),
@@ -1200,6 +1178,8 @@ export function GroupInfoScreen({
             </div>
             <WxSwitch
               on={convSettings?.heartWhisperSyncEnabled === true}
+              onColor="#111827"
+              offColor="#D1D5DB"
               onToggle={() =>
                 void patchConvSettings({
                   heartWhisperSyncEnabled: !(convSettings?.heartWhisperSyncEnabled === true),
@@ -1216,6 +1196,8 @@ export function GroupInfoScreen({
             </div>
             <WxSwitch
               on={convSettings?.innerOsSyncEnabled === true}
+              onColor="#111827"
+              offColor="#D1D5DB"
               onToggle={() =>
                 void patchConvSettings({
                   innerOsSyncEnabled: !(convSettings?.innerOsSyncEnabled === true),

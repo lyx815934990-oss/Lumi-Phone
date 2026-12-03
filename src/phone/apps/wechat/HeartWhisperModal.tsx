@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Sparkles, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
+import { ElasticCapsuleSwitch } from '../../components/ElasticCapsuleSwitch'
 import { Pressable } from '../../components/Pressable'
 import type { HeartWhisper } from './newFriendsPersona/types'
 
@@ -87,21 +88,17 @@ function WhisperSwitch({
   label: string
 }) {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
+    <ElasticCapsuleSwitch
+      checked={on}
+      onToggle={onToggle}
       aria-label={label}
-      onClick={onToggle}
-      className="relative h-7 w-[46px] shrink-0 rounded-full transition-colors duration-200"
-      style={{ backgroundColor: on ? '#1C1C1E' : '#d1d1d6' }}
-    >
-      <span
-        className="absolute top-0.5 h-6 w-6 rounded-full bg-white shadow-sm transition-[left] duration-200 ease-out"
-        style={{ left: on ? 20 : 2 }}
-        aria-hidden
-      />
-    </button>
+      width={46}
+      height={28}
+      thumbSize={24}
+      thumbInset={2}
+      onColor="#1C1C1E"
+      offColor="#d1d1d6"
+    />
   )
 }
 

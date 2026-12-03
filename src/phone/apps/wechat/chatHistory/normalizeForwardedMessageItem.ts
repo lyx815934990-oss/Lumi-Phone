@@ -8,22 +8,33 @@ import type {
 } from '../newFriendsPersona/types'
 import { messageContentSummary } from './buildChatHistoryPayload'
 
-function normalizeImages(raw: unknown): { base64: string; type: WeChatImageMime }[] | undefined {
+function normalizeImages(
+  raw: unknown,
+): { base64: string; type: WeChatImageMime; remoteUrl?: string }[] | undefined {
   if (!Array.isArray(raw)) return undefined
   const images = raw
     .filter((x) => x && typeof x === 'object')
     .map((x) => {
-      const it = x as { base64?: unknown; type?: unknown }
+      const it = x as { base64?: unknown; type?: unknown; remoteUrl?: unknown }
       const base64 = typeof it.base64 === 'string' ? it.base64 : ''
+      const remoteRaw = typeof it.remoteUrl === 'string' ? it.remoteUrl.trim() : ''
+      const remoteUrl =
+        remoteRaw &&
+        (/^https?:\/\//i.test(remoteRaw) ||
+          remoteRaw.startsWith('/') ||
+          /^data:image\//i.test(remoteRaw) ||
+          remoteRaw.startsWith('blob:'))
+          ? remoteRaw.slice(0, 4000)
+          : ''
       const type =
         it.type === 'image/jpeg' || it.type === 'image/png' || it.type === 'image/gif' || it.type === 'image/webp'
           ? it.type
           : null
-      if (!base64.trim() || !type) return null
+      if ((!base64.trim() && !remoteUrl) || !type) return null
       const clipped = base64.length > 14_000_000 ? base64.slice(0, 14_000_000) : base64
-      return { base64: clipped, type }
+      return remoteUrl ? { base64: clipped, type, remoteUrl } : { base64: clipped, type }
     })
-    .filter((x): x is { base64: string; type: WeChatImageMime } => !!x)
+    .filter((x): x is { base64: string; type: WeChatImageMime; remoteUrl?: string } => !!x)
   return images.length ? images.slice(0, 1) : undefined
 }
 

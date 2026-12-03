@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 
 import { loadResolvedApiConfig } from '../../api/loadResolvedApiConfig'
+import { ElasticCapsuleSwitch } from '../../../components/ElasticCapsuleSwitch'
 import { Pressable } from '../../../components/Pressable'
 import { FORUM } from '../forumTheme'
 import { bindCommentsToPost } from '../forumCommentsAi'
@@ -369,20 +370,19 @@ export function ForumGenerateSheet({
               开启后会带上故事时间轴摘要来写；仍按「网友脑补」改写，不复述私聊。
             </p>
           </div>
-          <span
-            className="relative h-6 w-11 shrink-0 rounded-full transition-colors"
-            style={{ backgroundColor: includeRecentPlot ? FORUM.accent : FORUM.bgAccent }}
-            aria-hidden
-          >
-            <span
-              className="absolute top-0.5 size-5 rounded-full transition-transform"
-              style={{
-                backgroundColor: FORUM.surface2,
-                left: includeRecentPlot ? 22 : 2,
-                boxShadow: '0 1px 2px rgba(0,0,0,0.12)',
-              }}
-            />
-          </span>
+          <ElasticCapsuleSwitch
+            checked={includeRecentPlot}
+            onChange={setIncludeRecentPlot}
+            disabled={busy}
+            aria-label="参考近期剧情"
+            width={44}
+            height={24}
+            thumbSize={20}
+            thumbInset={2}
+            onColor={FORUM.accent}
+            offColor={FORUM.bgAccent}
+            thumbColor={FORUM.surface2}
+          />
         </Pressable>
 
         <Pressable
@@ -403,20 +403,19 @@ export function ForumGenerateSheet({
               读取绑定 NPC 人设与关系表；可能写成群像，主 CP 仍是你们俩。
             </p>
           </div>
-          <span
-            className="relative h-6 w-11 shrink-0 rounded-full transition-colors"
-            style={{ backgroundColor: includeNetworkCast ? FORUM.accent : FORUM.bgAccent }}
-            aria-hidden
-          >
-            <span
-              className="absolute top-0.5 size-5 rounded-full transition-transform"
-              style={{
-                backgroundColor: FORUM.surface2,
-                left: includeNetworkCast ? 22 : 2,
-                boxShadow: '0 1px 2px rgba(0,0,0,0.12)',
-              }}
-            />
-          </span>
+          <ElasticCapsuleSwitch
+            checked={includeNetworkCast}
+            onChange={setIncludeNetworkCast}
+            disabled={busy}
+            aria-label="参考人脉关系设定"
+            width={44}
+            height={24}
+            thumbSize={20}
+            thumbInset={2}
+            onColor={FORUM.accent}
+            offColor={FORUM.bgAccent}
+            thumbColor={FORUM.surface2}
+          />
         </Pressable>
 
         <div className="mt-3 flex flex-col gap-2.5">

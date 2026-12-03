@@ -194,9 +194,11 @@ export function parseCoupleSpaceInviteActionDirective(raw: string): {
     }
   }
 
-  // 稳定中文标记：【情侣空间绑定】结果：完全接受｜收束：…｜消息id：…
+  // 稳定中文标记：【情侣空间绑定】/ [情侣空间绑定] 结果：完全接受｜收束：…｜消息id：…
   const cn =
-    /【情侣空间绑定】\s*结果\s*[:：]\s*(完全接受|勉强接受|婉拒|完全拒绝)(.*)$/.exec(normalized)
+    /[\[【]\s*情侣空间绑定\s*[\]】]\s*结果\s*[:：]\s*(完全接受|勉强接受|婉拒|完全拒绝)(.*)$/.exec(
+      normalized,
+    )
   if (cn?.[1]) {
     const map: Record<string, CoupleSpaceInviteOutcome> = {
       完全接受: 'full_accept',
@@ -233,6 +235,15 @@ export function parseCoupleSpaceInviteActionDirective(raw: string): {
   return null
 }
 
+/** 仅「消息id / 收束」附加行，须随指令一并丢弃 */
+export function isCoupleSpaceDirectiveMetaLine(line: string): boolean {
+  const t = normalizeCoupleSpaceDirectiveLine(line)
+  if (!t) return false
+  if (/^[｜|]?\s*(?:消息id|messageId|inviteId)\s*[:：]/i.test(t)) return true
+  if (/^[｜|]?\s*(?:收束|回复|replyText|reply)\s*[:：]/i.test(t) && t.length < 240) return true
+  return false
+}
+
 export function isCoupleSpaceDirectiveArtifactLine(line: string): boolean {
   const t = normalizeCoupleSpaceDirectiveLine(line)
   if (!t) return false
@@ -240,8 +251,74 @@ export function isCoupleSpaceDirectiveArtifactLine(line: string): boolean {
   if (/^\[COUPLE_SPACE_(FULL_ACCEPT|RELUCTANT_ACCEPT|SOFT_REJECT|HARD_REJECT)\]/i.test(t)) {
     return true
   }
-  if (/【情侣空间绑定】\s*结果\s*[:：]/.test(t)) return true
+  if (/[\[【]\s*情侣空间绑定\s*[\]】]\s*结果\s*[:：]/.test(t)) return true
+  if (isCoupleSpaceDirectiveMetaLine(t)) return true
   return false
+}
+
+const COUPLE_SPACE_DIRECTIVE_INLINE_RE =
+  /[\[【]\s*情侣空间绑定\s*[\]】]\s*结果\s*[:：]\s*(完全接受|勉强接受|婉拒|完全拒绝)(?:\s*[｜|][^\n]*)?/g
+
+/**
+ * 从模型整段输出里抽出绑定裁决指令，并剥掉指令/消息id/收束残片，只留口语。
+ * 兼容半角 []、全角 【】，以及口语与指令粘在同一行。
+ */
+export function extractCoupleSpaceInviteDirectiveFromText(raw: string): {
+  directive: ReturnType<typeof parseCoupleSpaceInviteActionDirective>
+  spokenText: string
+} {
+  const text = String(raw ?? '')
+  if (!text.trim()) return { directive: null, spokenText: '' }
+
+  let directive: ReturnType<typeof parseCoupleSpaceInviteActionDirective> = null
+  const kept: string[] = []
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim()
+    if (!trimmed) continue
+    const parsed = parseCoupleSpaceInviteActionDirective(trimmed)
+    if (parsed) {
+      if (!directive) directive = parsed
+      continue
+    }
+    if (isCoupleSpaceDirectiveArtifactLine(trimmed) || isCoupleSpaceDirectiveMetaLine(trimmed)) {
+      continue
+    }
+    // 口语行内夹带指令：保留指令前的口语
+    const embed = /[\[【]\s*情侣空间绑定\s*[\]】]\s*结果\s*[:：]/i.exec(trimmed)
+    if (embed && embed.index != null) {
+      const before = trimmed.slice(0, embed.index).trim()
+      const afterDir = trimmed.slice(embed.index)
+      const parsedEmbed = parseCoupleSpaceInviteActionDirective(afterDir)
+      if (parsedEmbed && !directive) directive = parsedEmbed
+      if (before) kept.push(before)
+      continue
+    }
+    kept.push(trimmed)
+  }
+
+  if (!directive) {
+    const m = text.match(COUPLE_SPACE_DIRECTIVE_INLINE_RE)
+    if (m?.[0]) directive = parseCoupleSpaceInviteActionDirective(m[0])
+  }
+
+  const spokenText = kept
+    .join('\n')
+    .replace(COUPLE_SPACE_DIRECTIVE_INLINE_RE, '')
+    .replace(/[｜|]?\s*(?:消息id|messageId|inviteId)\s*[:：]\s*\S+/gi, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+
+  return { directive, spokenText }
+}
+
+/** 展示层兜底：旧气泡里泄漏的绑定指令残片直接藏掉 */
+export function stripCoupleSpaceInviteDirectiveArtifactsForDisplay(raw: string): string {
+  return extractCoupleSpaceInviteDirectiveFromText(raw).spokenText
+}
+
+/** 会话居中系统条文案（接受 / 拒绝两档） */
+export function coupleSpaceOutcomeSystemStripText(outcome: CoupleSpaceInviteOutcome): string {
+  return isCoupleSpaceAcceptOutcome(outcome) ? '对方已接受情侣空间绑定' : '对方已拒绝情侣空间绑定'
 }
 
 /** 模型未写指令时，从口语粗判四档（仅兜底） */

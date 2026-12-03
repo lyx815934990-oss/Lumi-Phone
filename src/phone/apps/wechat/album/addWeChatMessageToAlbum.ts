@@ -1,6 +1,6 @@
 import type { WeChatChatMessage } from '../newFriendsPersona/types'
 import { personaDb } from '../newFriendsPersona/idb'
-import { buildUserImageDataUrl } from '../wechatCharacterProfileImageApply'
+import { resolveWeChatChatImageSrc } from '../wechatStickerImagePayload'
 
 export type AddWeChatMessageToAlbumResult = 'saved' | 'duplicate' | 'failed'
 
@@ -13,7 +13,7 @@ export async function addWeChatMessageToAlbum(msg: WeChatChatMessage): Promise<A
   if (existing) return 'duplicate'
 
   const img = msg.images[0]
-  const dataUrl = buildUserImageDataUrl(img.base64, img.type)
+  const dataUrl = resolveWeChatChatImageSrc(img)
   if (!dataUrl) return 'failed'
 
   const saved = await personaDb.addWeChatAlbumItemFromMessage(msg, dataUrl)

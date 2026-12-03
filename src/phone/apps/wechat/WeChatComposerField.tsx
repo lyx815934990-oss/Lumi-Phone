@@ -34,18 +34,27 @@ function syncComposerCaretScroll(el: HTMLElement) {
   }
 }
 
-function syncComposerSize(el: HTMLElement) {
-  el.style.maxHeight = `${WECHAT_COMPOSER_MAX_HEIGHT_PX}px`
+function resolveComposerMaxHeightPx(el: HTMLElement, preferred?: number): number {
+  if (typeof preferred === 'number' && Number.isFinite(preferred) && preferred > 0) {
+    return preferred
+  }
+  const fromData = Number.parseFloat(el.dataset.composerMaxH || '')
+  if (Number.isFinite(fromData) && fromData > 0) return fromData
+  const fromStyle = Number.parseFloat(el.style.maxHeight || '')
+  if (Number.isFinite(fromStyle) && fromStyle > 0) return fromStyle
+  return WECHAT_COMPOSER_MAX_HEIGHT_PX
+}
+
+function syncComposerSize(el: HTMLElement, preferredMaxHeightPx?: number) {
+  const maxH = resolveComposerMaxHeightPx(el, preferredMaxHeightPx)
+  el.style.maxHeight = `${maxH}px`
   const minFromStyle = Number.parseFloat(el.style.minHeight || '')
   const minH =
     Number.isFinite(minFromStyle) && minFromStyle > 0
       ? minFromStyle
       : WECHAT_COMPOSER_MIN_HEIGHT_PX
   el.style.height = '0px'
-  const next = Math.min(
-    WECHAT_COMPOSER_MAX_HEIGHT_PX,
-    Math.max(minH, el.scrollHeight),
-  )
+  const next = Math.min(maxH, Math.max(minH, el.scrollHeight))
   el.style.height = `${next}px`
   syncComposerCaretScroll(el)
 }
@@ -58,6 +67,8 @@ type Props = {
   style?: CSSProperties
   placeholder?: string
   'aria-label'?: string
+  /** 多行增高上限；缺省 5 行。主题壳应配合 minHeight + overflow:hidden 增高，勿写死 height。 */
+  maxHeightPx?: number
 } & Omit<HTMLAttributes<HTMLDivElement>, 'onChange' | 'onKeyDown' | 'children' | 'dangerouslySetInnerHTML'>
 
 export function WeChatComposerField({
@@ -68,12 +79,15 @@ export function WeChatComposerField({
   style,
   placeholder,
   'aria-label': ariaLabel,
+  maxHeightPx = WECHAT_COMPOSER_MAX_HEIGHT_PX,
   ref,
   ...rest
 }: Props & { ref?: RefObject<HTMLDivElement | null> }) {
   const rootRef = useRef<HTMLDivElement | null>(null)
   const lastEmittedRef = useRef(value)
   const composingRef = useRef(false)
+  const maxHeightPxRef = useRef(maxHeightPx)
+  maxHeightPxRef.current = maxHeightPx
 
   useEffect(() => {
     if (ref) ref.current = rootRef.current
@@ -87,15 +101,15 @@ export function WeChatComposerField({
       applyWeChatComposerText(el, value)
     }
     lastEmittedRef.current = value
-    syncComposerSize(el)
-  }, [value])
+    syncComposerSize(el, maxHeightPx)
+  }, [value, maxHeightPx])
 
   const emitFromDom = () => {
     const el = rootRef.current
     if (!el) return
     const next = serializeWeChatComposerEl(el)
     lastEmittedRef.current = next
-    syncComposerSize(el)
+    syncComposerSize(el, maxHeightPxRef.current)
     onChange(next)
   }
 
@@ -108,10 +122,12 @@ export function WeChatComposerField({
       contentEditable
       suppressContentEditableWarning
       data-placeholder={placeholder || undefined}
+      data-composer-max-h={String(maxHeightPx)}
       className={`${className ?? ''} whitespace-pre-wrap break-words outline-none empty:before:pointer-events-none empty:before:text-[color:var(--wx-chat-input-placeholder,#8E8E93)] empty:before:content-[attr(data-placeholder)]`}
       style={{
         ...weChatComposerScrollStyle,
         ...style,
+        maxHeight: maxHeightPx,
         // 防止 contentEditable 继承到页面深色 --wx-text，导致夜间深底上看不见输入
         color: style?.color ?? 'var(--wx-chat-input-text-color, var(--wx-text))',
         caretColor:

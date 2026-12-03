@@ -1,5 +1,14 @@
 import { ArrowLeft, ChevronDown, ChevronRight, Phone, Plus } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+} from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 
 import { ImageCropperModal } from '../../../components/ImageCropperModal'
@@ -121,27 +130,553 @@ import {
   MAX_CHAT_BG_DATA_URL_LEN,
 } from '../avatarCompress'
 import { resolveWechatAppAvatar } from '../../../../components/discoverListen/listenTogetherUserAvatarPreference'
+import { WxSwitch } from '../../../components/WxSwitch'
+import {
+  RECEIPT,
+  ReceiptChevron,
+  ReceiptOnOffToggle,
+  ReceiptSectionTitle,
+  ReceiptSegmented,
+  isReceiptPresetActive,
+  receiptFontStyle,
+  receiptMetaStyle,
+} from '../wechatBubbleReceiptUi'
+import {
+  PIXEL,
+  PixelChevron,
+  PixelFontFaces,
+  PixelOnOffToggle,
+  PixelSectionTitle,
+  PixelSegmented,
+  isPixelPresetActive,
+  pixelFontStyle,
+} from '../wechatBubblePixelUi'
+import {
+  SEOUL,
+  SeoulChevron,
+  SeoulOnOffToggle,
+  SeoulSectionTitle,
+  SeoulSegmented,
+  isSeoulPresetActive,
+  seoulFontStyle,
+  seoulLabelStyle,
+} from '../wechatBubbleSeoulUi'
+import {
+  MAGAZINE,
+  MagazineChevron,
+  MagazineOnOffToggle,
+  MagazineSectionTitle,
+  MagazineSegmented,
+  isMagazinePresetActive,
+  magazineBodyStyle,
+  magazineCaptionStyle,
+} from '../wechatBubbleMagazineUi'
+import {
+  OTOME,
+  OtomeChevron,
+  OtomeFontFaces,
+  OtomeOnOffToggle,
+  OtomeSectionTitle,
+  OtomeSegmented,
+  isOtomePresetActive,
+  otomeBgGradient,
+  otomeFontStyle,
+  otomeMetaStyle,
+} from '../wechatBubbleOtomeUi'
+import {
+  Y2K_JELLY,
+  Y2kJellyChevron,
+  Y2kJellyFontFaces,
+  Y2kJellyOnOffToggle,
+  Y2kJellySectionTitle,
+  Y2kJellySegmented,
+  isY2kJellyPresetActive,
+  y2kJellyBgGradient,
+  y2kJellyFontStyle,
+  y2kJellySurface,
+} from '../wechatBubbleY2kJellyUi'
+import {
+  POP_COMIC,
+  PopComicChevron,
+  PopComicFontFaces,
+  PopComicOnOffToggle,
+  PopComicSectionTitle,
+  PopComicSegmented,
+  isPopComicPresetActive,
+  popComicBgLayers,
+  popComicFontStyle,
+  popComicHardSurface,
+  popComicMetaStyle,
+} from '../wechatBubblePopComicUi'
+import {
+  DESSERT_MENU,
+  DessertMenuChevron,
+  DessertMenuFontFaces,
+  DessertMenuOnOffToggle,
+  DessertMenuSectionTitle,
+  DessertMenuSegmented,
+  isDessertMenuPresetActive,
+  dessertMenuBgLayers,
+  dessertMenuFontStyle,
+  dessertMenuSurface,
+  dessertMenuMetaStyle,
+} from '../wechatBubbleDessertMenuUi'
+import {
+  SAKURA_STORY,
+  SakuraStoryChevron,
+  SakuraStoryFontFaces,
+  SakuraStoryOnOffToggle,
+  SakuraStoryRoomBackdrop,
+  SakuraStorySectionTitle,
+  SakuraStorySegmented,
+  isSakuraStoryPresetActive,
+  sakuraStoryBgGradient,
+  sakuraStoryFontStyle,
+  sakuraStorySurface,
+  sakuraStoryMetaStyle,
+} from '../wechatBubbleSakuraStoryUi'
+import {
+  PURE_BLACK,
+  PureBlackChevron,
+  PureBlackFontFaces,
+  PureBlackOnOffToggle,
+  PureBlackRoomBackdrop,
+  PureBlackSectionTitle,
+  PureBlackSegmented,
+  isPureBlackPresetActive,
+  pureBlackFontStyle,
+  pureBlackMetaStyle,
+  pureBlackSurface,
+} from '../wechatBubblePureBlackUi'
+import {
+  DiscordChevron,
+  DiscordFontFaces,
+  DiscordOnOffToggle,
+  DiscordRoomBackdrop,
+  DiscordSectionTitle,
+  DiscordSegmented,
+  discordFontStyle,
+  discordMetaStyle,
+  discordSurface,
+  isDiscordNightMode,
+  isDiscordPresetActive,
+  resolveDiscordPalette,
+} from '../wechatBubbleDiscordUi'
+import {
+  SUMMER_POOL,
+  SummerPoolChevron,
+  SummerPoolFontFaces,
+  SummerPoolOnOffToggle,
+  SummerPoolRoomBackdrop,
+  SummerPoolSectionTitle,
+  SummerPoolSegmented,
+  isSummerPoolPresetActive,
+  summerPoolBgGradient,
+  summerPoolFontStyle,
+  summerPoolGlassSurface,
+  summerPoolMetaStyle,
+} from '../wechatBubbleSummerPoolUi'
+import {
+  MORANDI_FOG,
+  MorandiFogChevron,
+  MorandiFogFontFaces,
+  MorandiFogOnOffToggle,
+  MorandiFogRoomBackdrop,
+  MorandiFogSectionTitle,
+  MorandiFogSegmented,
+  isMorandiFogPresetActive,
+  morandiFogBgGradient,
+  morandiFogFontStyle,
+  morandiFogGlassSurface,
+  morandiFogMetaStyle,
+} from '../wechatBubbleMorandiFogUi'
+import {
+  VAPOR,
+  VaporChevron,
+  VaporFontFaces,
+  VaporOnOffToggle,
+  VaporSectionTitle,
+  VaporSegmented,
+  isVaporPresetActive,
+  vaporBgGradient,
+  vaporFontStyle,
+} from '../wechatBubbleVaporUi'
+import {
+  NOKIA_LCD,
+  NokiaLcdChevron,
+  NokiaLcdFontFaces,
+  NokiaLcdOnOffToggle,
+  NokiaLcdSectionTitle,
+  NokiaLcdSegmented,
+  isNokiaLcdPresetActive,
+  nokiaLcdFontStyle,
+} from '../wechatBubbleNokiaLcdUi'
+import {
+  WIN_XP,
+  WinXpChevron,
+  WinXpFontFaces,
+  WinXpOnOffToggle,
+  WinXpSectionTitle,
+  isWinXpPresetActive,
+  winXpFontStyle,
+  winXpRaisedBorder,
+  winXpTitleBarGradient,
+} from '../wechatBubbleWinXpUi'
+import {
+  QQ_2008,
+  Qq2008Chevron,
+  Qq2008FontFaces,
+  Qq2008OnOffToggle,
+  Qq2008SectionTitle,
+  isQq2008PresetActive,
+  qq2008ChromeGradient,
+  qq2008FontStyle,
+  qq2008RaisedBorder,
+} from '../wechatBubbleQq2008Ui'
 
-function WxSwitch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      onClick={onToggle}
-      className="relative h-8 w-[52px] shrink-0 rounded-full transition-colors duration-200"
-      style={{ backgroundColor: on ? '#000000' : '#cccccc' }}
-    >
-      <span
-        className="absolute top-1 h-6 w-6 rounded-full bg-white shadow-sm transition-[left] duration-200 ease-out"
-        style={{ left: on ? 26 : 4 }}
-        aria-hidden
-      />
-    </button>
-  )
+import {
+  isMessengerChromeId,
+  messengerCardSurface,
+  messengerPageShellStyle,
+  messengerPalette,
+  messengerTabPillStyle,
+  MessengerChevron,
+  MessengerOnOffToggle,
+  MessengerSectionTitle,
+  resolveMessengerChromeId,
+  type MessengerChromeId,
+} from '../messengerSecondaryChrome'
+
+type SettingsChrome =
+  | 'default'
+  | 'receipt'
+  | 'pixel'
+  | 'seoul'
+  | 'magazine'
+  | 'otome'
+  | 'y2k-jelly'
+  | 'pop-comic'
+  | 'dessert-menu'
+  | 'summer-pool'
+  | 'morandi-fog'
+  | 'sakura-story'
+  | 'pure-black'
+  | 'discord'
+  | 'vapor'
+  | 'nokia-lcd'
+  | 'win-xp'
+  | 'qq-2008'
+  | MessengerChromeId
+const SettingsChromeCtx = createContext<SettingsChrome>('default')
+function useSettingsChrome() {
+  return useContext(SettingsChromeCtx)
 }
-
+const DiscordNightCtx = createContext(true)
+function useDiscordNight() {
+  return useContext(DiscordNightCtx)
+}
+function settingsRangeVariant(
+  chrome: SettingsChrome,
+): 'default' | 'magazine' | 'pixel' | 'receipt' | 'seoul' | 'otome' | 'y2k-jelly' | 'pop-comic' | 'dessert-menu' | 'summer-pool' | 'morandi-fog' | 'sakura-story' | 'pure-black' | 'discord' | 'vapor' | 'nokia-lcd' | 'win-xp' | 'qq-2008' {
+  if (chrome === 'pixel') return 'pixel'
+  if (chrome === 'receipt') return 'receipt'
+  if (chrome === 'seoul') return 'seoul'
+  if (chrome === 'magazine') return 'magazine'
+  if (chrome === 'otome') return 'otome'
+  if (chrome === 'y2k-jelly') return 'y2k-jelly'
+  if (chrome === 'pop-comic') return 'pop-comic'
+  if (chrome === 'dessert-menu') return 'dessert-menu'
+  if (chrome === 'summer-pool') return 'summer-pool'
+  if (chrome === 'morandi-fog') return 'morandi-fog'
+  if (chrome === 'sakura-story') return 'sakura-story'
+  if (chrome === 'pure-black') return 'pure-black'
+  if (chrome === 'discord') return 'discord'
+  if (chrome === 'vapor') return 'vapor'
+  if (chrome === 'nokia-lcd') return 'nokia-lcd'
+  if (chrome === 'win-xp') return 'win-xp'
+  if (chrome === 'qq-2008') return 'qq-2008'
+  return 'default'
+}
 function SettingsListCard({ children }: { children: React.ReactNode }) {
+  const chrome = useSettingsChrome()
+  const discordNight = useDiscordNight()
+  const discordPal = resolveDiscordPalette(discordNight)
+  if (chrome === 'receipt') {
+    return (
+      <div
+        className="mx-3 mt-1 overflow-hidden"
+        style={{
+          backgroundColor: RECEIPT.bg,
+          borderTop: `1px dashed ${RECEIPT.rule}`,
+          borderBottom: `1px dashed ${RECEIPT.rule}`,
+          fontFamily: RECEIPT.font,
+        }}
+      >
+        {children}
+      </div>
+    )
+  }
+  if (chrome === 'pixel') {
+    return (
+      <div
+        className="mx-3 mt-1 overflow-hidden"
+        style={{
+          backgroundColor: PIXEL.black,
+          border: `2px solid ${PIXEL.white}`,
+          borderRadius: 0,
+          fontFamily: PIXEL.font,
+        }}
+      >
+        {children}
+      </div>
+    )
+  }
+  if (chrome === 'seoul') {
+    return (
+      <div
+        className="mx-4 mt-1 overflow-hidden"
+        style={{
+          backgroundColor: SEOUL.bg,
+          borderTop: `1px solid ${SEOUL.rule}`,
+          borderBottom: `1px solid ${SEOUL.rule}`,
+          fontFamily: SEOUL.font,
+          boxShadow: 'none',
+          borderRadius: 0,
+        }}
+      >
+        {children}
+      </div>
+    )
+  }
+  if (chrome === 'magazine') {
+    return (
+      <div
+        className="mx-4 mt-1 overflow-hidden"
+        style={{
+          backgroundColor: MAGAZINE.page,
+          borderTop: `1px solid ${MAGAZINE.rule}`,
+          borderBottom: `1px solid ${MAGAZINE.rule}`,
+          fontFamily: MAGAZINE.serif,
+          boxShadow: 'none',
+          borderRadius: 0,
+        }}
+      >
+        {children}
+      </div>
+    )
+  }
+  if (chrome === 'otome') {
+    return (
+      <div
+        className="mx-4 mt-1 overflow-hidden"
+        style={{
+          backgroundColor: OTOME.glass,
+          border: `1px solid ${OTOME.softPink}`,
+          fontFamily: OTOME.font,
+          boxShadow: OTOME.shadow,
+          borderRadius: OTOME.panelRadius,
+        }}
+      >
+        {children}
+      </div>
+    )
+  }
+  if (chrome === 'y2k-jelly') {
+    return (
+      <div
+        className="mx-4 mt-1 overflow-hidden"
+        style={{
+          ...y2kJellySurface(Y2K_JELLY.white, {
+            border: 'rgba(255,126,200,0.35)',
+            radius: Y2K_JELLY.panelRadius,
+            extraShadow: Y2K_JELLY.shadowPink,
+          }),
+          fontFamily: Y2K_JELLY.font,
+        }}
+      >
+        {children}
+      </div>
+    )
+  }
+  if (chrome === 'pop-comic') {
+    return (
+      <div
+        className="mx-4 mt-1 overflow-hidden"
+        style={{
+          ...popComicHardSurface(POP_COMIC.white, {
+            radius: POP_COMIC.panelRadius,
+          }),
+          fontFamily: POP_COMIC.font,
+        }}
+      >
+        {children}
+      </div>
+    )
+  }
+  if (chrome === 'dessert-menu') {
+    return (
+      <div
+        className="mx-4 mt-1 overflow-hidden"
+        style={{
+          ...dessertMenuSurface(DESSERT_MENU.white, {
+            radius: DESSERT_MENU.panelRadius,
+          }),
+          fontFamily: DESSERT_MENU.font,
+        }}
+      >
+        {children}
+      </div>
+    )
+  }
+  if (chrome === 'sakura-story') {
+    return (
+      <div
+        className="mx-4 mt-1 overflow-hidden"
+        style={{
+          ...sakuraStorySurface(SAKURA_STORY.white, {
+            radius: SAKURA_STORY.panelRadius,
+          }),
+          fontFamily: SAKURA_STORY.font,
+        }}
+      >
+        {children}
+      </div>
+    )
+  }
+  if (chrome === 'pure-black') {
+    return (
+      <div
+        className="mx-4 mt-1 overflow-hidden"
+        style={{
+          ...pureBlackSurface(PURE_BLACK.surface, {
+            radius: PURE_BLACK.radius,
+          }),
+          fontFamily: PURE_BLACK.font,
+        }}
+      >
+        {children}
+      </div>
+    )
+  }
+  if (chrome === 'discord') {
+    return (
+      <div
+        className="mx-4 mt-1 overflow-hidden"
+        style={{
+          ...discordSurface(discordPal.surface, {
+            radius: discordPal.radius,
+            border: discordPal.line,
+            night: discordNight,
+          }),
+          fontFamily: discordPal.font,
+        }}
+      >
+        {children}
+      </div>
+    )
+  }
+  if (chrome === 'summer-pool') {
+    return (
+      <div
+        className="mx-4 mt-1 overflow-hidden"
+        style={{
+          ...summerPoolGlassSurface(SUMMER_POOL.glass, {
+            border: 'rgba(255,255,255,0.55)',
+            radius: SUMMER_POOL.radius,
+          }),
+          fontFamily: SUMMER_POOL.font,
+        }}
+      >
+        {children}
+      </div>
+    )
+  }
+  if (chrome === 'morandi-fog') {
+    return (
+      <div
+        className="mx-4 mt-1 overflow-hidden"
+        style={{
+          ...morandiFogGlassSurface(MORANDI_FOG.softWhite, {
+            radius: MORANDI_FOG.radius,
+            extraShadow: MORANDI_FOG.shadowSoft,
+          }),
+          fontFamily: MORANDI_FOG.font,
+        }}
+      >
+        {children}
+      </div>
+    )
+  }
+  if (chrome === 'vapor') {
+    return (
+      <div
+        className="mx-4 mt-1 overflow-hidden"
+        style={{
+          backgroundColor: VAPOR.page,
+          border: `1px solid ${VAPOR.softCyan}`,
+          fontFamily: VAPOR.font,
+          boxShadow: VAPOR.glowCyanSoft,
+          borderRadius: VAPOR.panelRadius,
+        }}
+      >
+        {children}
+      </div>
+    )
+  }
+  if (chrome === 'nokia-lcd') {
+    return (
+      <div
+        className="mx-3 mt-1 overflow-hidden"
+        style={{
+          backgroundColor: NOKIA_LCD.lite,
+          border: `${NOKIA_LCD.border}px solid ${NOKIA_LCD.ink}`,
+          fontFamily: NOKIA_LCD.font,
+          boxShadow: 'none',
+          borderRadius: NOKIA_LCD.radius,
+        }}
+      >
+        {children}
+      </div>
+    )
+  }
+  if (chrome === 'win-xp') {
+    return (
+      <div
+        className="mx-3 mt-1 overflow-hidden"
+        style={{
+          backgroundColor: WIN_XP.face,
+          fontFamily: WIN_XP.font,
+          borderRadius: WIN_XP.radius,
+          ...winXpRaisedBorder({ borderWidth: 2 }),
+        }}
+      >
+        {children}
+      </div>
+    )
+  }
+  if (chrome === 'qq-2008') {
+    return (
+      <div
+        className="mx-3 mt-1 overflow-hidden"
+        style={{
+          backgroundColor: QQ_2008.faceLite,
+          fontFamily: QQ_2008.font,
+          borderRadius: QQ_2008.radius,
+          ...qq2008RaisedBorder({ borderWidth: 1 }),
+        }}
+      >
+        {children}
+      </div>
+    )
+  }
+  if (isMessengerChromeId(chrome)) {
+    const pal = messengerPalette(chrome)
+    return (
+      <div className="mx-3 mt-1 overflow-hidden" style={messengerCardSurface(pal)}>
+        {children}
+      </div>
+    )
+  }
   return (
     <div
       className="mx-4 mt-2 overflow-hidden rounded-[12px] bg-white"
@@ -153,12 +688,264 @@ function SettingsListCard({ children }: { children: React.ReactNode }) {
 }
 
 function SettingsSection({ title, children }: { title: string; children: React.ReactNode }) {
+  const chrome = useSettingsChrome()
+  const discordNight = useDiscordNight()
   return (
     <section>
-      <p className="mx-6 mt-5 text-[13px] text-[#8e8e8e]">{title}</p>
+      {chrome === 'receipt' ? (
+        <ReceiptSectionTitle title={title} />
+      ) : chrome === 'pixel' ? (
+        <PixelSectionTitle title={title} />
+      ) : chrome === 'seoul' ? (
+        <SeoulSectionTitle title={title} />
+      ) : chrome === 'magazine' ? (
+        <MagazineSectionTitle title={title} />
+      ) : chrome === 'otome' ? (
+        <OtomeSectionTitle title={title} />
+      ) : chrome === 'y2k-jelly' ? (
+        <Y2kJellySectionTitle title={title} />
+      ) : chrome === 'pop-comic' ? (
+        <PopComicSectionTitle title={title} />
+      ) : chrome === 'dessert-menu' ? (
+        <DessertMenuSectionTitle title={title} />
+      ) : chrome === 'sakura-story' ? (
+        <SakuraStorySectionTitle title={title} />
+      ) : chrome === 'pure-black' ? (
+        <PureBlackSectionTitle title={title} />
+      ) : chrome === 'discord' ? (
+        <DiscordSectionTitle title={title} night={discordNight} />
+      ) : chrome === 'summer-pool' ? (
+        <SummerPoolSectionTitle title={title} />
+      ) : chrome === 'morandi-fog' ? (
+        <MorandiFogSectionTitle title={title} />
+      ) : chrome === 'vapor' ? (
+        <VaporSectionTitle title={title} />
+      ) : chrome === 'nokia-lcd' ? (
+        <NokiaLcdSectionTitle title={title} />
+      ) : chrome === 'win-xp' ? (
+        <WinXpSectionTitle title={title} />
+      ) : chrome === 'qq-2008' ? (
+        <Qq2008SectionTitle title={title} />
+      ) : isMessengerChromeId(chrome) ? (
+        <MessengerSectionTitle title={title} pal={messengerPalette(chrome)} />
+      ) : (
+        <p className="mx-6 mt-5 text-[13px] text-[#8e8e8e]">{title}</p>
+      )}
       <SettingsListCard>{children}</SettingsListCard>
     </section>
   )
+}
+
+function SettingsSwitch(props: ComponentProps<typeof WxSwitch>) {
+  const chrome = useSettingsChrome()
+  const discordNight = useDiscordNight()
+  if (chrome === 'receipt') {
+    return (
+      <ReceiptOnOffToggle
+        on={props.on}
+        onToggle={props.onToggle}
+        disabled={props.disabled || props.pending}
+        aria-label={props['aria-label']}
+      />
+    )
+  }
+  if (chrome === 'pixel') {
+    return (
+      <PixelOnOffToggle
+        on={props.on}
+        onToggle={props.onToggle}
+        disabled={props.disabled || props.pending}
+        aria-label={props['aria-label']}
+      />
+    )
+  }
+  if (chrome === 'seoul') {
+    return (
+      <SeoulOnOffToggle
+        on={props.on}
+        onToggle={props.onToggle}
+        disabled={props.disabled || props.pending}
+        aria-label={props['aria-label']}
+      />
+    )
+  }
+  if (chrome === 'magazine') {
+    return (
+      <MagazineOnOffToggle
+        on={props.on}
+        onToggle={props.onToggle}
+        disabled={props.disabled || props.pending}
+        aria-label={props['aria-label']}
+      />
+    )
+  }
+  if (chrome === 'otome') {
+    return (
+      <OtomeOnOffToggle
+        on={props.on}
+        onToggle={props.onToggle}
+        disabled={props.disabled || props.pending}
+        aria-label={props['aria-label']}
+      />
+    )
+  }
+  if (chrome === 'y2k-jelly') {
+    return (
+      <Y2kJellyOnOffToggle
+        on={props.on}
+        onToggle={props.onToggle}
+        disabled={props.disabled || props.pending}
+        aria-label={props['aria-label']}
+      />
+    )
+  }
+  if (chrome === 'pop-comic') {
+    return (
+      <PopComicOnOffToggle
+        on={props.on}
+        onToggle={props.onToggle}
+        disabled={props.disabled || props.pending}
+        aria-label={props['aria-label']}
+      />
+    )
+  }
+  if (chrome === 'dessert-menu') {
+    return (
+      <DessertMenuOnOffToggle
+        on={props.on}
+        onToggle={props.onToggle}
+        disabled={props.disabled || props.pending}
+        aria-label={props['aria-label']}
+      />
+    )
+  }
+  if (chrome === 'sakura-story') {
+    return (
+      <SakuraStoryOnOffToggle
+        on={props.on}
+        onToggle={props.onToggle}
+        disabled={props.disabled || props.pending}
+        aria-label={props['aria-label']}
+      />
+    )
+  }
+  if (chrome === 'pure-black') {
+    return (
+      <PureBlackOnOffToggle
+        on={props.on}
+        onToggle={props.onToggle}
+        disabled={props.disabled || props.pending}
+        aria-label={props['aria-label']}
+      />
+    )
+  }
+  if (chrome === 'discord') {
+    return (
+      <DiscordOnOffToggle
+        on={props.on}
+        onToggle={props.onToggle}
+        disabled={props.disabled || props.pending}
+        aria-label={props['aria-label']}
+        night={discordNight}
+      />
+    )
+  }
+  if (chrome === 'summer-pool') {
+    return (
+      <SummerPoolOnOffToggle
+        on={props.on}
+        onToggle={props.onToggle}
+        disabled={props.disabled || props.pending}
+        aria-label={props['aria-label']}
+      />
+    )
+  }
+  if (chrome === 'morandi-fog') {
+    return (
+      <MorandiFogOnOffToggle
+        on={props.on}
+        onToggle={props.onToggle}
+        disabled={props.disabled || props.pending}
+        aria-label={props['aria-label']}
+      />
+    )
+  }
+  if (chrome === 'vapor') {
+    return (
+      <VaporOnOffToggle
+        on={props.on}
+        onToggle={props.onToggle}
+        disabled={props.disabled || props.pending}
+        aria-label={props['aria-label']}
+      />
+    )
+  }
+  if (chrome === 'nokia-lcd') {
+    return (
+      <NokiaLcdOnOffToggle
+        on={props.on}
+        onToggle={props.onToggle}
+        disabled={props.disabled || props.pending}
+        aria-label={props['aria-label']}
+      />
+    )
+  }
+  if (chrome === 'win-xp') {
+    return (
+      <WinXpOnOffToggle
+        on={props.on}
+        onToggle={props.onToggle}
+        disabled={props.disabled || props.pending}
+        aria-label={props['aria-label']}
+      />
+    )
+  }
+  if (chrome === 'qq-2008') {
+    return (
+      <Qq2008OnOffToggle
+        on={props.on}
+        onToggle={props.onToggle}
+        disabled={props.disabled || props.pending}
+        aria-label={props['aria-label']}
+      />
+    )
+  }
+  if (isMessengerChromeId(chrome)) {
+    return (
+      <MessengerOnOffToggle
+        pal={messengerPalette(chrome)}
+        on={props.on}
+        onToggle={props.onToggle}
+        disabled={props.disabled || props.pending}
+        aria-label={props['aria-label']}
+      />
+    )
+  }
+  return <WxSwitch {...props} />
+}
+
+function SettingsTrail() {
+  const chrome = useSettingsChrome()
+  const discordNight = useDiscordNight()
+  if (chrome === 'receipt') return <ReceiptChevron />
+  if (chrome === 'pixel') return <PixelChevron />
+  if (chrome === 'seoul') return <SeoulChevron />
+  if (chrome === 'magazine') return <MagazineChevron />
+  if (chrome === 'otome') return <OtomeChevron />
+  if (chrome === 'y2k-jelly') return <Y2kJellyChevron />
+  if (chrome === 'pop-comic') return <PopComicChevron />
+  if (chrome === 'dessert-menu') return <DessertMenuChevron />
+  if (chrome === 'sakura-story') return <SakuraStoryChevron />
+  if (chrome === 'pure-black') return <PureBlackChevron />
+  if (chrome === 'discord') return <DiscordChevron night={discordNight} />
+  if (chrome === 'summer-pool') return <SummerPoolChevron />
+  if (chrome === 'morandi-fog') return <MorandiFogChevron />
+  if (chrome === 'vapor') return <VaporChevron />
+  if (chrome === 'nokia-lcd') return <NokiaLcdChevron />
+  if (chrome === 'win-xp') return <WinXpChevron />
+  if (chrome === 'qq-2008') return <Qq2008Chevron />
+  if (isMessengerChromeId(chrome)) return <MessengerChevron pal={messengerPalette(chrome)} />
+  return <ChevronRight className="size-4 shrink-0 text-[#c7c7cc]" aria-hidden />
 }
 
 type ChatSettingsTabId = 'look' | 'msg' | 'reply' | 'rhythm' | 'media'
@@ -178,19 +965,193 @@ function ChatSettingsTabBar({
   active: ChatSettingsTabId
   onChange: (tab: ChatSettingsTabId) => void
 }) {
+  const chrome = useSettingsChrome()
+  const receiptChrome = chrome === 'receipt'
+  const pixelChrome = chrome === 'pixel'
+  const seoulChrome = chrome === 'seoul'
+  const magazineChrome = chrome === 'magazine'
+  const otomeChrome = chrome === 'otome'
+  const y2kJellyChrome = chrome === 'y2k-jelly'
+  const popComicChrome = chrome === 'pop-comic'
+  const dessertMenuChrome = chrome === 'dessert-menu'
+  const summerPoolChrome = chrome === 'summer-pool'
+  const morandiFogChrome = chrome === 'morandi-fog'
+  const sakuraStoryChrome = chrome === 'sakura-story'
+  const pureBlackChrome = chrome === 'pure-black'
+  const discordChrome = chrome === 'discord'
+  const discordNight = useDiscordNight()
+  const discordPal = resolveDiscordPalette(discordNight)
+  const vaporChrome = chrome === 'vapor'
+  const nokiaLcdChrome = chrome === 'nokia-lcd'
+  const winXpChrome = chrome === 'win-xp'
+  const qq2008Chrome = chrome === 'qq-2008'
+  const messengerChrome = isMessengerChromeId(chrome) ? chrome : null
+  const messengerPal = messengerChrome ? messengerPalette(messengerChrome) : null
+  const themedChrome =
+    receiptChrome ||
+    pixelChrome ||
+    seoulChrome ||
+    magazineChrome ||
+    otomeChrome ||
+    y2kJellyChrome ||
+    popComicChrome ||
+    dessertMenuChrome ||
+    summerPoolChrome ||
+    morandiFogChrome ||
+    sakuraStoryChrome ||
+    pureBlackChrome ||
+    discordChrome ||
+    vaporChrome ||
+    nokiaLcdChrome ||
+    winXpChrome ||
+    qq2008Chrome ||
+    !!messengerChrome
   const scrollerRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const root = scrollerRef.current
     if (!root) return
     const btn = root.querySelector<HTMLElement>(`[data-settings-tab="${active}"]`)
-    btn?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' })
-  }, [active])
+    btn?.scrollIntoView({
+      inline: 'center',
+      block: 'nearest',
+      behavior: pixelChrome ? 'auto' : 'smooth',
+    })
+  }, [active, pixelChrome])
 
   return (
     <div
-      className="mx-4 mt-3 shrink-0 rounded-[12px] bg-white p-1"
-      style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.06)' }}
+      className={`mx-3 mt-3 shrink-0 p-1 ${themedChrome ? '' : 'mx-4 rounded-[12px] bg-white'}`}
+      style={
+        receiptChrome
+          ? {
+              backgroundColor: RECEIPT.bg,
+              borderTop: `1px dashed ${RECEIPT.rule}`,
+              borderBottom: `1px dashed ${RECEIPT.rule}`,
+              fontFamily: RECEIPT.font,
+            }
+          : pixelChrome
+            ? {
+                backgroundColor: PIXEL.chrome,
+                border: `2px solid ${PIXEL.white}`,
+                fontFamily: PIXEL.font,
+              }
+            : seoulChrome
+              ? {
+                  backgroundColor: SEOUL.bg,
+                  borderBottom: `1px solid ${SEOUL.rule}`,
+                  fontFamily: SEOUL.font,
+                  boxShadow: 'none',
+                }
+              : magazineChrome
+                ? {
+                    backgroundColor: MAGAZINE.page,
+                    borderBottom: `1px solid ${MAGAZINE.rule}`,
+                    fontFamily: MAGAZINE.serif,
+                    boxShadow: 'none',
+                  }
+                : otomeChrome
+                  ? {
+                      backgroundColor: OTOME.glass,
+                      border: `1px solid ${OTOME.softPink}`,
+                      fontFamily: OTOME.font,
+                      boxShadow: OTOME.shadow,
+                      borderRadius: OTOME.radius,
+                    }
+                  : y2kJellyChrome
+                    ? {
+                        ...y2kJellySurface(Y2K_JELLY.white, {
+                          border: 'rgba(255,126,200,0.28)',
+                          radius: Y2K_JELLY.panelRadius,
+                          extraShadow: Y2K_JELLY.shadowSoft,
+                        }),
+                        fontFamily: Y2K_JELLY.font,
+                      }
+                    : popComicChrome
+                      ? {
+                          ...popComicHardSurface(POP_COMIC.white, {
+                            radius: POP_COMIC.panelRadius,
+                          }),
+                          fontFamily: POP_COMIC.font,
+                        }
+                      : dessertMenuChrome
+                        ? {
+                            ...dessertMenuSurface(DESSERT_MENU.white, {
+                              radius: DESSERT_MENU.panelRadius,
+                            }),
+                            fontFamily: DESSERT_MENU.font,
+                          }
+                      : sakuraStoryChrome
+                        ? {
+                            ...sakuraStorySurface(SAKURA_STORY.white, {
+                              radius: SAKURA_STORY.panelRadius,
+                            }),
+                            fontFamily: SAKURA_STORY.font,
+                          }
+                      : pureBlackChrome
+                        ? {
+                            ...pureBlackSurface(PURE_BLACK.elevate, {
+                              radius: PURE_BLACK.radius,
+                            }),
+                            fontFamily: PURE_BLACK.font,
+                          }
+                      : discordChrome
+                        ? {
+                            ...discordSurface(discordPal.surface, {
+                              radius: discordPal.radius,
+                              border: discordPal.line,
+                            }),
+                            fontFamily: discordPal.font,
+                          }
+                      : summerPoolChrome
+                        ? {
+                            ...summerPoolGlassSurface(SUMMER_POOL.glass, {
+                              border: 'rgba(255,255,255,0.55)',
+                              radius: SUMMER_POOL.radius,
+                            }),
+                            fontFamily: SUMMER_POOL.font,
+                          }
+                      : morandiFogChrome
+                        ? {
+                            ...morandiFogGlassSurface(MORANDI_FOG.softWhite, {
+                              border: 'rgba(255,255,255,0.55)',
+                              radius: MORANDI_FOG.radius,
+                            }),
+                            fontFamily: MORANDI_FOG.font,
+                          }
+                      : vaporChrome
+                        ? {
+                            backgroundColor: VAPOR.bg,
+                            borderBottom: `1px solid ${VAPOR.softCyan}`,
+                            fontFamily: VAPOR.font,
+                            boxShadow: 'none',
+                          }
+                        : nokiaLcdChrome
+                          ? {
+                              backgroundColor: NOKIA_LCD.lite,
+                              border: `${NOKIA_LCD.border}px solid ${NOKIA_LCD.ink}`,
+                              fontFamily: NOKIA_LCD.font,
+                              boxShadow: 'none',
+                              borderRadius: NOKIA_LCD.radius,
+                            }
+                          : winXpChrome
+                            ? {
+                                backgroundColor: WIN_XP.face,
+                                fontFamily: WIN_XP.font,
+                                borderRadius: WIN_XP.radius,
+                                ...winXpRaisedBorder({ borderWidth: 2 }),
+                              }
+                            : qq2008Chrome
+                              ? {
+                                  backgroundColor: QQ_2008.faceLite,
+                                  fontFamily: QQ_2008.font,
+                                  borderRadius: QQ_2008.radius,
+                                  ...qq2008RaisedBorder({ borderWidth: 1 }),
+                                }
+                              : messengerPal
+                                ? messengerCardSurface(messengerPal)
+                                : { boxShadow: '0 1px 3px rgba(0,0,0,0.06)' }
+      }
     >
       <div
         ref={scrollerRef}
@@ -208,14 +1169,221 @@ function ChatSettingsTabBar({
               data-settings-tab={tab.id}
               aria-selected={on}
               onClick={() => onChange(tab.id)}
-              className="relative min-w-[3.75rem] flex-1 shrink-0 rounded-[10px] px-2.5 py-2.5 text-center text-[13px] font-medium transition-colors"
-              style={{
-                color: on ? '#111111' : '#8e8e8e',
-                background: on ? '#f2f2f7' : 'transparent',
-              }}
+              className={`relative min-w-[3.75rem] flex-1 shrink-0 px-2.5 py-2.5 text-center ${
+                themedChrome ? '' : 'rounded-[10px] text-[13px] font-medium transition-colors'
+              }`}
+              style={
+                receiptChrome
+                  ? receiptFontStyle({
+                      fontSize: 12,
+                      fontWeight: on ? 700 : 400,
+                      color: on ? RECEIPT.accent : RECEIPT.muted,
+                      letterSpacing: '0.06em',
+                      background: 'transparent',
+                    })
+                  : pixelChrome
+                    ? pixelFontStyle({
+                        fontSize: 12,
+                        color: on ? PIXEL.black : PIXEL.mint,
+                        background: on ? PIXEL.yellow : 'transparent',
+                        border: on ? `2px solid ${PIXEL.yellow}` : '2px solid transparent',
+                        transition: `background ${PIXEL.enterMs}ms steps(${PIXEL.steps})`,
+                      })
+                    : seoulChrome
+                      ? seoulFontStyle({
+                          fontSize: 13,
+                          color: on ? SEOUL.ink : SEOUL.muted,
+                          background: 'transparent',
+                          fontWeight: on ? 500 : 400,
+                        })
+                      : magazineChrome
+                        ? magazineBodyStyle({
+                            fontSize: 13,
+                            color: on ? MAGAZINE.ink : MAGAZINE.muted,
+                            background: 'transparent',
+                            fontWeight: on ? 500 : 400,
+                          })
+                        : otomeChrome
+                          ? otomeFontStyle({
+                              fontSize: 13,
+                              color: on ? OTOME.accent : OTOME.muted,
+                              background: on ? OTOME.white : 'transparent',
+                              fontWeight: on ? 500 : 400,
+                              borderRadius: 999,
+                              boxShadow: on ? OTOME.shadow : 'none',
+                              transition: `background ${OTOME.panelMs}ms ${OTOME.spring}, color ${OTOME.panelMs}ms ease-out`,
+                            })
+                          : y2kJellyChrome
+                            ? y2kJellyFontStyle({
+                                fontSize: 13,
+                                color: on ? Y2K_JELLY.pink : Y2K_JELLY.muted,
+                                background: on ? Y2K_JELLY.white : 'transparent',
+                                fontWeight: on ? 700 : 600,
+                                borderRadius: 999,
+                                boxShadow: on ? Y2K_JELLY.shadowPink : 'none',
+                                transition: `background ${Y2K_JELLY.panelMs}ms ${Y2K_JELLY.spring}, color ${Y2K_JELLY.panelMs}ms ease-out`,
+                              })
+                            : popComicChrome
+                              ? popComicFontStyle({
+                                  fontSize: 12,
+                                  color: on ? POP_COMIC.white : POP_COMIC.ink,
+                                  background: on ? POP_COMIC.primary : 'transparent',
+                                  fontWeight: on ? 900 : 700,
+                                  textTransform: 'uppercase',
+                                  borderRadius: 0,
+                                  boxShadow: on ? POP_COMIC.shadow : 'none',
+                                  border: on
+                                    ? `${POP_COMIC.border}px solid ${POP_COMIC.ink}`
+                                    : `${POP_COMIC.border}px solid transparent`,
+                                  transition: `background ${POP_COMIC.pressMs}ms steps(2), color ${POP_COMIC.pressMs}ms steps(2)`,
+                                })
+                              : dessertMenuChrome
+                                ? dessertMenuFontStyle({
+                                    fontSize: 13,
+                                    color: on ? DESSERT_MENU.primary : DESSERT_MENU.muted,
+                                    background: on ? DESSERT_MENU.bg : 'transparent',
+                                    fontWeight: on ? 600 : 400,
+                                    borderRadius: DESSERT_MENU.pillRadius,
+                                    boxShadow: on ? DESSERT_MENU.shadowSoft : 'none',
+                                    transition: `background ${DESSERT_MENU.panelMs}ms ${DESSERT_MENU.spring}, color ${DESSERT_MENU.panelMs}ms ease-out`,
+                                  })
+                              : sakuraStoryChrome
+                                ? sakuraStoryFontStyle({
+                                    fontSize: 13,
+                                    color: on ? SAKURA_STORY.accent : SAKURA_STORY.muted,
+                                    background: on ? SAKURA_STORY.white : 'transparent',
+                                    fontWeight: on ? 600 : 400,
+                                    borderRadius: SAKURA_STORY.pillRadius,
+                                    boxShadow: on ? SAKURA_STORY.shadowSoft : 'none',
+                                    transition: `background ${SAKURA_STORY.panelMs}ms ${SAKURA_STORY.ease}, color ${SAKURA_STORY.panelMs}ms ease-out`,
+                                  })
+                              : pureBlackChrome
+                                ? pureBlackFontStyle({
+                                    fontSize: 13,
+                                    color: on ? PURE_BLACK.bg : PURE_BLACK.muted,
+                                    background: on ? PURE_BLACK.white : 'transparent',
+                                    fontWeight: on ? 600 : 400,
+                                    borderRadius: PURE_BLACK.pillRadius,
+                                    border: on
+                                      ? `1px solid ${PURE_BLACK.white}`
+                                      : `1px solid transparent`,
+                                    transition: `background ${PURE_BLACK.panelMs}ms linear, color ${PURE_BLACK.panelMs}ms linear`,
+                                  })
+                              : discordChrome
+                                ? discordFontStyle({
+                                    fontSize: 13,
+                                    color: on ? discordPal.white : discordPal.muted,
+                                    background: on ? discordPal.blurple : 'transparent',
+                                    fontWeight: on ? 600 : 500,
+                                    borderRadius: discordPal.radiusSm,
+                                    transition: `background ${discordPal.hoverMs}ms ${discordPal.ease}, color ${discordPal.hoverMs}ms ${discordPal.ease}`,
+                                  })
+                              : summerPoolChrome
+                                ? summerPoolFontStyle({
+                                    fontSize: 13,
+                                    color: on ? SUMMER_POOL.primary : SUMMER_POOL.muted,
+                                    background: 'transparent',
+                                    fontWeight: on ? 700 : 600,
+                                    borderRadius: SUMMER_POOL.pillRadius,
+                                    transition: `color ${SUMMER_POOL.panelMs}ms ${SUMMER_POOL.spring}`,
+                                  })
+                              : morandiFogChrome
+                                ? morandiFogFontStyle({
+                                    fontSize: 13,
+                                    color: on ? MORANDI_FOG.fogBlue : MORANDI_FOG.muted,
+                                    background: 'transparent',
+                                    fontWeight: on ? 700 : 600,
+                                    borderRadius: MORANDI_FOG.pillRadius,
+                                    transition: `color ${MORANDI_FOG.panelMs}ms ${MORANDI_FOG.spring}`,
+                                  })
+                              : vaporChrome
+                                ? vaporFontStyle({
+                                    fontSize: 12,
+                                    letterSpacing: '0.08em',
+                                    color: on ? VAPOR.pink : VAPOR.muted,
+                                    background: 'transparent',
+                                    fontWeight: on ? 500 : 400,
+                                  })
+                                : nokiaLcdChrome
+                                  ? nokiaLcdFontStyle({
+                                      fontSize: 12,
+                                      fontWeight: on ? 700 : 400,
+                                      color: on ? NOKIA_LCD.lite : NOKIA_LCD.ink,
+                                      background: on ? NOKIA_LCD.ink : NOKIA_LCD.lite,
+                                      borderRadius: NOKIA_LCD.radius,
+                                    })
+                                  : winXpChrome
+                                    ? winXpFontStyle({
+                                        fontSize: 12,
+                                        fontWeight: on ? 700 : 400,
+                                        color: on ? WIN_XP.white : WIN_XP.ink,
+                                        background: on ? WIN_XP.select : WIN_XP.face,
+                                        ...(on
+                                          ? { border: `1px solid ${WIN_XP.select}` }
+                                          : winXpRaisedBorder({ borderWidth: 1 })),
+                                      })
+                                    : qq2008Chrome
+                                      ? qq2008FontStyle({
+                                          fontSize: 12,
+                                          fontWeight: on ? 700 : 400,
+                                          color: on ? QQ_2008.white : QQ_2008.ink,
+                                          background: on ? QQ_2008.accent : QQ_2008.btnFace,
+                                          ...(on
+                                            ? { border: `1px solid ${QQ_2008.accent}` }
+                                            : qq2008RaisedBorder({ borderWidth: 1 })),
+                                        })
+                                      : messengerPal
+                                        ? messengerTabPillStyle(messengerPal, on)
+                                        : {
+                                          color: on ? '#111111' : '#8e8e8e',
+                                          background: on ? '#f2f2f7' : 'transparent',
+                                        }
+              }
             >
-              {tab.label}
-              {on ? (
+              {receiptChrome ? (on ? `[${tab.label}]` : tab.label) : tab.label}
+              {seoulChrome && on ? (
+                <span
+                  className="absolute bottom-0 left-1/2 h-px w-6 -translate-x-1/2"
+                  style={{ background: SEOUL.accent }}
+                  aria-hidden
+                />
+              ) : null}
+              {summerPoolChrome && on ? (
+                <span
+                  className="absolute bottom-0 left-1/2 h-0.5 w-7 -translate-x-1/2 rounded-full"
+                  style={{ background: SUMMER_POOL.yellow }}
+                  aria-hidden
+                />
+              ) : null}
+              {morandiFogChrome && on ? (
+                <span
+                  className="absolute bottom-0 left-1/2 h-0.5 w-7 -translate-x-1/2 rounded-full"
+                  style={{ background: MORANDI_FOG.fogBlue }}
+                  aria-hidden
+                />
+              ) : null}
+              {sakuraStoryChrome && on ? (
+                <span
+                  className="absolute bottom-0 left-1/2 h-0.5 w-7 -translate-x-1/2 rounded-full"
+                  style={{ background: SAKURA_STORY.accent }}
+                  aria-hidden
+                />
+              ) : null}
+              {vaporChrome && on ? (
+                <span
+                  className="absolute bottom-0 left-1/2 h-px w-7 -translate-x-1/2"
+                  style={{ background: VAPOR.pink, boxShadow: VAPOR.glowPink }}
+                  aria-hidden
+                />
+              ) : null}
+              {magazineChrome && on ? (
+                <span
+                  className="absolute bottom-0 left-1/2 h-px w-6 -translate-x-1/2"
+                  style={{ background: MAGAZINE.accent }}
+                  aria-hidden
+                />
+              ) : null}
+              {!themedChrome && on ? (
                 <span className="absolute bottom-1 left-1/2 h-0.5 w-7 -translate-x-1/2 rounded-full bg-black" aria-hidden />
               ) : null}
             </button>
@@ -235,6 +1403,7 @@ function RoundTriggerPercentControl({
   onChange: (percent: number) => void
   onResetDefault: () => void
 }) {
+  const discordNight = useDiscordNight()
   const committed = displayRoundTriggerPercent(stored, 'voice')
   const customizedStored = isRoundTriggerCustomized(stored)
   const [uiValue, setUiValue] = useState(committed)
@@ -278,6 +1447,8 @@ function RoundTriggerPercentControl({
         onDragStateChange={setDragging}
         onCommit={onChange}
         className="mt-2 w-full accent-black"
+        variant={settingsRangeVariant(useSettingsChrome())}
+        discordNight={discordNight}
         aria-label="语音消息每轮触发概率"
       />
       <div className="mt-1 flex justify-between text-[11px] text-[#8e8e8e]">
@@ -304,19 +1475,153 @@ function ListRow({
   /** 标题在上、控件在下（用于频率分段选择） */
   stacked?: boolean
 }) {
-  const style = { borderBottom: borderBottom ? '1px solid #f2f2f7' : undefined }
+  const chrome = useSettingsChrome()
+  const discordNight = useDiscordNight()
+  const discordPal = resolveDiscordPalette(discordNight)
+  const messengerPalRow = isMessengerChromeId(chrome) ? messengerPalette(chrome) : null
+  const [hover, setHover] = useState(false)
+  const style: React.CSSProperties = {
+    borderBottom: borderBottom
+      ? chrome === 'receipt'
+        ? `1px dashed ${RECEIPT.rule}`
+        : chrome === 'pixel'
+          ? `2px solid ${PIXEL.chrome}`
+          : chrome === 'seoul'
+            ? `1px solid ${SEOUL.rule}`
+            : chrome === 'magazine'
+              ? `1px solid ${MAGAZINE.rule}`
+              : chrome === 'otome'
+                ? `1px solid ${OTOME.softPink}`
+                : chrome === 'y2k-jelly'
+                  ? `1px solid rgba(255,126,200,0.22)`
+                  : chrome === 'pop-comic'
+                    ? `${POP_COMIC.border}px solid ${POP_COMIC.ink}`
+                    : chrome === 'pure-black'
+                      ? `1px solid ${PURE_BLACK.line}`
+                    : chrome === 'discord'
+                      ? `1px solid ${discordPal.line}`
+                    : chrome === 'nokia-lcd'
+                      ? `${NOKIA_LCD.border}px solid ${NOKIA_LCD.ink}`
+                      : chrome === 'win-xp'
+                        ? `1px solid ${WIN_XP.faceDark}`
+                        : messengerPalRow
+                          ? `1px solid ${messengerPalRow.cardBorder}`
+                        : '1px solid #f2f2f7'
+      : undefined,
+    fontFamily:
+      chrome === 'receipt'
+        ? RECEIPT.font
+        : chrome === 'pixel'
+          ? PIXEL.font
+          : chrome === 'seoul'
+            ? SEOUL.font
+            : chrome === 'magazine'
+              ? MAGAZINE.serif
+              : chrome === 'otome'
+                ? OTOME.font
+                : chrome === 'y2k-jelly'
+                  ? Y2K_JELLY.font
+                  : chrome === 'pop-comic'
+                    ? POP_COMIC.font
+                    : chrome === 'pure-black'
+                      ? PURE_BLACK.font
+                    : chrome === 'discord'
+                      ? discordPal.font
+                    : chrome === 'nokia-lcd'
+                      ? NOKIA_LCD.font
+                      : chrome === 'win-xp'
+                        ? WIN_XP.font
+                        : messengerPalRow
+                          ? messengerPalRow.font
+                        : undefined,
+    color:
+      chrome === 'receipt'
+        ? RECEIPT.ink
+        : chrome === 'pixel'
+          ? hover
+            ? PIXEL.black
+            : PIXEL.white
+          : chrome === 'seoul'
+            ? SEOUL.ink
+            : chrome === 'magazine'
+              ? MAGAZINE.ink
+              : chrome === 'otome'
+                ? OTOME.ink
+                : chrome === 'y2k-jelly'
+                  ? Y2K_JELLY.ink
+                  : chrome === 'pop-comic'
+                    ? POP_COMIC.ink
+                    : chrome === 'pure-black'
+                      ? PURE_BLACK.ink
+                    : chrome === 'discord'
+                      ? discordPal.ink
+                    : chrome === 'nokia-lcd'
+                      ? hover
+                        ? NOKIA_LCD.lite
+                        : NOKIA_LCD.ink
+                      : chrome === 'win-xp'
+                        ? hover
+                          ? WIN_XP.white
+                          : WIN_XP.ink
+                        : messengerPalRow
+                          ? messengerPalRow.ink
+                        : undefined,
+    background:
+      chrome === 'pixel' && hover
+        ? PIXEL.mint
+        : chrome === 'pixel'
+          ? PIXEL.black
+          : chrome === 'seoul'
+            ? SEOUL.bg
+            : chrome === 'magazine'
+              ? MAGAZINE.page
+              : chrome === 'otome' ||
+                  chrome === 'y2k-jelly' ||
+                  chrome === 'pop-comic' ||
+                  chrome === 'pure-black' ||
+                  chrome === 'discord'
+                ? 'transparent'
+                : chrome === 'nokia-lcd'
+                  ? hover
+                    ? NOKIA_LCD.ink
+                    : NOKIA_LCD.lite
+                  : chrome === 'win-xp'
+                    ? hover
+                      ? WIN_XP.select
+                      : WIN_XP.face
+                    : undefined,
+    transition:
+      chrome === 'pixel'
+        ? `background ${PIXEL.enterMs}ms steps(${PIXEL.steps}), color ${PIXEL.enterMs}ms steps(${PIXEL.steps})`
+        : chrome === 'nokia-lcd'
+          ? `background ${NOKIA_LCD.hoverMs}ms linear, color ${NOKIA_LCD.hoverMs}ms linear`
+          : chrome === 'win-xp'
+            ? `background ${WIN_XP.hoverMs}ms linear, color ${WIN_XP.hoverMs}ms linear`
+            : undefined,
+    WebkitFontSmoothing: chrome === 'pixel' || chrome === 'nokia-lcd' ? 'none' : undefined,
+    boxShadow: 'none',
+  }
   const layoutClass = stacked
     ? 'flex w-full flex-col items-stretch px-4 py-4 text-left'
     : 'flex w-full items-center justify-between px-4 py-4 text-left'
+  const hoverHandlers =
+    chrome === 'pixel' || chrome === 'nokia-lcd' || chrome === 'win-xp'
+      ? {
+          onMouseEnter: () => setHover(true),
+          onMouseLeave: () => setHover(false),
+          onTouchStart: () => setHover(true),
+          onTouchEnd: () => setHover(false),
+        }
+      : {}
   if (onClick) {
     return (
-      <Pressable type="button" onClick={onClick} className={layoutClass} style={style}>
+      <Pressable type="button" onClick={onClick} className={layoutClass} style={style} {...hoverHandlers}>
         {children}
       </Pressable>
     )
   }
   return (
-    <div className={layoutClass} style={style}>
+    <div className={layoutClass} style={style} {...hoverHandlers}>
       {children}
     </div>
   )
@@ -379,6 +1684,228 @@ export function ChatSettingsScreen({
   initialTab = 'look',
 }: ChatSettingsScreenProps) {
   const { state } = useCustomization()
+  const pixelChrome = isPixelPresetActive(state.wechatTheme)
+  const receiptChrome = !pixelChrome && isReceiptPresetActive(state.wechatTheme)
+  const seoulChrome = !pixelChrome && !receiptChrome && isSeoulPresetActive(state.wechatTheme)
+  const magazineChrome =
+    !pixelChrome && !receiptChrome && !seoulChrome && isMagazinePresetActive(state.wechatTheme)
+  const otomeChrome =
+    !pixelChrome &&
+    !receiptChrome &&
+    !seoulChrome &&
+    !magazineChrome &&
+    isOtomePresetActive(state.wechatTheme)
+  const y2kJellyChrome =
+    !pixelChrome &&
+    !receiptChrome &&
+    !seoulChrome &&
+    !magazineChrome &&
+    !otomeChrome &&
+    isY2kJellyPresetActive(state.wechatTheme)
+  const popComicChrome =
+    !pixelChrome &&
+    !receiptChrome &&
+    !seoulChrome &&
+    !magazineChrome &&
+    !otomeChrome &&
+    !y2kJellyChrome &&
+    isPopComicPresetActive(state.wechatTheme)
+  const dessertMenuChrome =
+    !pixelChrome &&
+    !receiptChrome &&
+    !seoulChrome &&
+    !magazineChrome &&
+    !otomeChrome &&
+    !y2kJellyChrome &&
+    !popComicChrome &&
+    isDessertMenuPresetActive(state.wechatTheme)
+  const summerPoolChrome =
+    !pixelChrome &&
+    !receiptChrome &&
+    !seoulChrome &&
+    !magazineChrome &&
+    !otomeChrome &&
+    !y2kJellyChrome &&
+    !popComicChrome &&
+    !dessertMenuChrome &&
+    isSummerPoolPresetActive(state.wechatTheme)
+  const morandiFogChrome =
+    !pixelChrome &&
+    !receiptChrome &&
+    !seoulChrome &&
+    !magazineChrome &&
+    !otomeChrome &&
+    !y2kJellyChrome &&
+    !popComicChrome &&
+    !dessertMenuChrome &&
+    !summerPoolChrome &&
+    isMorandiFogPresetActive(state.wechatTheme)
+  const sakuraStoryChrome =
+    !pixelChrome &&
+    !receiptChrome &&
+    !seoulChrome &&
+    !magazineChrome &&
+    !otomeChrome &&
+    !y2kJellyChrome &&
+    !popComicChrome &&
+    !dessertMenuChrome &&
+    !summerPoolChrome &&
+    !morandiFogChrome &&
+    isSakuraStoryPresetActive(state.wechatTheme)
+  const pureBlackChrome =
+    !pixelChrome &&
+    !receiptChrome &&
+    !seoulChrome &&
+    !magazineChrome &&
+    !otomeChrome &&
+    !y2kJellyChrome &&
+    !popComicChrome &&
+    !dessertMenuChrome &&
+    !summerPoolChrome &&
+    !morandiFogChrome &&
+    !sakuraStoryChrome &&
+    isPureBlackPresetActive(state.wechatTheme)
+  const discordChrome =
+    !pixelChrome &&
+    !receiptChrome &&
+    !seoulChrome &&
+    !magazineChrome &&
+    !otomeChrome &&
+    !y2kJellyChrome &&
+    !popComicChrome &&
+    !dessertMenuChrome &&
+    !summerPoolChrome &&
+    !morandiFogChrome &&
+    !sakuraStoryChrome &&
+    !pureBlackChrome &&
+    isDiscordPresetActive(state.wechatTheme)
+  const discordNight = isDiscordNightMode(state.wechatTheme)
+  const discordPal = resolveDiscordPalette(discordNight)
+  const vaporChrome =
+    !pixelChrome &&
+    !receiptChrome &&
+    !seoulChrome &&
+    !magazineChrome &&
+    !otomeChrome &&
+    !y2kJellyChrome &&
+    !popComicChrome &&
+    !dessertMenuChrome &&
+    !summerPoolChrome &&
+    !morandiFogChrome &&
+    !sakuraStoryChrome &&
+    !pureBlackChrome &&
+    !discordChrome &&
+    isVaporPresetActive(state.wechatTheme)
+  const nokiaLcdChrome =
+    !pixelChrome &&
+    !receiptChrome &&
+    !seoulChrome &&
+    !magazineChrome &&
+    !otomeChrome &&
+    !y2kJellyChrome &&
+    !popComicChrome &&
+    !dessertMenuChrome &&
+    !summerPoolChrome &&
+    !morandiFogChrome &&
+    !sakuraStoryChrome &&
+    !pureBlackChrome &&
+    !discordChrome &&
+    !vaporChrome &&
+    isNokiaLcdPresetActive(state.wechatTheme)
+  const winXpChrome =
+    !pixelChrome &&
+    !receiptChrome &&
+    !seoulChrome &&
+    !magazineChrome &&
+    !otomeChrome &&
+    !y2kJellyChrome &&
+    !popComicChrome &&
+    !dessertMenuChrome &&
+    !summerPoolChrome &&
+    !morandiFogChrome &&
+    !sakuraStoryChrome &&
+    !pureBlackChrome &&
+    !discordChrome &&
+    !vaporChrome &&
+    !nokiaLcdChrome &&
+    isWinXpPresetActive(state.wechatTheme)
+  const qq2008Chrome =
+    !pixelChrome &&
+    !receiptChrome &&
+    !seoulChrome &&
+    !magazineChrome &&
+    !otomeChrome &&
+    !y2kJellyChrome &&
+    !popComicChrome &&
+    !dessertMenuChrome &&
+    !summerPoolChrome &&
+    !morandiFogChrome &&
+    !sakuraStoryChrome &&
+    !pureBlackChrome &&
+    !discordChrome &&
+    !vaporChrome &&
+    !nokiaLcdChrome &&
+    !winXpChrome &&
+    isQq2008PresetActive(state.wechatTheme)
+  const messengerChromeId =
+    !pixelChrome &&
+    !receiptChrome &&
+    !seoulChrome &&
+    !magazineChrome &&
+    !otomeChrome &&
+    !y2kJellyChrome &&
+    !popComicChrome &&
+    !dessertMenuChrome &&
+    !summerPoolChrome &&
+    !morandiFogChrome &&
+    !sakuraStoryChrome &&
+    !pureBlackChrome &&
+    !discordChrome &&
+    !vaporChrome &&
+    !nokiaLcdChrome &&
+    !winXpChrome &&
+    !qq2008Chrome
+      ? resolveMessengerChromeId(state.wechatTheme)
+      : null
+  const messengerPal = messengerChromeId ? messengerPalette(messengerChromeId) : null
+  const settingsChrome: SettingsChrome = pixelChrome
+    ? 'pixel'
+    : receiptChrome
+      ? 'receipt'
+      : seoulChrome
+        ? 'seoul'
+        : magazineChrome
+          ? 'magazine'
+          : otomeChrome
+            ? 'otome'
+            : y2kJellyChrome
+              ? 'y2k-jelly'
+              : popComicChrome
+                ? 'pop-comic'
+                : dessertMenuChrome
+                  ? 'dessert-menu'
+                  : summerPoolChrome
+                    ? 'summer-pool'
+                    : morandiFogChrome
+                      ? 'morandi-fog'
+                      : sakuraStoryChrome
+                        ? 'sakura-story'
+                        : pureBlackChrome
+                          ? 'pure-black'
+                          : discordChrome
+                            ? 'discord'
+                            : vaporChrome
+                              ? 'vapor'
+                              : nokiaLcdChrome
+                                ? 'nokia-lcd'
+                                : winXpChrome
+                                  ? 'win-xp'
+                                  : qq2008Chrome
+                                    ? 'qq-2008'
+                                    : messengerChromeId
+                                      ? messengerChromeId
+                                      : 'default'
+  const themedChrome = settingsChrome !== 'default'
   const disableTransitions = state.ui.disablePageTransitions
   const [settings, setSettings] = useState<ChatConversationSettingsRow | null>(null)
   const [gs, setGs] = useState<WeChatGlobalSettingsRow | null>(null)
@@ -660,6 +2187,7 @@ export function ChatSettingsScreen({
           | 'replyVoiceLanguage'
           | 'translationSyncEnabled'
           | 'translationLanguage'
+          | 'translationAutoExpand'
           | 'heartWhisperSyncEnabled'
           | 'innerOsSyncEnabled'
           | 'onlineActionNarrationEnabled'
@@ -1232,30 +2760,730 @@ export function ChatSettingsScreen({
   }
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col bg-[#ededed]">
+    <SettingsChromeCtx.Provider value={settingsChrome}>
+    <DiscordNightCtx.Provider value={discordNight}>
+    {pixelChrome ? <PixelFontFaces /> : null}
+    {otomeChrome ? <OtomeFontFaces /> : null}
+    {y2kJellyChrome ? <Y2kJellyFontFaces /> : null}
+    {popComicChrome ? <PopComicFontFaces /> : null}
+    {dessertMenuChrome ? <DessertMenuFontFaces /> : null}
+    {summerPoolChrome ? <SummerPoolFontFaces /> : null}
+    {morandiFogChrome ? <MorandiFogFontFaces /> : null}
+    {sakuraStoryChrome ? <SakuraStoryFontFaces /> : null}
+    {vaporChrome ? <VaporFontFaces /> : null}
+    {nokiaLcdChrome ? <NokiaLcdFontFaces /> : null}
+    {winXpChrome ? <WinXpFontFaces /> : null}
+    {qq2008Chrome ? <Qq2008FontFaces /> : null}
+    <div
+      className="relative flex h-full min-h-0 flex-col"
+      style={{
+        background: otomeChrome
+          ? otomeBgGradient()
+          : y2kJellyChrome
+            ? y2kJellyBgGradient()
+            : popComicChrome
+              ? popComicBgLayers()
+              : dessertMenuChrome
+                ? dessertMenuBgLayers()
+              : summerPoolChrome
+                ? summerPoolBgGradient()
+                : morandiFogChrome
+                  ? morandiFogBgGradient()
+                  : sakuraStoryChrome
+                    ? sakuraStoryBgGradient()
+                  : vaporChrome
+                    ? vaporBgGradient()
+                    : undefined,
+        backgroundColor: pixelChrome
+          ? PIXEL.bg
+          : receiptChrome
+            ? RECEIPT.bg
+            : seoulChrome
+              ? SEOUL.bg
+              : magazineChrome
+                ? MAGAZINE.page
+                : pureBlackChrome
+                  ? PURE_BLACK.bg
+                : discordChrome
+                  ? discordPal.chatBg
+                : nokiaLcdChrome
+                  ? NOKIA_LCD.bg
+                  : winXpChrome
+                    ? WIN_XP.face
+                    : qq2008Chrome
+                      ? QQ_2008.face
+                      : messengerPal
+                        ? messengerPal.pageBg
+                      : otomeChrome ||
+                          y2kJellyChrome ||
+                          popComicChrome ||
+                          dessertMenuChrome ||
+                          summerPoolChrome ||
+                          morandiFogChrome ||
+                          sakuraStoryChrome ||
+                          vaporChrome
+                        ? undefined
+                        : '#ededed',
+        backgroundSize: popComicChrome
+          ? '8px 8px, auto'
+          : dessertMenuChrome
+            ? '16px 16px, 16px 16px, auto'
+            : undefined,
+        fontFamily: pixelChrome
+          ? PIXEL.font
+          : receiptChrome
+            ? RECEIPT.font
+            : seoulChrome
+              ? SEOUL.font
+              : magazineChrome
+                ? MAGAZINE.serif
+                : otomeChrome
+                  ? OTOME.font
+                  : y2kJellyChrome
+                    ? Y2K_JELLY.font
+                    : popComicChrome
+                      ? POP_COMIC.font
+                      : dessertMenuChrome
+                        ? DESSERT_MENU.font
+                      : summerPoolChrome
+                        ? SUMMER_POOL.font
+                        : morandiFogChrome
+                          ? MORANDI_FOG.font
+                          : sakuraStoryChrome
+                            ? SAKURA_STORY.font
+                          : pureBlackChrome
+                            ? PURE_BLACK.font
+                          : discordChrome
+                            ? discordPal.font
+                          : vaporChrome
+                            ? VAPOR.font
+                            : nokiaLcdChrome
+                              ? NOKIA_LCD.font
+                              : winXpChrome
+                                ? WIN_XP.font
+                                : qq2008Chrome
+                                  ? QQ_2008.font
+                                  : messengerPal
+                                    ? messengerPal.font
+                                  : undefined,
+        color: pixelChrome
+          ? PIXEL.white
+          : seoulChrome
+            ? SEOUL.ink
+            : magazineChrome
+              ? MAGAZINE.ink
+              : otomeChrome
+                ? OTOME.ink
+                : y2kJellyChrome
+                  ? Y2K_JELLY.ink
+                  : popComicChrome
+                    ? POP_COMIC.ink
+                    : dessertMenuChrome
+                      ? DESSERT_MENU.ink
+                      : summerPoolChrome
+                        ? SUMMER_POOL.ink
+                        : morandiFogChrome
+                          ? MORANDI_FOG.ink
+                          : sakuraStoryChrome
+                            ? SAKURA_STORY.ink
+                          : pureBlackChrome
+                            ? PURE_BLACK.ink
+                          : discordChrome
+                            ? discordPal.ink
+                          : vaporChrome
+                            ? VAPOR.ink
+                            : nokiaLcdChrome
+                              ? NOKIA_LCD.ink
+                              : winXpChrome
+                                ? WIN_XP.ink
+                                : qq2008Chrome
+                                  ? QQ_2008.ink
+                                  : messengerPal
+                                    ? messengerPal.ink
+                                  : undefined,
+        ...(messengerPal ? messengerPageShellStyle(messengerPal) : null),
+      }}
+      data-wx-receipt-settings={receiptChrome ? '1' : undefined}
+      data-wx-pixel-settings={pixelChrome ? '1' : undefined}
+      data-wx-pixel-scope={pixelChrome ? '1' : undefined}
+      data-wx-seoul-settings={seoulChrome ? '1' : undefined}
+      data-wx-magazine-settings={magazineChrome ? '1' : undefined}
+      data-wx-otome-settings={otomeChrome ? '1' : undefined}
+      data-wx-y2k-jelly-settings={y2kJellyChrome ? '1' : undefined}
+      data-wx-pop-comic-settings={popComicChrome ? '1' : undefined}
+      data-wx-dessert-menu-settings={dessertMenuChrome ? '1' : undefined}
+      data-wx-summer-pool-settings={summerPoolChrome ? '1' : undefined}
+      data-wx-morandi-fog-settings={morandiFogChrome ? '1' : undefined}
+      data-wx-sakura-story-settings={sakuraStoryChrome ? '1' : undefined}
+      data-wx-pure-black-settings={pureBlackChrome ? '1' : undefined}
+      data-wx-discord-settings={discordChrome ? '1' : undefined}
+      data-wx-vapor-settings={vaporChrome ? '1' : undefined}
+      data-wx-nokia-lcd-settings={nokiaLcdChrome ? '1' : undefined}
+      data-wx-win-xp-settings={winXpChrome ? '1' : undefined}
+      data-wx-qq-2008-settings={qq2008Chrome ? '1' : undefined}
+      data-wx-messenger-settings={messengerChromeId ?? undefined}
+    >
+      {summerPoolChrome ? <SummerPoolRoomBackdrop /> : null}
+      {morandiFogChrome ? <MorandiFogRoomBackdrop /> : null}
+      {sakuraStoryChrome ? <SakuraStoryRoomBackdrop /> : null}
+      {pureBlackChrome ? <PureBlackRoomBackdrop /> : null}
+      {discordChrome ? <DiscordRoomBackdrop night={discordNight} /> : null}
+      {pureBlackChrome ? <PureBlackFontFaces /> : null}
+      {discordChrome ? <DiscordFontFaces night={discordNight} /> : null}
       <header
-        className="flex shrink-0 items-center gap-2 border-b border-[#e5e5e5] bg-[#ededed] px-3 pb-3"
-        style={{ paddingTop: 'max(12px, env(safe-area-inset-top, 0px))' }}
+        className="relative flex shrink-0 items-center gap-2 px-3 pb-3"
+        style={{
+          paddingTop: 'max(12px, env(safe-area-inset-top, 0px))',
+          background:
+            otomeChrome || vaporChrome || summerPoolChrome || morandiFogChrome || sakuraStoryChrome || pureBlackChrome || discordChrome
+              ? 'transparent'
+              : winXpChrome
+                ? winXpTitleBarGradient()
+                : qq2008Chrome
+                  ? qq2008ChromeGradient()
+                  : undefined,
+          backgroundColor: pixelChrome
+            ? PIXEL.chrome
+            : receiptChrome
+              ? RECEIPT.bg
+              : seoulChrome
+                ? SEOUL.bg
+                : magazineChrome
+                  ? MAGAZINE.page
+                  : popComicChrome
+                    ? POP_COMIC.yellow
+                    : dessertMenuChrome
+                      ? DESSERT_MENU.headerBg
+                    : sakuraStoryChrome
+                      ? SAKURA_STORY.headerBg
+                    : pureBlackChrome
+                      ? PURE_BLACK.bg
+                    : discordChrome
+                      ? discordPal.deep
+                    : nokiaLcdChrome
+                      ? NOKIA_LCD.lite
+                      : winXpChrome || qq2008Chrome
+                        ? undefined
+                        : messengerPal
+                          ? messengerPal.headerBg
+                        : otomeChrome || vaporChrome || summerPoolChrome || morandiFogChrome || sakuraStoryChrome
+                          ? undefined
+                          : '#ededed',
+          borderBottom: pixelChrome
+            ? `2px solid ${PIXEL.white}`
+            : receiptChrome
+              ? `1px dashed ${RECEIPT.rule}`
+              : seoulChrome
+                ? `1px solid ${SEOUL.rule}`
+                : magazineChrome
+                  ? `1px solid ${MAGAZINE.rule}`
+                  : otomeChrome
+                    ? `1px solid ${OTOME.softPink}`
+                    : popComicChrome
+                      ? `${POP_COMIC.border}px solid ${POP_COMIC.ink}`
+                      : dessertMenuChrome
+                        ? `1px solid ${DESSERT_MENU.border}`
+                      : sakuraStoryChrome
+                        ? `1px solid ${SAKURA_STORY.glassBorder}`
+                      : pureBlackChrome
+                        ? `1px solid ${PURE_BLACK.line}`
+                      : discordChrome
+                        ? `1px solid ${discordPal.headerLine}`
+                      : summerPoolChrome
+                        ? '1px solid rgba(255,255,255,0.45)'
+                      : morandiFogChrome
+                        ? '1px solid rgba(255,255,255,0.45)'
+                      : vaporChrome
+                        ? `1px solid ${VAPOR.pink}`
+                        : nokiaLcdChrome
+                          ? `${NOKIA_LCD.border}px solid ${NOKIA_LCD.ink}`
+                          : winXpChrome
+                            ? `1px solid ${WIN_XP.titleTop}`
+                            : qq2008Chrome
+                              ? `1px solid ${QQ_2008.chromeTop}`
+                              : messengerPal
+                                ? `1px solid ${messengerPal.headerBorder}`
+                              : '1px solid #e5e5e5',
+          boxShadow: vaporChrome
+            ? VAPOR.glowPinkSoft
+            : popComicChrome
+              ? POP_COMIC.shadow
+              : dessertMenuChrome
+                ? DESSERT_MENU.shadow
+                : sakuraStoryChrome
+                  ? SAKURA_STORY.shadow
+                : summerPoolChrome
+                  ? SUMMER_POOL.shadowSoft
+                : morandiFogChrome
+                  ? MORANDI_FOG.shadowSoft
+                : undefined,
+          ...(summerPoolChrome
+            ? summerPoolGlassSurface(SUMMER_POOL.glassHeader, {
+                border: 'rgba(255,255,255,0.45)',
+                radius: 0,
+                blur: SUMMER_POOL.blurHeader,
+              })
+            : morandiFogChrome
+              ? morandiFogGlassSurface(MORANDI_FOG.softWhite, {
+                  radius: 0,
+                  blur: MORANDI_FOG.blur,
+                  extraShadow: MORANDI_FOG.shadowSoft,
+                })
+            : sakuraStoryChrome
+              ? sakuraStorySurface(SAKURA_STORY.headerBg, {
+                  radius: 0,
+                  border: SAKURA_STORY.glassBorder,
+                })
+            : pureBlackChrome
+              ? pureBlackSurface(PURE_BLACK.bg, {
+                  radius: 0,
+                  border: PURE_BLACK.line,
+                })
+            : discordChrome
+              ? discordSurface(discordPal.deep, {
+                  radius: 0,
+                  border: discordPal.headerLine,
+                })
+            : {}),
+          zIndex: 1,
+        }}
       >
         <div className="flex w-full items-center">
           <Pressable
             type="button"
             aria-label="返回聊天"
             onClick={onClose}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
+            className={`flex h-10 w-10 shrink-0 items-center justify-center ${
+              themedChrome ? '' : 'rounded-full'
+            }`}
+            style={
+              pixelChrome
+                ? pixelFontStyle({ fontSize: 16, color: PIXEL.white })
+                : receiptChrome
+                  ? receiptFontStyle({ fontSize: 16, fontWeight: 700 })
+                  : seoulChrome
+                    ? seoulFontStyle({ color: SEOUL.ink })
+                    : magazineChrome
+                      ? magazineBodyStyle({ fontSize: 16, color: MAGAZINE.ink })
+                      : otomeChrome
+                        ? otomeFontStyle({ fontSize: 16, color: OTOME.ink })
+                        : popComicChrome
+                          ? popComicFontStyle({ fontSize: 16, fontWeight: 900, color: POP_COMIC.ink })
+                          : dessertMenuChrome
+                            ? dessertMenuFontStyle({
+                                fontSize: 16,
+                                fontWeight: 600,
+                                color: DESSERT_MENU.chocolate,
+                              })
+                          : sakuraStoryChrome
+                            ? sakuraStoryFontStyle({
+                                fontSize: 16,
+                                fontWeight: 600,
+                                color: SAKURA_STORY.ink,
+                              })
+                          : pureBlackChrome
+                            ? pureBlackFontStyle({
+                                fontSize: 16,
+                                fontWeight: 500,
+                                color: PURE_BLACK.ink,
+                              })
+                          : discordChrome
+                            ? discordFontStyle({
+                                fontSize: 16,
+                                fontWeight: 500,
+                                color: discordPal.ink,
+                              })
+                          : summerPoolChrome
+                            ? summerPoolFontStyle({
+                                fontSize: 16,
+                                fontWeight: 700,
+                                color: SUMMER_POOL.ink,
+                              })
+                          : morandiFogChrome
+                            ? morandiFogFontStyle({
+                                fontSize: 16,
+                                fontWeight: 700,
+                                color: MORANDI_FOG.ink,
+                              })
+                          : vaporChrome
+                            ? vaporFontStyle({ fontSize: 16, color: VAPOR.cyan })
+                            : nokiaLcdChrome
+                              ? nokiaLcdFontStyle({ fontSize: 16, fontWeight: 700 })
+                              : qq2008Chrome
+                                ? qq2008FontStyle({
+                                    fontSize: 16,
+                                    fontWeight: 700,
+                                    color: QQ_2008.white,
+                                  })
+                                : winXpChrome
+                                  ? winXpFontStyle({
+                                      fontSize: 16,
+                                      fontWeight: 700,
+                                      color: WIN_XP.titleText,
+                                    })
+                                  : messengerPal
+                                    ? {
+                                        fontFamily: messengerPal.font,
+                                        fontSize: 16,
+                                        fontWeight: 600,
+                                        color: messengerPal.headerText,
+                                      }
+                                  : undefined
+            }
           >
-            <ArrowLeft className="size-5 text-black" strokeWidth={2} />
+            {pixelChrome ||
+            receiptChrome ||
+            nokiaLcdChrome ||
+            winXpChrome ||
+            qq2008Chrome ||
+            popComicChrome ||
+            dessertMenuChrome ||
+            sakuraStoryChrome ||
+            pureBlackChrome ||
+            discordChrome ||
+            summerPoolChrome ||
+            morandiFogChrome ||
+            !!messengerPal ? (
+              '←'
+            ) : seoulChrome || magazineChrome || otomeChrome || vaporChrome ? (
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke={
+                  vaporChrome
+                    ? VAPOR.cyan
+                    : magazineChrome
+                      ? MAGAZINE.ink
+                      : otomeChrome
+                        ? OTOME.ink
+                        : SEOUL.ink
+                }
+                strokeWidth="1"
+                strokeLinecap="round"
+              >
+                <path d="M15 18l-6-6 6-6" />
+              </svg>
+            ) : (
+              <ArrowLeft className="size-5 text-black" strokeWidth={2} />
+            )}
           </Pressable>
-          <h1 className="min-w-0 flex-1 text-center text-[18px] font-bold text-black">聊天信息</h1>
+          <h1
+            className="min-w-0 flex-1 text-center"
+            style={
+              pixelChrome
+                ? pixelFontStyle({ fontSize: 14, color: PIXEL.yellow })
+                : receiptChrome
+                  ? receiptFontStyle({ fontSize: 14, fontWeight: 700, letterSpacing: '0.14em' })
+                  : seoulChrome
+                    ? seoulFontStyle({ fontSize: 16, fontWeight: 500, color: SEOUL.ink })
+                    : magazineChrome
+                      ? magazineBodyStyle({ fontSize: 17, fontWeight: 500, color: MAGAZINE.ink })
+                      : otomeChrome
+                        ? otomeFontStyle({ fontSize: 17, fontWeight: 500, color: OTOME.ink })
+                        : popComicChrome
+                          ? popComicFontStyle({
+                              fontSize: 16,
+                              fontWeight: 900,
+                              color: POP_COMIC.ink,
+                              textTransform: 'uppercase',
+                              letterSpacing: '0.04em',
+                            })
+                          : dessertMenuChrome
+                            ? dessertMenuFontStyle({
+                                fontFamily: DESSERT_MENU.serif,
+                                fontSize: 17,
+                                fontWeight: 600,
+                                color: DESSERT_MENU.chocolate,
+                                letterSpacing: '0.02em',
+                              })
+                          : sakuraStoryChrome
+                            ? sakuraStoryFontStyle({
+                                fontFamily: SAKURA_STORY.rounded,
+                                fontSize: 17,
+                                fontWeight: 600,
+                                color: SAKURA_STORY.ink,
+                                letterSpacing: '0.02em',
+                              })
+                          : pureBlackChrome
+                            ? pureBlackFontStyle({
+                                fontSize: 17,
+                                fontWeight: 600,
+                                color: PURE_BLACK.ink,
+                                letterSpacing: '0.04em',
+                              })
+                          : discordChrome
+                            ? discordFontStyle({
+                                fontSize: 17,
+                                fontWeight: 600,
+                                color: discordPal.title,
+                              })
+                          : summerPoolChrome
+                            ? summerPoolFontStyle({
+                                fontSize: 17,
+                                fontWeight: 700,
+                                color: SUMMER_POOL.ink,
+                              })
+                          : morandiFogChrome
+                            ? morandiFogFontStyle({
+                                fontSize: 17,
+                                fontWeight: 700,
+                                color: MORANDI_FOG.ink,
+                              })
+                          : vaporChrome
+                            ? vaporFontStyle({
+                                fontSize: 16,
+                                fontWeight: 500,
+                                color: VAPOR.pink,
+                                textShadow: `0 0 10px ${VAPOR.pink}`,
+                              })
+                            : winXpChrome
+                              ? winXpFontStyle({
+                                  fontSize: 15,
+                                  fontWeight: 700,
+                                  color: WIN_XP.titleText,
+                                  textShadow: '1px 1px 0 rgba(0,0,0,0.35)',
+                                })
+                              : qq2008Chrome
+                                ? qq2008FontStyle({
+                                    fontSize: 15,
+                                    fontWeight: 700,
+                                    color: QQ_2008.white,
+                                  })
+                                : messengerPal
+                                  ? {
+                                      fontFamily: messengerPal.font,
+                                      fontSize: 17,
+                                      fontWeight: 600,
+                                      color: messengerPal.headerText,
+                                    }
+                                : { fontSize: 18, fontWeight: 700, color: '#000' }
+            }
+          >
+            {pixelChrome
+              ? 'SYSTEM MENU'
+              : receiptChrome
+                ? 'CHAT RECEIPT'
+                : popComicChrome
+                  ? 'CHAT INFO'
+                  : dessertMenuChrome
+                    ? '今日特选'
+                  : sakuraStoryChrome
+                    ? '樱花物语'
+                  : pureBlackChrome
+                    ? '设置'
+                  : discordChrome
+                    ? '设置'
+                  : summerPoolChrome
+                    ? '泳池柜'
+                    : morandiFogChrome
+                      ? '雾感柜'
+                      : vaporChrome
+                        ? 'CHAT INFO'
+                    : qq2008Chrome
+                      ? '聊天设置'
+                      : '聊天信息'}
+          </h1>
+          {seoulChrome ? (
+            <p className="absolute right-3 top-1/2 -translate-y-1/2" style={seoulLabelStyle()}>
+              INFO
+            </p>
+          ) : null}
+          {magazineChrome ? (
+            <p className="absolute right-3 top-1/2 -translate-y-1/2" style={magazineCaptionStyle()}>
+              INDEX
+            </p>
+          ) : null}
+          {otomeChrome ? (
+            <p
+              className="absolute right-3 top-1/2 -translate-y-1/2"
+              style={otomeMetaStyle({
+                fontSize: 10,
+                letterSpacing: '0.14em',
+                textTransform: 'uppercase',
+              })}
+            >
+              ROMANCE
+            </p>
+          ) : null}
+          {popComicChrome ? (
+            <p
+              className="absolute right-3 top-1/2 -translate-y-1/2"
+              style={popComicMetaStyle({
+                fontSize: 10,
+                letterSpacing: '0.12em',
+                textTransform: 'uppercase',
+                color: POP_COMIC.primary,
+              })}
+            >
+              POW!
+            </p>
+          ) : null}
+          {dessertMenuChrome ? (
+            <p
+              className="absolute right-3 top-1/2 -translate-y-1/2"
+              style={dessertMenuMetaStyle({
+                fontSize: 10,
+                letterSpacing: '0.12em',
+                textTransform: 'uppercase',
+                color: DESSERT_MENU.primary,
+              })}
+            >
+              MENU
+            </p>
+          ) : null}
+          {sakuraStoryChrome ? (
+            <p
+              className="absolute right-3 top-1/2 -translate-y-1/2"
+              style={sakuraStoryMetaStyle({
+                fontSize: 10,
+                letterSpacing: '0.12em',
+                textTransform: 'uppercase',
+                color: SAKURA_STORY.accent,
+              })}
+            >
+              SAKURA
+            </p>
+          ) : null}
+          {pureBlackChrome ? (
+            <p
+              className="absolute right-3 top-1/2 -translate-y-1/2"
+              style={pureBlackMetaStyle({
+                fontSize: 10,
+                letterSpacing: '0.14em',
+                textTransform: 'uppercase',
+                color: PURE_BLACK.muted,
+              })}
+            >
+              OLED
+            </p>
+          ) : null}
+          {discordChrome ? (
+            <p
+              className="absolute right-3 top-1/2 -translate-y-1/2"
+              style={discordMetaStyle({
+                fontSize: 10,
+                letterSpacing: '0.08em',
+                textTransform: 'uppercase',
+                color: discordPal.blurple,
+              })}
+            >
+              DISCORD
+            </p>
+          ) : null}
+          {summerPoolChrome ? (
+            <p
+              className="absolute right-3 top-1/2 -translate-y-1/2"
+              style={summerPoolMetaStyle({
+                fontSize: 10,
+                letterSpacing: '0.12em',
+                textTransform: 'uppercase',
+                color: SUMMER_POOL.primary,
+              })}
+            >
+              POOL
+            </p>
+          ) : null}
+          {morandiFogChrome ? (
+            <p
+              className="absolute right-3 top-1/2 -translate-y-1/2"
+              style={morandiFogMetaStyle({
+                fontSize: 10,
+                letterSpacing: '0.14em',
+                textTransform: 'uppercase',
+                color: MORANDI_FOG.fogBlue,
+              })}
+            >
+              FOG
+            </p>
+          ) : null}
           <div className="w-10 shrink-0" />
         </div>
       </header>
 
-      <div className="shrink-0">
+      <div className="relative z-[1] shrink-0">
         {/* 聊天对象 */}
         <div
-          className="mx-4 mt-4 rounded-[12px] bg-white px-5 py-5"
-          style={{ boxShadow: '0 1px 3px rgba(0,0,0,0.06)' }}
+          className={`mx-3 mt-4 px-4 py-4 ${
+            themedChrome ? '' : 'mx-4 rounded-[12px] bg-white px-5 py-5'
+          }`}
+          style={
+            receiptChrome
+              ? {
+                  backgroundColor: RECEIPT.bg,
+                  borderTop: `1px dashed ${RECEIPT.rule}`,
+                  borderBottom: `1px dashed ${RECEIPT.rule}`,
+                }
+              : pixelChrome
+                ? {
+                    backgroundColor: PIXEL.chrome,
+                    border: `2px solid ${PIXEL.white}`,
+                  }
+                : seoulChrome
+                  ? {
+                      backgroundColor: SEOUL.bg,
+                      borderTop: `1px solid ${SEOUL.rule}`,
+                      borderBottom: `1px solid ${SEOUL.rule}`,
+                      boxShadow: 'none',
+                      borderRadius: SEOUL.radius,
+                    }
+                  : magazineChrome
+                    ? {
+                        backgroundColor: MAGAZINE.page,
+                        borderTop: `1px solid ${MAGAZINE.rule}`,
+                        borderBottom: `1px solid ${MAGAZINE.rule}`,
+                        boxShadow: 'none',
+                        borderRadius: 0,
+                      }
+                    : otomeChrome
+                      ? {
+                          backgroundColor: OTOME.glass,
+                          border: `1px solid ${OTOME.softPink}`,
+                          boxShadow: OTOME.shadow,
+                          borderRadius: OTOME.panelRadius,
+                        }
+                      : dessertMenuChrome
+                        ? {
+                            ...dessertMenuSurface(DESSERT_MENU.white, {
+                              radius: DESSERT_MENU.panelRadius,
+                            }),
+                          }
+                      : sakuraStoryChrome
+                        ? {
+                            ...sakuraStorySurface(SAKURA_STORY.white, {
+                              radius: SAKURA_STORY.panelRadius,
+                            }),
+                          }
+                      : pureBlackChrome
+                        ? {
+                            ...pureBlackSurface(PURE_BLACK.elevate, {
+                              radius: PURE_BLACK.radius,
+                            }),
+                          }
+                      : discordChrome
+                        ? {
+                            ...discordSurface(discordPal.surface, {
+                              radius: discordPal.radius,
+                              border: discordPal.line,
+                            }),
+                          }
+                      : summerPoolChrome
+                        ? {
+                            ...summerPoolGlassSurface(SUMMER_POOL.glass, {
+                              border: 'rgba(255,255,255,0.55)',
+                              radius: SUMMER_POOL.radius,
+                            }),
+                          }
+                      : morandiFogChrome
+                        ? {
+                            ...morandiFogGlassSurface(MORANDI_FOG.softWhite, {
+                              border: 'rgba(255,255,255,0.55)',
+                              radius: MORANDI_FOG.radius,
+                            }),
+                          }
+                      : { boxShadow: '0 1px 3px rgba(0,0,0,0.06)' }
+          }
         >
           <div className="-mx-1 flex gap-4 overflow-x-auto pb-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
             <div className="flex w-[60px] shrink-0 flex-col items-center">
@@ -1267,28 +3495,106 @@ export function ChatSettingsScreen({
                   aria-label="查看联系人资料"
                 >
                   <div
-                    className="h-[60px] w-[60px] shrink-0 overflow-hidden rounded-full border bg-[#f2f2f7]"
-                    style={{ borderColor: '#e5e5e5' }}
+                    className={`h-[60px] w-[60px] shrink-0 overflow-hidden border ${pixelChrome ? '' : 'rounded-full'} ${pureBlackChrome || discordChrome ? '' : 'bg-[#f2f2f7]'}`}
+                    style={{
+                      borderColor: pixelChrome
+                        ? PIXEL.white
+                        : pureBlackChrome
+                          ? PURE_BLACK.line
+                          : discordChrome
+                            ? discordPal.line
+                          : '#e5e5e5',
+                      borderWidth: pixelChrome ? 2 : 1,
+                      backgroundColor: pureBlackChrome
+                        ? PURE_BLACK.surface
+                        : discordChrome
+                          ? discordPal.slot
+                          : undefined,
+                      imageRendering: pixelChrome ? 'pixelated' : undefined,
+                    }}
                   >
                     {peerAvatarUrl?.trim() ? (
-                      <img src={peerAvatarUrl} alt="" className="h-full w-full object-cover" />
+                      <img
+                        src={peerAvatarUrl}
+                        alt=""
+                        className="h-full w-full object-cover"
+                        style={{ imageRendering: pixelChrome ? 'pixelated' : undefined }}
+                      />
                     ) : null}
                   </div>
-                  <p className="mt-1 line-clamp-2 text-center text-[12px] text-black" style={{ marginTop: 4 }}>
+                  <p
+                    className="mt-1 line-clamp-2 text-center text-[12px]"
+                    style={{
+                      marginTop: 4,
+                      color: pixelChrome
+                        ? PIXEL.mint
+                        : pureBlackChrome
+                          ? PURE_BLACK.ink
+                          : discordChrome
+                            ? discordPal.ink
+                          : '#000',
+                      fontFamily: pixelChrome
+                        ? PIXEL.font
+                        : pureBlackChrome
+                          ? PURE_BLACK.font
+                          : discordChrome
+                            ? discordPal.font
+                          : undefined,
+                    }}
+                  >
                     {peerDisplayName}
                   </p>
                 </Pressable>
               ) : (
                 <>
                   <div
-                    className="h-[60px] w-[60px] shrink-0 overflow-hidden rounded-full border bg-[#f2f2f7]"
-                    style={{ borderColor: '#e5e5e5' }}
+                    className={`h-[60px] w-[60px] shrink-0 overflow-hidden border ${pixelChrome ? '' : 'rounded-full'} ${pureBlackChrome || discordChrome ? '' : 'bg-[#f2f2f7]'}`}
+                    style={{
+                      borderColor: pixelChrome
+                        ? PIXEL.white
+                        : pureBlackChrome
+                          ? PURE_BLACK.line
+                          : discordChrome
+                            ? discordPal.line
+                          : '#e5e5e5',
+                      borderWidth: pixelChrome ? 2 : 1,
+                      backgroundColor: pureBlackChrome
+                        ? PURE_BLACK.surface
+                        : discordChrome
+                          ? discordPal.slot
+                          : undefined,
+                      imageRendering: pixelChrome ? 'pixelated' : undefined,
+                    }}
                   >
                     {peerAvatarUrl?.trim() ? (
-                      <img src={peerAvatarUrl} alt="" className="h-full w-full object-cover" />
+                      <img
+                        src={peerAvatarUrl}
+                        alt=""
+                        className="h-full w-full object-cover"
+                        style={{ imageRendering: pixelChrome ? 'pixelated' : undefined }}
+                      />
                     ) : null}
                   </div>
-                  <p className="mt-1 line-clamp-2 text-center text-[12px] text-black" style={{ marginTop: 4 }}>
+                  <p
+                    className="mt-1 line-clamp-2 text-center text-[12px]"
+                    style={{
+                      marginTop: 4,
+                      color: pixelChrome
+                        ? PIXEL.mint
+                        : pureBlackChrome
+                          ? PURE_BLACK.ink
+                          : discordChrome
+                            ? discordPal.ink
+                          : '#000',
+                      fontFamily: pixelChrome
+                        ? PIXEL.font
+                        : pureBlackChrome
+                          ? PURE_BLACK.font
+                          : discordChrome
+                            ? discordPal.font
+                          : undefined,
+                    }}
+                  >
                     {peerDisplayName}
                   </p>
                 </>
@@ -1300,11 +3606,47 @@ export function ChatSettingsScreen({
                   type="button"
                   aria-label="发起群聊"
                   onClick={() => setInviteGroupOpen(true)}
-                  className="flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-[12px] border border-dashed border-[#9CA3AF] bg-white text-[#111827]"
+                  className={`flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-[12px] border border-dashed ${
+                    pureBlackChrome || discordChrome
+                      ? 'bg-transparent'
+                      : 'border-[#9CA3AF] bg-white text-[#111827]'
+                  }`}
+                  style={
+                    pureBlackChrome
+                      ? {
+                          borderColor: PURE_BLACK.line,
+                          color: PURE_BLACK.ink,
+                          backgroundColor: PURE_BLACK.elevate,
+                          borderRadius: PURE_BLACK.radius,
+                        }
+                      : discordChrome
+                        ? {
+                            borderColor: discordPal.line,
+                            color: discordPal.ink,
+                            backgroundColor: discordPal.slot,
+                            borderRadius: discordPal.radius,
+                          }
+                      : undefined
+                  }
                 >
                   <Plus className="size-6" strokeWidth={2} aria-hidden />
                 </Pressable>
-                <p className="mt-1 line-clamp-2 text-center text-[12px] text-[#9CA3AF]" style={{ marginTop: 4 }}>
+                <p
+                  className={`mt-1 line-clamp-2 text-center text-[12px] ${pureBlackChrome || discordChrome ? '' : 'text-[#9CA3AF]'}`}
+                  style={{
+                    marginTop: 4,
+                    color: pureBlackChrome
+                      ? PURE_BLACK.muted
+                      : discordChrome
+                        ? discordPal.muted
+                        : undefined,
+                    fontFamily: pureBlackChrome
+                      ? PURE_BLACK.font
+                      : discordChrome
+                        ? discordPal.font
+                        : undefined,
+                  }}
+                >
                   发起群聊
                 </p>
               </div>
@@ -1317,7 +3659,7 @@ export function ChatSettingsScreen({
 
       <div
         ref={settingsScrollRef}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+        className="relative z-[1] min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
       >
         {/* 外观 */}
         {settingsTab === 'look' ? (
@@ -1329,25 +3671,25 @@ export function ChatSettingsScreen({
                 {(effective.playerChatAvatarUrl ?? '').trim() ? '已单独设置' : '跟随全局账号头像'}
               </p>
             </div>
-            <ChevronRight className="size-4 shrink-0 text-[#c7c7cc]" aria-hidden />
+            <SettingsTrail />
           </ListRow>
           <ListRow onClick={() => setStub('chat-bg')} borderBottom>
             <span className="text-[16px] text-black">设置当前聊天背景</span>
-            <ChevronRight className="size-4 shrink-0 text-[#c7c7cc]" aria-hidden />
+            <SettingsTrail />
           </ListRow>
           <ListRow borderBottom>
             <div className="min-w-0 flex-1 pr-3">
               <span className="text-[16px] text-black">显示在线状态</span>
               <p className="mt-1 text-[12px] leading-relaxed text-[#8e8e8e]">备注旁显示在线圆点，点击可查看状态与想法</p>
             </div>
-            <WxSwitch on={showPresenceDot} onToggle={() => void toggleShowPresenceDot()} />
+            <SettingsSwitch on={showPresenceDot} onToggle={() => void toggleShowPresenceDot()} />
           </ListRow>
           <ListRow>
             <div className="min-w-0 flex-1 pr-3">
               <span className="text-[16px] text-black">自行更新在线与想法</span>
               <p className="mt-1 text-[12px] leading-relaxed text-[#8e8e8e]">每轮回复结束按本轮内容判断是否更新</p>
             </div>
-            <WxSwitch on={peerPresenceAutoUpdate} onToggle={() => void togglePeerPresenceAutoUpdate()} />
+            <SettingsSwitch on={peerPresenceAutoUpdate} onToggle={() => void togglePeerPresenceAutoUpdate()} />
           </ListRow>
         </SettingsSection>
         ) : null}
@@ -1358,23 +3700,23 @@ export function ChatSettingsScreen({
         <SettingsSection title="消息与提醒">
           <ListRow onClick={() => setFindHistoryOpen(true)} borderBottom>
             <span className="text-[16px] text-black">查找聊天记录</span>
-            <ChevronRight className="size-4 shrink-0 text-[#c7c7cc]" aria-hidden />
+            <SettingsTrail />
           </ListRow>
           <ListRow borderBottom>
             <span className="text-[16px] text-black">消息免打扰</span>
-            <WxSwitch on={effective.isMuted} onToggle={() => void toggleMute()} />
+            <SettingsSwitch on={effective.isMuted} onToggle={() => void toggleMute()} />
           </ListRow>
           <ListRow borderBottom>
             <span className="text-[16px] text-black">通知提醒</span>
-            <WxSwitch on={effectiveNotifyEnabled} onToggle={() => void toggleNotify()} />
+            <SettingsSwitch on={effectiveNotifyEnabled} onToggle={() => void toggleNotify()} />
           </ListRow>
           <ListRow borderBottom>
             <span className="text-[16px] text-black">置顶聊天</span>
-            <WxSwitch on={effective.isPinned} onToggle={() => void togglePin()} />
+            <SettingsSwitch on={effective.isPinned} onToggle={() => void togglePin()} />
           </ListRow>
           <ListRow>
             <span className="text-[16px] text-black">弹幕模式</span>
-            <WxSwitch
+            <SettingsSwitch
               on={effective.isDanmakuMode}
               onToggle={() => void patch({ isDanmakuMode: !effective.isDanmakuMode })}
             />
@@ -1393,7 +3735,7 @@ export function ChatSettingsScreen({
             borderBottom
           >
             <span className="text-[16px] text-black">聊天设定</span>
-            <ChevronRight className="size-4 shrink-0 text-[#c7c7cc]" aria-hidden />
+            <SettingsTrail />
           </ListRow>
           {showProactiveMessageSettings ? (
             <>
@@ -1404,7 +3746,7 @@ export function ChatSettingsScreen({
                     开启后你发的消息带红色感叹号；对方虚构上收不到，但你这边仍能看见。
                   </p>
                 </div>
-                <WxSwitch
+                <SettingsSwitch
                   on={peerBlockedByPeer}
                   onToggle={() => void applyPeerBlock(!peerBlockedByPeer)}
                 />
@@ -1419,17 +3761,17 @@ export function ChatSettingsScreen({
                 <span className={`text-[16px] ${peerIsBlocked ? 'text-black' : 'text-[#fa5151]'}`}>
                   {peerIsBlocked ? '移出黑名单' : '加入黑名单'}
                 </span>
-                <ChevronRight className="size-4 shrink-0 text-[#c7c7cc]" aria-hidden />
+                <SettingsTrail />
               </ListRow>
             </>
           ) : null}
           <ListRow onClick={() => setClearOpen(true)} borderBottom>
             <span className="text-[16px] text-black">清空聊天记录</span>
-            <ChevronRight className="size-4 shrink-0 text-[#c7c7cc]" aria-hidden />
+            <SettingsTrail />
           </ListRow>
           <ListRow onClick={() => setStub('complaint')}>
             <span className="text-[16px] text-black">投诉</span>
-            <ChevronRight className="size-4 shrink-0 text-[#c7c7cc]" aria-hidden />
+            <SettingsTrail />
           </ListRow>
         </SettingsSection>
         </>
@@ -1457,7 +3799,7 @@ export function ChatSettingsScreen({
               {replyLangOpen ? (
                 <ChevronDown className="mt-1 size-4 shrink-0 text-[#c7c7cc]" aria-hidden />
               ) : (
-                <ChevronRight className="mt-1 size-4 shrink-0 text-[#c7c7cc]" aria-hidden />
+                <SettingsTrail />
               )}
             </button>
             {replyLangOpen ? (
@@ -1481,13 +3823,13 @@ export function ChatSettingsScreen({
         <SettingsSection title="角色节奏">
           <ListRow borderBottom>
             <span className="text-[16px] text-black">开启忙碌</span>
-            <WxSwitch on={effectiveBusyEnabled} onToggle={() => void toggleBusy()} />
+            <SettingsSwitch on={effectiveBusyEnabled} onToggle={() => void toggleBusy()} />
           </ListRow>
           {showProactiveMessageSettings ? (
             <ListRow stacked borderBottom>
               <div className="flex w-full items-center justify-between gap-3">
                 <span className="text-[16px] text-black">主动消息</span>
-                <WxSwitch on={proactiveEnabled} onToggle={() => void toggleProactiveMessage()} />
+                <SettingsSwitch on={proactiveEnabled} onToggle={() => void toggleProactiveMessage()} />
               </div>
               <p className="mt-2 text-[12px] leading-relaxed text-[#8e8e8e]">
                 开启后须先保存下方间隔，倒计时才会开始；保存前不会触发主动消息，也不会显示「正在输入」。
@@ -1501,7 +3843,7 @@ export function ChatSettingsScreen({
                         空闲时在自定义区间内随机触达；角色忙碌时下次等待会拉长。
                       </p>
                     </div>
-                    <WxSwitch
+                    <SettingsSwitch
                       on={proactiveVariableEnabled}
                       onToggle={() => void toggleProactiveVariableInterval()}
                     />
@@ -1545,7 +3887,7 @@ export function ChatSettingsScreen({
                 <span className="text-[16px] text-black">联动聊天模式</span>
                 <LinkedChatModeHelpButton />
               </div>
-              <WxSwitch
+              <SettingsSwitch
                 on={linkedChatModeOn}
                 onToggle={() => {
                   const root = linkedNetworkRootId?.trim()
@@ -1584,7 +3926,7 @@ export function ChatSettingsScreen({
                 下一轮起，整段心语跟气泡写在同一次请求里
               </p>
             </div>
-            <WxSwitch
+            <SettingsSwitch
               on={effective.heartWhisperSyncEnabled === true}
               onToggle={() =>
                 void patch({ heartWhisperSyncEnabled: !(effective.heartWhisperSyncEnabled === true) })
@@ -1598,7 +3940,7 @@ export function ChatSettingsScreen({
                 每条文字/语音气泡带一句潜台词，长按或单击查看
               </p>
             </div>
-            <WxSwitch
+            <SettingsSwitch
               on={effective.innerOsSyncEnabled === true}
               onToggle={() => void patch({ innerOsSyncEnabled: !(effective.innerOsSyncEnabled === true) })}
             />
@@ -1613,7 +3955,7 @@ export function ChatSettingsScreen({
                 开启后主回复顺带判断本轮新事实（与尾声同一次请求）。老角色请到人生账本点「按记忆对齐」（世界书 + 身份 + 近端 10 轮，不读长期记忆）；本开关不会自动扫完以前的聊天。
               </p>
             </div>
-            <WxSwitch
+            <SettingsSwitch
               on={lifeLedgerInlineSync}
               onToggle={() => void toggleLifeLedgerInlineSync()}
             />
@@ -1632,7 +3974,7 @@ export function ChatSettingsScreen({
                 关闭时由模型自行决定本轮气泡条数；开启后按下方最少/最多数字硬性限制（文字/语音/表情包等；不含译文、内心 OS、动描）
               </p>
             </div>
-            <WxSwitch
+            <SettingsSwitch
               on={replyBubbleCountOn}
               onToggle={() => {
                 const next = !replyBubbleCountOn
@@ -1732,7 +4074,7 @@ export function ChatSettingsScreen({
                 居中旁白描写对方手机侧动作（你能看见；旁白默认简体中文）；剧情里对方不会默认你知情，除非气泡里说出来。总结记忆时会参考动描
               </p>
             </div>
-            <WxSwitch
+            <SettingsSwitch
               on={effective.onlineActionNarrationEnabled === true}
               onToggle={() =>
                 void patch({
@@ -1802,6 +4144,8 @@ export function ChatSettingsScreen({
                       })
                     }}
                     className="mt-1 w-full accent-black"
+                    variant={settingsRangeVariant(settingsChrome)}
+                    discordNight={discordNight}
                     aria-label="每轮动描最少条数"
                   />
                 </div>
@@ -1827,6 +4171,8 @@ export function ChatSettingsScreen({
                       })
                     }}
                     className="mt-1 w-full accent-black"
+                    variant={settingsRangeVariant(settingsChrome)}
+                    discordNight={discordNight}
                     aria-label="每轮动描最多条数"
                   />
                 </div>
@@ -1840,7 +4186,7 @@ export function ChatSettingsScreen({
                 注入后台推演步骤，更细致但更耗 token；关闭仍保留换行分条等输出格式
               </p>
             </div>
-            <WxSwitch
+            <SettingsSwitch
               on={effective.showThinkingChain}
               onToggle={() => void patch({ showThinkingChain: !effective.showThinkingChain })}
             />
@@ -1853,30 +4199,258 @@ export function ChatSettingsScreen({
                   二选一：按字数上限装填「上下文原文」，或只带最近 N 轮原文。线下约会互注线上时共用本会话设置。
                 </p>
               </div>
-              <div className="mb-3 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => void patch({ recentPrivateInjectMode: 'full_text' })}
-                  className={`rounded-lg border px-2.5 py-1.5 text-[13px] ${
-                    recentInjectMode === 'full_text'
-                      ? 'border-black bg-black text-white'
-                      : 'border-[#e5e5e5] bg-white text-[#525252]'
-                  }`}
-                >
-                  上下文原文
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void patch({ recentPrivateInjectMode: 'near_rounds' })}
-                  className={`rounded-lg border px-2.5 py-1.5 text-[13px] ${
-                    recentInjectMode === 'near_rounds'
-                      ? 'border-black bg-black text-white'
-                      : 'border-[#e5e5e5] bg-white text-[#525252]'
-                  }`}
-                >
-                  近端轮数
-                </button>
-              </div>
+              {pixelChrome ? (
+                <div className="mb-3">
+                  <PixelSegmented
+                    options={[
+                      { id: 'full_text', label: '上下文原文' },
+                      { id: 'near_rounds', label: '近端轮数' },
+                    ]}
+                    value={recentInjectMode}
+                    onChange={(id) =>
+                      void patch({
+                        recentPrivateInjectMode: id as 'full_text' | 'near_rounds',
+                      })
+                    }
+                  />
+                </div>
+              ) : receiptChrome ? (
+                <div className="mb-3">
+                  <ReceiptSegmented
+                    options={[
+                      { id: 'full_text', label: '上下文原文' },
+                      { id: 'near_rounds', label: '近端轮数' },
+                    ]}
+                    value={recentInjectMode}
+                    onChange={(id) =>
+                      void patch({
+                        recentPrivateInjectMode: id as 'full_text' | 'near_rounds',
+                      })
+                    }
+                  />
+                </div>
+              ) : seoulChrome ? (
+                <div className="mb-3">
+                  <SeoulSegmented
+                    options={[
+                      { id: 'full_text', label: '上下文原文' },
+                      { id: 'near_rounds', label: '近端轮数' },
+                    ]}
+                    value={recentInjectMode}
+                    onChange={(id) =>
+                      void patch({
+                        recentPrivateInjectMode: id as 'full_text' | 'near_rounds',
+                      })
+                    }
+                  />
+                </div>
+              ) : magazineChrome ? (
+                <div className="mb-3">
+                  <MagazineSegmented
+                    options={[
+                      { id: 'full_text', label: '上下文原文' },
+                      { id: 'near_rounds', label: '近端轮数' },
+                    ]}
+                    value={recentInjectMode}
+                    onChange={(id) =>
+                      void patch({
+                        recentPrivateInjectMode: id as 'full_text' | 'near_rounds',
+                      })
+                    }
+                  />
+                </div>
+              ) : otomeChrome ? (
+                <div className="mb-3">
+                  <OtomeSegmented
+                    options={[
+                      { id: 'full_text', label: '上下文原文' },
+                      { id: 'near_rounds', label: '近端轮数' },
+                    ]}
+                    value={recentInjectMode}
+                    onChange={(id) =>
+                      void patch({
+                        recentPrivateInjectMode: id as 'full_text' | 'near_rounds',
+                      })
+                    }
+                  />
+                </div>
+              ) : y2kJellyChrome ? (
+                <div className="mb-3">
+                  <Y2kJellySegmented
+                    options={[
+                      { id: 'full_text', label: '上下文原文' },
+                      { id: 'near_rounds', label: '近端轮数' },
+                    ]}
+                    value={recentInjectMode}
+                    onChange={(id) =>
+                      void patch({
+                        recentPrivateInjectMode: id as 'full_text' | 'near_rounds',
+                      })
+                    }
+                  />
+                </div>
+              ) : popComicChrome ? (
+                <div className="mb-3">
+                  <PopComicSegmented
+                    options={[
+                      { id: 'full_text', label: '上下文原文' },
+                      { id: 'near_rounds', label: '近端轮数' },
+                    ]}
+                    value={recentInjectMode}
+                    onChange={(id) =>
+                      void patch({
+                        recentPrivateInjectMode: id as 'full_text' | 'near_rounds',
+                      })
+                    }
+                  />
+                </div>
+              ) : dessertMenuChrome ? (
+                <div className="mb-3">
+                  <DessertMenuSegmented
+                    options={[
+                      { id: 'full_text', label: '上下文原文' },
+                      { id: 'near_rounds', label: '近端轮数' },
+                    ]}
+                    value={recentInjectMode}
+                    onChange={(id) =>
+                      void patch({
+                        recentPrivateInjectMode: id as 'full_text' | 'near_rounds',
+                      })
+                    }
+                  />
+                </div>
+              ) : sakuraStoryChrome ? (
+                <div className="mb-3">
+                  <SakuraStorySegmented
+                    options={[
+                      { id: 'full_text', label: '上下文原文' },
+                      { id: 'near_rounds', label: '近端轮数' },
+                    ]}
+                    value={recentInjectMode}
+                    onChange={(id) =>
+                      void patch({
+                        recentPrivateInjectMode: id as 'full_text' | 'near_rounds',
+                      })
+                    }
+                  />
+                </div>
+              ) : pureBlackChrome ? (
+                <div className="mb-3">
+                  <PureBlackSegmented
+                    options={[
+                      { id: 'full_text', label: '上下文原文' },
+                      { id: 'near_rounds', label: '近端轮数' },
+                    ]}
+                    value={recentInjectMode}
+                    onChange={(id) =>
+                      void patch({
+                        recentPrivateInjectMode: id as 'full_text' | 'near_rounds',
+                      })
+                    }
+                  />
+                </div>
+              ) : discordChrome ? (
+                <div className="mb-3">
+                  <DiscordSegmented
+                    options={[
+                      { id: 'full_text', label: '上下文原文' },
+                      { id: 'near_rounds', label: '近端轮数' },
+                    ]}
+                    value={recentInjectMode}
+                    onChange={(id) =>
+                      void patch({
+                        recentPrivateInjectMode: id as 'full_text' | 'near_rounds',
+                      })
+                    }
+                    night={discordNight}
+                  />
+                </div>
+              ) : summerPoolChrome ? (
+                <div className="mb-3">
+                  <SummerPoolSegmented
+                    options={[
+                      { id: 'full_text', label: '上下文原文' },
+                      { id: 'near_rounds', label: '近端轮数' },
+                    ]}
+                    value={recentInjectMode}
+                    onChange={(id) =>
+                      void patch({
+                        recentPrivateInjectMode: id as 'full_text' | 'near_rounds',
+                      })
+                    }
+                  />
+                </div>
+              ) : morandiFogChrome ? (
+                <div className="mb-3">
+                  <MorandiFogSegmented
+                    options={[
+                      { id: 'full_text', label: '上下文原文' },
+                      { id: 'near_rounds', label: '近端轮数' },
+                    ]}
+                    value={recentInjectMode}
+                    onChange={(id) =>
+                      void patch({
+                        recentPrivateInjectMode: id as 'full_text' | 'near_rounds',
+                      })
+                    }
+                  />
+                </div>
+              ) : vaporChrome ? (
+                <div className="mb-3">
+                  <VaporSegmented
+                    options={[
+                      { id: 'full_text', label: '上下文原文' },
+                      { id: 'near_rounds', label: '近端轮数' },
+                    ]}
+                    value={recentInjectMode}
+                    onChange={(id) =>
+                      void patch({
+                        recentPrivateInjectMode: id as 'full_text' | 'near_rounds',
+                      })
+                    }
+                  />
+                </div>
+              ) : nokiaLcdChrome ? (
+                <div className="mb-3">
+                  <NokiaLcdSegmented
+                    options={[
+                      { id: 'full_text', label: '上下文原文' },
+                      { id: 'near_rounds', label: '近端轮数' },
+                    ]}
+                    value={recentInjectMode}
+                    onChange={(id) =>
+                      void patch({
+                        recentPrivateInjectMode: id as 'full_text' | 'near_rounds',
+                      })
+                    }
+                  />
+                </div>
+              ) : (
+                <div className="mb-3 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void patch({ recentPrivateInjectMode: 'full_text' })}
+                    className={`rounded-lg border px-2.5 py-1.5 text-[13px] ${
+                      recentInjectMode === 'full_text'
+                        ? 'border-black bg-black text-white'
+                        : 'border-[#e5e5e5] bg-white text-[#525252]'
+                    }`}
+                  >
+                    上下文原文
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void patch({ recentPrivateInjectMode: 'near_rounds' })}
+                    className={`rounded-lg border px-2.5 py-1.5 text-[13px] ${
+                      recentInjectMode === 'near_rounds'
+                        ? 'border-black bg-black text-white'
+                        : 'border-[#e5e5e5] bg-white text-[#525252]'
+                    }`}
+                  >
+                    近端轮数
+                  </button>
+                </div>
+              )}
               {recentInjectMode === 'near_rounds' ? (
                 <>
                   <div className="flex items-start justify-between gap-2">
@@ -1915,9 +4489,22 @@ export function ChatSettingsScreen({
                     onDraftChange={setRecentInjectRoundsDraft}
                     onCommit={(n) => void patch({ recentPrivateInjectAiRounds: n })}
                     className="mt-2 w-full accent-black"
+                    variant={settingsRangeVariant(settingsChrome)}
+                    discordNight={discordNight}
                     aria-label="近端原文轮数"
                   />
-                  <div className="mt-1 flex justify-between text-[11px] text-[#8e8e8e]">
+                  <div
+                    className="mt-1 flex justify-between text-[11px] text-[#8e8e8e]"
+                    style={
+                      receiptChrome
+                        ? receiptMetaStyle({ fontSize: 10, letterSpacing: '0.06em' })
+                        : seoulChrome
+                          ? seoulLabelStyle({ textTransform: 'none', letterSpacing: '0.12em' })
+                          : otomeChrome
+                            ? otomeMetaStyle({ fontSize: 11 })
+                            : undefined
+                    }
+                  >
                     <span>
                       <span style={phoneNumStyle}>0</span> 关闭
                     </span>
@@ -1969,9 +4556,14 @@ export function ChatSettingsScreen({
                       })
                     }
                     className="mt-2 w-full accent-black"
+                    variant={settingsRangeVariant(settingsChrome)}
+                    discordNight={discordNight}
                     aria-label="线上上下文最大 Token"
                   />
-                  <div className="mt-1 flex justify-between text-[11px] text-[#8e8e8e]">
+                  <div
+                    className="mt-1 flex justify-between text-[11px] text-[#8e8e8e]"
+                    style={otomeChrome ? otomeMetaStyle({ fontSize: 11 }) : undefined}
+                  >
                     <span>
                       <span style={phoneNumStyle}>{DATING_AI_MIN_CONTEXT_TOKENS.toLocaleString()}</span>
                     </span>
@@ -1995,7 +4587,7 @@ export function ChatSettingsScreen({
               <span className="text-[16px] text-black">转发聊天记录卡片</span>
               <p className="mt-1 text-[12px] leading-relaxed text-[#8e8e8e]">剧情需要时可输出伪造私聊记录卡片</p>
             </div>
-            <WxSwitch
+            <SettingsSwitch
               on={effective.forwardHistoryCardEnabled}
               onToggle={() => void patch({ forwardHistoryCardEnabled: !effective.forwardHistoryCardEnabled })}
             />
@@ -2007,7 +4599,7 @@ export function ChatSettingsScreen({
                 角色可把微博私信对话合成截图发到本聊天
               </p>
             </div>
-            <WxSwitch
+            <SettingsSwitch
               on={effective.pulseDmScreenshotEnabled}
               onToggle={() =>
                 void patch({ pulseDmScreenshotEnabled: !effective.pulseDmScreenshotEnabled })
@@ -2021,7 +4613,7 @@ export function ChatSettingsScreen({
                 允许角色响应用户发图，输出换头像 / 换背景指令
               </p>
             </div>
-            <WxSwitch
+            <SettingsSwitch
               on={effective.profileImageChangeEnabled}
               onToggle={() => void patch({ profileImageChangeEnabled: !effective.profileImageChangeEnabled })}
             />
@@ -2033,7 +4625,7 @@ export function ChatSettingsScreen({
                 轻松轮次加点梗感；对方认真倾诉时自动收梗
               </p>
             </div>
-            <WxSwitch
+            <SettingsSwitch
               on={effective.internetMemeLexiconEnabled}
               onToggle={() => void patch({ internetMemeLexiconEnabled: !effective.internetMemeLexiconEnabled })}
             />
@@ -2045,7 +4637,7 @@ export function ChatSettingsScreen({
                 线上私聊与线下约会均生效；优先对齐私藏侧写里的口头禅与语言风格，关系越近越可能下意识贴近；人设不变
               </p>
             </div>
-            <WxSwitch
+            <SettingsSwitch
               on={effective.mimicUserSpeakingStyleEnabled}
               onToggle={() =>
                 void patch({
@@ -2065,7 +4657,7 @@ export function ChatSettingsScreen({
               <span className="text-[16px] text-black">表情包发送概率</span>
               <p className="mt-1 text-[12px] text-[#8e8e8e]">{emojiProbSummary}</p>
             </div>
-            <ChevronRight className="size-4 shrink-0 text-[#c7c7cc]" aria-hidden />
+            <SettingsTrail />
           </ListRow>
           <ListRow stacked borderBottom>
             <div>
@@ -2088,7 +4680,7 @@ export function ChatSettingsScreen({
                 开启后脚本可插入 laughs / sighs 等英文语气词；部分音色不适配，默认关闭
               </p>
             </div>
-            <WxSwitch
+            <SettingsSwitch
               on={effective.voiceSynthToneTokensEnabled === true}
               onToggle={() =>
                 void patch({
@@ -2104,7 +4696,7 @@ export function ChatSettingsScreen({
                 开启后脚本可带 {'{happy}'} 等情绪标签并参与合成；部分音色不适配，默认关闭
               </p>
             </div>
-            <WxSwitch
+            <SettingsSwitch
               on={effective.voiceSynthEmotionEnabled === true}
               onToggle={() =>
                 void patch({
@@ -2118,7 +4710,7 @@ export function ChatSettingsScreen({
               <span className="text-[16px] text-black">支持发图</span>
               <p className="mt-1 text-[12px] leading-relaxed text-[#8e8e8e]">关闭后不注入发图协议，也不展示图片占位</p>
             </div>
-            <WxSwitch
+            <SettingsSwitch
               on={isCharacterImageSendSupported(effective.imageRoundTriggerPercent)}
               onToggle={() => {
                 if (isCharacterImageSendSupported(effective.imageRoundTriggerPercent)) {
@@ -2134,7 +4726,7 @@ export function ChatSettingsScreen({
               <span className="text-[16px] text-black">AI 配图与形象</span>
               <p className="mt-1 text-[12px] text-[#8e8e8e]">{imageGenSummary}</p>
             </div>
-            <ChevronRight className="size-4 shrink-0 text-[#c7c7cc]" aria-hidden />
+            <SettingsTrail />
           </ListRow>
           <ListRow onClick={() => setStub('voice')}>
             <span className="text-[16px] text-black">主动语音电话</span>
@@ -2353,5 +4945,7 @@ export function ChatSettingsScreen({
         ) : null}
       </AnimatePresence>
     </div>
+    </DiscordNightCtx.Provider>
+    </SettingsChromeCtx.Provider>
   )
 }

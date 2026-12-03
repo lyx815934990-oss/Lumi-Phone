@@ -1,0 +1,2076 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>色度抠图 · 透明立绘</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,500&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --ink: #1a1814;
+      --muted: #6b645a;
+      --line: #d9d2c6;
+      --panel: #fffdf8;
+      --accent: #0f7a6c;
+      --accent-deep: #0a5a50;
+      --erase: #b45309;
+      --select: #2563eb;
+      --radius: 14px;
+      --shadow: 0 18px 40px rgba(26, 24, 20, 0.08);
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      font-family: "DM Sans", system-ui, sans-serif;
+      background:
+        radial-gradient(1200px 600px at 10% -10%, #e8f3ef 0%, transparent 55%),
+        radial-gradient(900px 500px at 100% 0%, #f3e7d8 0%, transparent 50%),
+        linear-gradient(180deg, #fbf8f2 0%, #efe8dc 100%);
+    }
+    .shell { max-width: 1180px; margin: 0 auto; padding: 28px 20px 48px; }
+    header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; margin-bottom: 22px; }
+    header h1 {
+      margin: 0;
+      font-family: Fraunces, Georgia, serif;
+      font-size: clamp(28px, 4vw, 40px);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.05;
+    }
+    header p { margin: 8px 0 0; max-width: 44ch; color: var(--muted); font-size: 14px; line-height: 1.5; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 18px; align-items: start; }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+
+    .stage {
+      position: relative;
+      min-height: 420px;
+      max-height: min(72vh, 760px);
+      border: 1px solid var(--line);
+      border-radius: calc(var(--radius) + 4px);
+      --preview-bg: #ddd6c8;
+      background-color: var(--preview-bg);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      touch-action: none;
+    }
+    .stage.has-image { overflow: auto; }
+    .stage[data-preview-bg="checker"] {
+      background-color: #ddd6c8;
+      background-image:
+        linear-gradient(45deg, #cfc6b6 25%, transparent 25%),
+        linear-gradient(-45deg, #cfc6b6 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #cfc6b6 75%),
+        linear-gradient(-45deg, transparent 75%, #cfc6b6 75%);
+      background-size: 22px 22px;
+      background-position: 0 0, 0 11px, 11px -11px, -11px 0;
+    }
+    .stage[data-preview-bg="solid"] { background-image: none; background-color: var(--preview-bg); }
+    .stage.empty { display: grid; place-items: center; background-image: none !important; background: var(--panel) !important; }
+
+    .dropzone {
+      width: min(420px, 86%);
+      padding: 36px 28px;
+      text-align: center;
+      border: 1.5px dashed #b7ae9e;
+      border-radius: var(--radius);
+      background: rgba(255, 253, 248, 0.92);
+      cursor: pointer;
+    }
+    .dropzone:hover, .dropzone.drag { border-color: var(--accent); }
+    .dropzone strong { display: block; margin-bottom: 6px; font-family: Fraunces, Georgia, serif; font-size: 22px; }
+    .dropzone span { color: var(--muted); font-size: 13px; line-height: 1.45; }
+
+    .canvas-wrap { position: relative; display: none; width: fit-content; margin: 0 auto; }
+    .stage.has-image .canvas-wrap { display: block; }
+    canvas#view {
+      display: block;
+      cursor: crosshair;
+    }
+    .zoom-bar {
+      position: absolute; top: 10px; right: 10px; z-index: 6;
+      display: none; align-items: center; gap: 2px;
+      padding: 4px; border-radius: 12px;
+      background: rgba(255, 253, 248, 0.94);
+      border: 1px solid var(--line);
+      box-shadow: 0 8px 20px rgba(26, 24, 20, 0.1);
+    }
+    .stage.has-image .zoom-bar { display: inline-flex; }
+    .zoom-bar button {
+      min-width: 32px; height: 30px; padding: 0 8px;
+      border: 0; border-radius: 9px; background: transparent;
+      color: var(--ink); font: inherit; font-size: 14px; font-weight: 700;
+      cursor: pointer; line-height: 1;
+    }
+    .zoom-bar button:hover { background: #efe8dc; }
+    .zoom-bar .zoom-label {
+      min-width: 52px; font-size: 12px; font-weight: 600; color: var(--muted);
+    }
+    .stage[data-tool="erase"] canvas#view { cursor: none; }
+    .stage[data-tool="wand"] canvas#view { cursor: cell; }
+    .stage[data-tool="rect"] canvas#view { cursor: crosshair; }
+
+    .brush-cursor {
+      position: absolute; pointer-events: none; border: 1.5px solid rgba(180, 83, 9, 0.95);
+      border-radius: 50%; box-shadow: 0 0 0 1px rgba(255, 253, 248, 0.7);
+      transform: translate(-50%, -50%); display: none; z-index: 2;
+    }
+    .stage[data-tool="erase"].has-image .brush-cursor.visible { display: block; }
+
+    .hint {
+      position: absolute; left: 12px; bottom: 12px; padding: 6px 10px; border-radius: 999px;
+      background: rgba(26, 24, 20, 0.72); color: #f7f3eb; font-size: 12px;
+      pointer-events: none; opacity: 0; transition: opacity 0.2s; z-index: 5;
+    }
+    .stage.has-image .hint { opacity: 1; }
+
+    .panel {
+      border: 1px solid var(--line); border-radius: calc(var(--radius) + 4px);
+      background: var(--panel); box-shadow: var(--shadow); padding: 16px; display: grid; gap: 14px;
+    }
+    .panel h2 {
+      margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.08em;
+      text-transform: uppercase; color: var(--muted);
+    }
+    .row { display: grid; gap: 8px; }
+    .row label {
+      display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+      font-size: 13px; font-weight: 600;
+    }
+    .row label em { font-style: normal; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .erase-block input[type="range"] { accent-color: var(--erase); }
+    .select-block input[type="range"] { accent-color: var(--select); }
+
+    .tool-switch {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px;
+      border-radius: 12px; background: #efe8dc;
+    }
+    .tool-switch button {
+      border: 0; border-radius: 10px; padding: 9px 6px; background: transparent;
+      color: var(--muted); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .tool-switch button[aria-pressed="true"] {
+      background: var(--panel); color: var(--ink); box-shadow: 0 1px 3px rgba(26, 24, 20, 0.08);
+    }
+    .tool-switch button[data-tool="erase"][aria-pressed="true"] { color: var(--erase); }
+    .tool-switch button[data-tool="wand"][aria-pressed="true"],
+    .tool-switch button[data-tool="rect"][aria-pressed="true"] { color: var(--select); }
+
+    .swatch-row { display: flex; align-items: center; gap: 10px; }
+    .swatch {
+      width: 42px; height: 42px; border-radius: 12px; border: 1px solid var(--line);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,0.35); background: #00b140; flex-shrink: 0;
+    }
+    input[type="color"] {
+      width: 42px; height: 42px; padding: 0; border: 1px solid var(--line);
+      border-radius: 12px; background: transparent; cursor: pointer;
+    }
+    .swatch-meta { min-width: 0; font-size: 12px; color: var(--muted); line-height: 1.45; }
+    .swatch-meta code {
+      display: block; margin-top: 2px; color: var(--ink);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px;
+    }
+    .toggles { display: grid; gap: 8px; }
+    .toggle { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; cursor: pointer; }
+    .actions { display: grid; gap: 8px; }
+    .actions-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .actions-row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+
+    button, .file-btn {
+      appearance: none; border: 0; border-radius: 12px; padding: 11px 14px;
+      font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+    button.sm { padding: 9px 8px; font-size: 12px; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: #f4fffc; }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-deep); }
+    .btn-secondary { background: #efe8dc; color: var(--ink); }
+    .btn-ghost { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+    .btn-select { background: #dbeafe; color: #1e3a8a; }
+    .file-btn { display: block; text-align: center; background: #efe8dc; color: var(--ink); }
+    .status { min-height: 1.2em; font-size: 12px; color: var(--muted); }
+    .status.ok { color: var(--accent-deep); }
+    .status.err { color: #b91c1c; }
+    input[type="file"] { display: none; }
+    .presets, .bg-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .preset, .bg-chip {
+      width: 28px; height: 28px; border-radius: 8px; border: 1px solid rgba(0,0,0,0.12);
+      cursor: pointer; padding: 0;
+    }
+    .preset[aria-pressed="true"], .bg-chip[aria-pressed="true"] {
+      outline: 2px solid var(--accent); outline-offset: 2px;
+    }
+    .bg-chip.checker {
+      background-color: #ddd6c8;
+      background-image:
+        linear-gradient(45deg, #cfc6b6 25%, transparent 25%),
+        linear-gradient(-45deg, #cfc6b6 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #cfc6b6 75%),
+        linear-gradient(-45deg, transparent 75%, #cfc6b6 75%);
+      background-size: 10px 10px;
+      background-position: 0 0, 0 5px, 5px -5px, -5px 0;
+    }
+    .bg-chip.custom-wrap { width: auto; height: auto; border: 0; outline: none !important; }
+    .bg-chip.custom-wrap input[type="color"] { width: 28px; height: 28px; border-radius: 8px; }
+    .erase-block[hidden], .select-block[hidden] { display: none !important; }
+    .tip { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.45; }
+
+    .asset-block { gap: 10px; }
+    .asset-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+      max-height: 220px; overflow: auto; padding: 6px;
+      border: 1.5px dashed transparent; border-radius: 12px;
+      outline: none;
+    }
+    .asset-grid:focus, .asset-grid.paste-ready {
+      border-color: var(--accent);
+      background: rgba(15, 122, 108, 0.04);
+    }
+    .asset-empty {
+      grid-column: 1 / -1; padding: 14px 10px; text-align: center;
+      border: 1.5px dashed #b7ae9e; border-radius: 12px;
+      color: var(--muted); font-size: 12px; line-height: 1.45;
+    }
+    .asset-card {
+      position: relative; aspect-ratio: 1; border-radius: 12px;
+      border: 1px solid var(--line); background:
+        linear-gradient(45deg, #efe8dc 25%, transparent 25%),
+        linear-gradient(-45deg, #efe8dc 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #efe8dc 75%),
+        linear-gradient(-45deg, transparent 75%, #efe8dc 75%),
+        #fffdf8;
+      background-size: 12px 12px;
+      background-position: 0 0, 0 6px, 6px -6px, -6px 0;
+      cursor: grab; overflow: hidden; user-select: none;
+    }
+    .asset-card:active { cursor: grabbing; }
+    .asset-card img {
+      width: 100%; height: 100%; object-fit: contain; pointer-events: none;
+      display: block;
+    }
+    .asset-card .asset-del {
+      position: absolute; top: 4px; right: 4px; width: 22px; height: 22px;
+      border: 0; border-radius: 999px; padding: 0;
+      background: rgba(26, 24, 20, 0.72); color: #fff; font-size: 12px;
+      line-height: 22px; cursor: pointer; opacity: 0; transition: opacity 0.15s;
+    }
+    .asset-card:hover .asset-del { opacity: 1; }
+    .asset-card.dragging { opacity: 0.45; }
+
+    .overlay-layer {
+      position: absolute; left: 0; top: 0; pointer-events: none; z-index: 4;
+    }
+    .overlay-item {
+      position: absolute; left: 0; top: 0;
+      transform-origin: center center;
+      pointer-events: auto; cursor: grab; touch-action: none;
+      outline: 1.5px solid transparent; border-radius: 4px;
+    }
+    .overlay-item:hover { outline-color: rgba(15, 122, 108, 0.35); }
+    .overlay-item.selected {
+      outline-color: var(--accent);
+      box-shadow: 0 0 0 1px rgba(255, 253, 248, 0.8);
+    }
+    .overlay-item.dragging { cursor: grabbing; z-index: 5; }
+    .overlay-item img {
+      display: block; width: 100%; height: 100%;
+      object-fit: fill; pointer-events: none; user-select: none;
+    }
+    .overlay-item .handle {
+      position: absolute; width: 11px; height: 11px; border-radius: 3px;
+      background: var(--accent); border: 1.5px solid #fff;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+      display: none; z-index: 2;
+    }
+    .overlay-item.selected .handle { display: block; }
+    .overlay-item .handle[data-handle="nw"] { left: -6px; top: -6px; cursor: nwse-resize; }
+    .overlay-item .handle[data-handle="n"]  { left: 50%; top: -6px; transform: translateX(-50%); cursor: ns-resize; }
+    .overlay-item .handle[data-handle="ne"] { right: -6px; top: -6px; cursor: nesw-resize; }
+    .overlay-item .handle[data-handle="e"]  { right: -6px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+    .overlay-item .handle[data-handle="se"] { right: -6px; bottom: -6px; cursor: nwse-resize; }
+    .overlay-item .handle[data-handle="s"]  { left: 50%; bottom: -6px; transform: translateX(-50%); cursor: ns-resize; }
+    .overlay-item .handle[data-handle="sw"] { left: -6px; bottom: -6px; cursor: nesw-resize; }
+    .overlay-item .handle[data-handle="w"]  { left: -6px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+    .stage.asset-drag-over {
+      outline: 2px dashed var(--accent); outline-offset: -6px;
+    }
+    .overlay-toolbar {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <div>
+        <h1>色度抠图</h1>
+        <p>绿幕抠底，再把头发等素材拖进预览叠放、调整位置后导出。</p>
+      </div>
+    </header>
+
+    <div class="layout">
+      <section class="stage empty" id="stage" data-tool="pick" data-preview-bg="checker" aria-label="预览区">
+        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="上传图片">
+          <strong>拖入立绘</strong>
+          <span>或点击选择图片<br />支持 PNG / JPG / WEBP</span>
+        </div>
+        <div class="zoom-bar" id="zoomBar" aria-label="缩放">
+          <button type="button" id="btnZoomOut" title="缩小 (Ctrl+滚轮)">−</button>
+          <button type="button" id="btnZoomFit" class="zoom-label" title="适合窗口">100%</button>
+          <button type="button" id="btnZoomIn" title="放大 (Ctrl+滚轮)">+</button>
+        </div>
+        <div class="canvas-wrap" id="canvasWrap">
+          <canvas id="view"></canvas>
+          <div class="overlay-layer" id="overlayLayer" aria-label="素材叠层"></div>
+          <div class="brush-cursor" id="brushCursor"></div>
+        </div>
+        <div class="hint" id="hint">在画面上点击取样背景色</div>
+      </section>
+
+      <aside class="panel">
+        <div class="row">
+          <h2>工具</h2>
+          <div class="tool-switch" role="group" aria-label="工具切换">
+            <button type="button" data-tool="pick" aria-pressed="true">取样抠图</button>
+            <button type="button" data-tool="wand" aria-pressed="false">点选抠出</button>
+            <button type="button" data-tool="rect" aria-pressed="false">框选抠出</button>
+            <button type="button" data-tool="erase" aria-pressed="false">笔刷细修</button>
+          </div>
+        </div>
+
+        <div class="row select-block" id="selectBlock" hidden>
+          <h2>智能抠出</h2>
+          <p class="tip" id="selectTip">整图保持可见。鼠标悬停看<strong>将加入</strong>的色块，点击加入选区；可连续点不同颜色/发缕。选完后点「确认留下」。</p>
+          <label>选多大一块 <em id="wandTolVal">中</em></label>
+          <input type="range" id="wandTol" min="0" max="2" step="1" value="1" />
+          <div class="actions-row3" style="grid-template-columns:1fr 1fr 1fr">
+            <button type="button" class="btn-ghost sm" data-tol-preset="0">小块</button>
+            <button type="button" class="btn-select sm" data-tol-preset="1">中块</button>
+            <button type="button" class="btn-ghost sm" data-tol-preset="2">大块</button>
+          </div>
+          <label class="toggle"><input type="checkbox" id="wandContiguous" checked /> 只选连在一起的</label>
+          <input type="hidden" id="selExpand" value="4" />
+          <div class="actions-row">
+            <button type="button" class="btn-primary sm" id="btnKeepSel" disabled>确认留下</button>
+            <button type="button" class="btn-secondary sm" id="btnUndo" disabled>撤销</button>
+          </div>
+          <div class="actions-row">
+            <button type="button" class="btn-ghost sm" id="btnEraseSel" disabled>去掉选中</button>
+            <button type="button" class="btn-ghost sm" id="btnClearSel" disabled>清空选区</button>
+          </div>
+          <div class="actions-row">
+            <button type="button" class="btn-ghost sm" id="btnSmartSubject">选中整个人</button>
+            <button type="button" class="btn-ghost sm" id="btnInvertSel" disabled>反选</button>
+          </div>
+          <p class="tip">绿=已选 · 黄=悬停预览。Alt+点击减选 · Enter 确认留下 · Esc 清空选区。</p>
+        </div>
+
+        <div class="row erase-block" id="eraseBlock" hidden>
+          <h2>消除笔 · 去水印/修边</h2>
+          <label>笔刷大小 <em id="brushVal">28</em></label>
+          <input type="range" id="brushSize" min="4" max="160" value="28" />
+          <label>软边 <em id="hardnessVal">55</em></label>
+          <input type="range" id="brushHardness" min="0" max="100" value="55" />
+          <label>力度 <em id="strengthVal">100</em></label>
+          <input type="range" id="brushStrength" min="15" max="100" value="100" />
+          <div class="actions-row">
+            <button type="button" class="btn-secondary" id="btnUndo2" disabled>撤销</button>
+            <button type="button" class="btn-ghost" id="btnClearMask" disabled>清空涂抹</button>
+          </div>
+        </div>
+
+        <div class="row" id="chromaBlock">
+          <h2>键色</h2>
+          <div class="swatch-row">
+            <div class="swatch" id="swatch" title="当前键色"></div>
+            <input type="color" id="colorInput" value="#00b140" aria-label="键色" />
+            <div class="swatch-meta">点击预览取样，或用色盘<code id="hexLabel">#00B140</code></div>
+          </div>
+          <div class="presets" aria-label="常用背景">
+            <button type="button" class="preset" data-hex="#00b140" style="background:#00b140" title="绿幕" aria-label="绿幕"></button>
+            <button type="button" class="preset" data-hex="#00a0e9" style="background:#00a0e9" title="蓝幕" aria-label="蓝幕"></button>
+            <button type="button" class="preset" data-hex="#ffffff" style="background:#ffffff" title="白底" aria-label="白底"></button>
+            <button type="button" class="preset" data-hex="#000000" style="background:#000000" title="黑底" aria-label="黑底"></button>
+            <button type="button" class="preset" data-hex="#ff00ff" style="background:#ff00ff" title="品红" aria-label="品红"></button>
+            <button type="button" class="preset" data-hex="#c0c0c0" style="background:#c0c0c0" title="灰底" aria-label="灰底"></button>
+          </div>
+        </div>
+
+        <div class="row" id="chromaSliders">
+          <label>容差 <em id="tolVal">42</em></label>
+          <input type="range" id="tolerance" min="0" max="180" value="42" />
+          <label>边缘柔化 <em id="softVal">18</em></label>
+          <input type="range" id="softness" min="0" max="80" value="18" />
+          <label>溢色抑制 <em id="spillVal">35</em></label>
+          <input type="range" id="spill" min="0" max="100" value="35" />
+        </div>
+
+        <div class="row">
+          <h2>预览背景</h2>
+          <div class="bg-chips" id="bgChips" aria-label="预览背景色">
+            <button type="button" class="bg-chip checker" data-bg="checker" title="棋盘格" aria-label="棋盘格" aria-pressed="true"></button>
+            <button type="button" class="bg-chip" data-bg="#ffffff" style="background:#ffffff" title="白" aria-label="白" aria-pressed="false"></button>
+            <button type="button" class="bg-chip" data-bg="#000000" style="background:#000000" title="黑" aria-label="黑" aria-pressed="false"></button>
+            <button type="button" class="bg-chip" data-bg="#ff3b5c" style="background:#ff3b5c" title="红" aria-label="红" aria-pressed="false"></button>
+            <button type="button" class="bg-chip" data-bg="#2dd4bf" style="background:#2dd4bf" title="青" aria-label="青" aria-pressed="false"></button>
+            <button type="button" class="bg-chip" data-bg="#f5c542" style="background:#f5c542" title="黄" aria-label="黄" aria-pressed="false"></button>
+            <label class="bg-chip custom-wrap" title="自定义颜色">
+              <input type="color" id="previewBgColor" value="#1a1814" aria-label="自定义预览背景" />
+            </label>
+          </div>
+        </div>
+
+        <div class="toggles">
+          <label class="toggle"><input type="checkbox" id="showOriginal" />显示原图对照</label>
+        </div>
+
+        <div class="row asset-block">
+          <h2>头发 / 素材库</h2>
+          <p class="tip">复制图片后 <strong>Ctrl+V</strong> 加入素材库，拖到预览。选中后可拖动；四边/四角拉点可上下左右自由拉伸（按住 Shift 等比）。</p>
+          <div class="actions-row3">
+            <label class="file-btn sm" for="assetInput" style="padding:9px 8px;font-size:12px">加素材</label>
+            <input id="assetInput" type="file" accept="image/*" multiple />
+            <button type="button" class="btn-secondary sm" id="btnPasteAsset" title="Ctrl+V">粘贴 Ctrl+V</button>
+            <button type="button" class="btn-ghost sm" id="btnAddSelAsset" disabled>绿区入库</button>
+          </div>
+          <div class="asset-grid" id="assetGrid" tabindex="0" title="点击此处后 Ctrl+V 粘贴图片">
+            <div class="asset-empty" id="assetEmpty">复制图片后 Ctrl+V 粘贴<br />或点上方「粘贴 / 加素材」</div>
+          </div>
+          <div class="overlay-toolbar">
+            <button type="button" class="btn-ghost sm" id="btnClearOverlays" disabled>清空叠层</button>
+            <button type="button" class="btn-ghost sm" id="btnDupOverlay" disabled>复制选中</button>
+          </div>
+        </div>
+
+        <div class="actions">
+          <label class="file-btn" for="fileInput">更换图片</label>
+          <input id="fileInput" type="file" accept="image/*" />
+          <button type="button" class="btn-primary" id="btnDownload" disabled>下载透明 PNG</button>
+          <button type="button" class="btn-secondary" id="btnCopy" disabled>复制到剪贴板</button>
+          <button type="button" class="btn-ghost" id="btnReset" disabled>重置参数</button>
+        </div>
+        <div class="status" id="status" aria-live="polite"></div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    const stage = document.getElementById('stage')
+    const dropzone = document.getElementById('dropzone')
+    const canvasWrap = document.getElementById('canvasWrap')
+    const view = document.getElementById('view')
+    const brushCursor = document.getElementById('brushCursor')
+    const hint = document.getElementById('hint')
+    const fileInput = document.getElementById('fileInput')
+    const colorInput = document.getElementById('colorInput')
+    const swatch = document.getElementById('swatch')
+    const hexLabel = document.getElementById('hexLabel')
+    const tolerance = document.getElementById('tolerance')
+    const softness = document.getElementById('softness')
+    const spill = document.getElementById('spill')
+    const showOriginal = document.getElementById('showOriginal')
+    const previewBgColor = document.getElementById('previewBgColor')
+    const brushSize = document.getElementById('brushSize')
+    const brushHardness = document.getElementById('brushHardness')
+    const brushStrength = document.getElementById('brushStrength')
+    const wandTol = document.getElementById('wandTol')
+    const wandContiguous = document.getElementById('wandContiguous')
+    const selExpand = document.getElementById('selExpand')
+    const eraseBlock = document.getElementById('eraseBlock')
+    const selectBlock = document.getElementById('selectBlock')
+    const btnDownload = document.getElementById('btnDownload')
+    const btnCopy = document.getElementById('btnCopy')
+    const btnReset = document.getElementById('btnReset')
+    const btnUndo = document.getElementById('btnUndo')
+    const btnUndo2 = document.getElementById('btnUndo2')
+    const btnClearMask = document.getElementById('btnClearMask')
+    const btnSmartSubject = document.getElementById('btnSmartSubject')
+    const btnInvertSel = document.getElementById('btnInvertSel')
+    const btnEraseSel = document.getElementById('btnEraseSel')
+    const btnKeepSel = document.getElementById('btnKeepSel')
+    const btnClearSel = document.getElementById('btnClearSel')
+    const statusEl = document.getElementById('status')
+    const tolVal = document.getElementById('tolVal')
+    const softVal = document.getElementById('softVal')
+    const spillVal = document.getElementById('spillVal')
+    const brushVal = document.getElementById('brushVal')
+    const hardnessVal = document.getElementById('hardnessVal')
+    const strengthVal = document.getElementById('strengthVal')
+    const wandTolVal = document.getElementById('wandTolVal')
+    const selectTip = document.getElementById('selectTip')
+    const overlayLayer = document.getElementById('overlayLayer')
+    const assetGrid = document.getElementById('assetGrid')
+    const assetEmpty = document.getElementById('assetEmpty')
+    const assetInput = document.getElementById('assetInput')
+    const btnPasteAsset = document.getElementById('btnPasteAsset')
+    const btnAddSelAsset = document.getElementById('btnAddSelAsset')
+    const btnClearOverlays = document.getElementById('btnClearOverlays')
+    const btnDupOverlay = document.getElementById('btnDupOverlay')
+    const btnZoomIn = document.getElementById('btnZoomIn')
+    const btnZoomOut = document.getElementById('btnZoomOut')
+    const btnZoomFit = document.getElementById('btnZoomFit')
+
+    const work = document.createElement('canvas')
+    const workCtx = work.getContext('2d', { willReadFrequently: true })
+    const mask = document.createElement('canvas')
+    const maskCtx = mask.getContext('2d', { willReadFrequently: true })
+    const viewCtx = view.getContext('2d')
+    const selOverlay = document.createElement('canvas')
+    const selOverlayCtx = selOverlay.getContext('2d', { willReadFrequently: true })
+
+    let source = null
+    let key = hexToRgb('#00b140')
+    let raf = 0
+    let baseName = 'sprite'
+    let tool = 'pick'
+    let viewZoom = 1
+    const ZOOM_MIN = 0.5
+    const ZOOM_MAX = 6
+    const ZOOM_STEP = 1.25
+    let painting = false
+    let lastPt = null
+    let previewBg = 'checker'
+    let selection = null // Uint8Array 1=selected
+    let hoverSel = null // Uint8Array preview under cursor
+    let hasSelection = false
+    let rectDragging = false
+    let rectStart = null
+    let rectEnd = null
+    let lastSeed = null
+    let hoverTimer = 0
+    let cachedProc = null
+    let cachedProcKey = ''
+    let maskVersion = 0
+    const undoStack = []
+    const UNDO_LIMIT = 30
+    const TOL_PRESETS = [
+      { label: '小', color: 28, local: 18 },
+      { label: '中', color: 52, local: 28 },
+      { label: '大', color: 84, local: 42 },
+    ]
+    const HINTS = {
+      pick: '在画面上点击取样背景色 · Ctrl+滚轮缩放',
+      erase: '按住拖动细修 · Ctrl+滚轮放大细节 · Ctrl+Z 撤销',
+      wand: '悬停预览色块，点击加入选区，可连点多处 · Enter确认',
+      rect: '框选加入选区，可多次框选累加 · Enter确认留下',
+    }
+
+    /** @type {{id:string,name:string,url:string,img:HTMLImageElement,w:number,h:number}[]} */
+    const assets = []
+    /** @type {{id:string,assetId:string,x:number,y:number,w:number,h:number}[]} */
+    let overlays = []
+    let selectedOverlayId = null
+    let overlayDrag = null // { id, mode:'move'|'stretch', handle, startX, startY, orig, shift }
+    let libraryDragId = null
+    let assetSeq = 0
+    let overlaySeq = 0
+
+    function tolPreset() {
+      return TOL_PRESETS[Number(wandTol.value)] || TOL_PRESETS[1]
+    }
+
+    function invalidateProcCache() {
+      cachedProc = null
+      cachedProcKey = ''
+      maskVersion++
+    }
+
+    function setStatus(text, kind = '') {
+      statusEl.textContent = text
+      statusEl.className = 'status' + (kind ? ' ' + kind : '')
+    }
+
+    function hexToRgb(hex) {
+      const h = hex.replace('#', '')
+      const n = h.length === 3 ? h.split('').map((c) => c + c).join('') : h
+      const v = parseInt(n, 16)
+      return { r: (v >> 16) & 255, g: (v >> 8) & 255, b: v & 255 }
+    }
+
+    function rgbToHex({ r, g, b }) {
+      return '#' + [r, g, b].map((n) => n.toString(16).padStart(2, '0')).join('').toUpperCase()
+    }
+
+    function applyPreviewBg(value) {
+      previewBg = value
+      const chips = document.querySelectorAll('#bgChips .bg-chip[data-bg]')
+      if (value === 'checker') {
+        stage.dataset.previewBg = 'checker'
+        stage.style.removeProperty('--preview-bg')
+        chips.forEach((btn) => btn.setAttribute('aria-pressed', btn.dataset.bg === 'checker' ? 'true' : 'false'))
+        return
+      }
+      stage.dataset.previewBg = 'solid'
+      stage.style.setProperty('--preview-bg', value)
+      chips.forEach((btn) => {
+        btn.setAttribute('aria-pressed', btn.dataset.bg.toLowerCase() === value.toLowerCase() ? 'true' : 'false')
+      })
+      previewBgColor.value = value
+    }
+
+    function setTool(next) {
+      tool = next
+      stage.dataset.tool = next
+      document.querySelectorAll('.tool-switch button').forEach((btn) => {
+        btn.setAttribute('aria-pressed', btn.dataset.tool === next ? 'true' : 'false')
+      })
+      eraseBlock.hidden = next !== 'erase'
+      selectBlock.hidden = next !== 'wand' && next !== 'rect'
+      hint.textContent = HINTS[next] || HINTS.pick
+      if (next === 'rect') {
+        selectTip.textContent = '拖框加入选区（可多次框选累加）。整图始终可见，绿色为已选，选完点「确认留下」。'
+      } else if (next === 'wand') {
+        selectTip.textContent = '悬停看黄色将加入区域，点击加入选区；可继续点其他发缕/色块。整图可见，绿=已选。'
+      }
+      if (next !== 'erase') brushCursor.classList.remove('visible')
+      if (next !== 'wand') hoverSel = null
+      updateBrushCursorSize()
+      scheduleProcess()
+    }
+
+    function setKey(rgb, syncInput = true) {
+      key = { r: rgb.r | 0, g: rgb.g | 0, b: rgb.b | 0 }
+      const hex = rgbToHex(key)
+      swatch.style.background = hex
+      hexLabel.textContent = hex
+      if (syncInput) colorInput.value = hex
+      document.querySelectorAll('.preset').forEach((btn) => {
+        btn.setAttribute('aria-pressed', btn.dataset.hex.toLowerCase() === hex.toLowerCase() ? 'true' : 'false')
+      })
+      invalidateProcCache()
+      scheduleProcess()
+    }
+
+    function scheduleProcess() {
+      if (!source) return
+      cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(process)
+    }
+
+    function colorDistance(r, g, b, k) {
+      const dr = r - k.r, dg = g - k.g, db = b - k.b
+      return Math.sqrt(dr * dr + dg * dg + db * db)
+    }
+
+    function resetMask() {
+      if (!source) return
+      mask.width = source.width
+      mask.height = source.height
+      maskCtx.globalCompositeOperation = 'source-over'
+      maskCtx.fillStyle = '#ffffff'
+      maskCtx.fillRect(0, 0, mask.width, mask.height)
+      undoStack.length = 0
+      invalidateProcCache()
+      clearSelection(false)
+      syncMaskButtons()
+    }
+
+    function pushUndo() {
+      try {
+        undoStack.push(maskCtx.getImageData(0, 0, mask.width, mask.height))
+        if (undoStack.length > UNDO_LIMIT) undoStack.shift()
+      } catch (_) {}
+      syncMaskButtons()
+    }
+
+    function undoMask() {
+      if (!undoStack.length) return
+      maskCtx.putImageData(undoStack.pop(), 0, 0)
+      invalidateProcCache()
+      syncMaskButtons()
+      scheduleProcess()
+      setStatus('已撤销', 'ok')
+    }
+
+    function clearMask() {
+      if (!source) return
+      pushUndo()
+      maskCtx.globalCompositeOperation = 'source-over'
+      maskCtx.fillStyle = '#ffffff'
+      maskCtx.fillRect(0, 0, mask.width, mask.height)
+      invalidateProcCache()
+      scheduleProcess()
+      setStatus('已清空涂抹', 'ok')
+    }
+
+    function syncMaskButtons() {
+      const hasImage = !!source
+      const noUndo = !hasImage || undoStack.length === 0
+      btnUndo.disabled = noUndo
+      btnUndo2.disabled = noUndo
+      btnClearMask.disabled = !hasImage
+      const selOn = hasImage && hasSelection
+      btnInvertSel.disabled = !selOn
+      btnEraseSel.disabled = !selOn
+      btnKeepSel.disabled = !selOn
+      btnClearSel.disabled = !selOn
+      btnSmartSubject.disabled = !hasImage
+      btnAddSelAsset.disabled = !selOn
+      btnClearOverlays.disabled = !overlays.length
+      btnDupOverlay.disabled = !selectedOverlayId || !overlays.some((o) => o.id === selectedOverlayId)
+    }
+
+    function clearSelection(redraw = true) {
+      selection = null
+      hoverSel = null
+      hasSelection = false
+      rectStart = null
+      rectEnd = null
+      syncMaskButtons()
+      if (redraw) scheduleProcess()
+    }
+
+    function ensureSelectionBuffer() {
+      if (!source) return null
+      if (!selection || selection.length !== source.width * source.height) {
+        selection = new Uint8Array(source.width * source.height)
+      }
+      return selection
+    }
+
+    function countBits(buf) {
+      if (!buf) return 0
+      let n = 0
+      for (let i = 0; i < buf.length; i++) if (buf[i]) n++
+      return n
+    }
+
+    function countSelection() {
+      return countBits(selection)
+    }
+
+    function expandBits(src, w, h, px) {
+      if (!src || px <= 0) return src
+      const out = new Uint8Array(src.length)
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          if (!src[y * w + x]) continue
+          const x0 = Math.max(0, x - px), x1 = Math.min(w - 1, x + px)
+          const y0 = Math.max(0, y - px), y1 = Math.min(h - 1, y + px)
+          for (let yy = y0; yy <= y1; yy++) {
+            for (let xx = x0; xx <= x1; xx++) {
+              if ((xx - x) * (xx - x) + (yy - y) * (yy - y) <= px * px) out[yy * w + xx] = 1
+            }
+          }
+        }
+      }
+      return out
+    }
+
+    function getProcessedImageData() {
+      const ck2 = [
+        source.width, source.height,
+        tolerance.value, softness.value,
+        key.r, key.g, key.b,
+        maskVersion,
+      ].join('|')
+      if (cachedProc && cachedProcKey === ck2) return cachedProc
+
+      const w = source.width, h = source.height
+      const tmp = document.createElement('canvas')
+      tmp.width = w
+      tmp.height = h
+      const ctx = tmp.getContext('2d', { willReadFrequently: true })
+      ctx.drawImage(source, 0, 0)
+      const img = ctx.getImageData(0, 0, w, h)
+      const data = img.data
+      const tol = Number(tolerance.value)
+      const soft = Number(softness.value)
+      const maxD = Math.max(1, tol + soft)
+      const maskData = maskCtx.getImageData(0, 0, w, h).data
+      for (let i = 0; i < data.length; i += 4) {
+        const d = colorDistance(data[i], data[i + 1], data[i + 2], key)
+        let alpha = 255
+        if (d <= tol) alpha = 0
+        else if (d < maxD) alpha = Math.round(((d - tol) / soft) * 255)
+        data[i + 3] = Math.round(Math.min(data[i + 3], alpha) * (maskData[i] / 255))
+      }
+      cachedProc = img
+      cachedProcKey = ck2
+      return img
+    }
+
+    function sampleSeedColor(data, w, h, x0, y0) {
+      let r = 0, g = 0, b = 0, n = 0
+      for (let yy = y0 - 2; yy <= y0 + 2; yy++) {
+        for (let xx = x0 - 2; xx <= x0 + 2; xx++) {
+          if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue
+          const i = (yy * w + xx) * 4
+          if (data[i + 3] < 12) continue
+          r += data[i]; g += data[i + 1]; b += data[i + 2]; n++
+        }
+      }
+      if (!n) {
+        const i = (y0 * w + x0) * 4
+        return { r: data[i], g: data[i + 1], b: data[i + 2], ok: data[i + 3] >= 12 }
+      }
+      return { r: Math.round(r / n), g: Math.round(g / n), b: Math.round(b / n), ok: true }
+    }
+
+    /** 生成选区：相对种子色 + 相对已选邻居色，更容易选出整块脸/衣服 */
+    function computeWandBits(ix, iy) {
+      const img = getProcessedImageData()
+      const w = img.width, h = img.height
+      const data = img.data
+      const x0 = Math.max(0, Math.min(w - 1, Math.floor(ix)))
+      const y0 = Math.max(0, Math.min(h - 1, Math.floor(iy)))
+      const seed = sampleSeedColor(data, w, h, x0, y0)
+      if (!seed.ok) return null
+
+      const preset = tolPreset()
+      const seedTol = preset.color
+      const localTol = preset.local
+      const out = new Uint8Array(w * h)
+      const contiguous = wandContiguous.checked
+
+      if (!contiguous) {
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const i = (y * w + x) * 4
+            if (data[i + 3] < 12) continue
+            if (colorDistance(data[i], data[i + 1], data[i + 2], seed) <= seedTol) out[y * w + x] = 1
+          }
+        }
+      } else {
+        const visited = new Uint8Array(w * h)
+        const qx = new Int32Array(w * h)
+        const qy = new Int32Array(w * h)
+        let qh = 0, qt = 0
+        qx[qt] = x0; qy[qt] = y0; qt++
+        visited[y0 * w + x0] = 1
+        while (qh < qt) {
+          const x = qx[qh], y = qy[qh]; qh++
+          const i = (y * w + x) * 4
+          if (data[i + 3] < 12) continue
+          const cr = data[i], cg = data[i + 1], cb = data[i + 2]
+          if (colorDistance(cr, cg, cb, seed) > seedTol * 1.35) continue
+          out[y * w + x] = 1
+          const nbs = [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1], [x + 1, y + 1], [x - 1, y - 1], [x + 1, y - 1], [x - 1, y + 1]]
+          for (const [nx, ny] of nbs) {
+            if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue
+            const ni = ny * w + nx
+            if (visited[ni]) continue
+            const j = ni * 4
+            if (data[j + 3] < 12) { visited[ni] = 1; continue }
+            const nr = data[j], ng = data[j + 1], nb = data[j + 2]
+            const toSeed = colorDistance(nr, ng, nb, seed)
+            const toLocal = colorDistance(nr, ng, nb, { r: cr, g: cg, b: cb })
+            if (toSeed <= seedTol || toLocal <= localTol) {
+              visited[ni] = 1
+              qx[qt] = nx; qy[qt] = ny; qt++
+            } else {
+              visited[ni] = 1
+            }
+          }
+        }
+      }
+
+      const expand = Number(selExpand.value) || 3
+      return expandBits(out, w, h, expand)
+    }
+
+    function applyWandBits(bits, mode) {
+      if (!bits) {
+        setStatus('请点在人物不透明的地方', 'err')
+        return false
+      }
+      const sel = ensureSelectionBuffer()
+      if (mode === 'replace' || !hasSelection) {
+        selection = bits
+      } else if (mode === 'add') {
+        for (let i = 0; i < sel.length; i++) if (bits[i]) sel[i] = 1
+        selection = sel
+      } else if (mode === 'sub') {
+        for (let i = 0; i < sel.length; i++) if (bits[i]) sel[i] = 0
+        selection = sel
+      }
+      hasSelection = countSelection() > 0
+      syncMaskButtons()
+      return hasSelection
+    }
+
+    function magicWandAt(ix, iy, evt) {
+      lastSeed = { x: ix, y: iy }
+      const bits = computeWandBits(ix, iy)
+      // 默认累加选区；Alt 减选；Ctrl 重置为仅当前块
+      let mode = 'add'
+      if (evt?.altKey) mode = 'sub'
+      else if (evt?.ctrlKey || evt?.metaKey) mode = 'replace'
+
+      const ok = applyWandBits(bits, mode)
+      if (!ok) {
+        scheduleProcess()
+        return
+      }
+      hoverSel = null
+      scheduleProcess()
+      const n = countSelection()
+      setStatus(
+        mode === 'sub'
+          ? `已减选 · 当前 ${n} 像素，可继续点选或 Enter 确认`
+          : `已加入选区 · 当前 ${n} 像素，可继续点其他色块，或点「确认留下」`,
+        'ok',
+      )
+    }
+
+    function updateHoverPreview(ix, iy) {
+      if (tool !== 'wand' || !source || showOriginal.checked) {
+        if (hoverSel) { hoverSel = null; scheduleProcess() }
+        return
+      }
+      const bits = computeWandBits(ix, iy)
+      hoverSel = bits
+      scheduleProcess()
+    }
+
+    function selectSubjectBBox() {
+      const img = getProcessedImageData()
+      const w = img.width, h = img.height, data = img.data
+      let minX = w, minY = h, maxX = -1, maxY = -1
+      const raw = new Uint8Array(w * h)
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          if (data[(y * w + x) * 4 + 3] < 20) continue
+          raw[y * w + x] = 1
+          if (x < minX) minX = x
+          if (y < minY) minY = y
+          if (x > maxX) maxX = x
+          if (y > maxY) maxY = y
+        }
+      }
+      if (maxX < 0) {
+        setStatus('没有可框选的不透明主体', 'err')
+        return
+      }
+      const bits = expandBits(raw, w, h, Number(selExpand.value) || 3)
+      applyWandBits(bits, hasSelection ? 'add' : 'replace')
+      hoverSel = null
+      scheduleProcess()
+      setStatus(`已选中整个人 · ${countSelection()} 像素，可继续加减选，或点「确认留下」`, 'ok')
+    }
+
+    function applyRectSelection() {
+      if (!rectStart || !rectEnd || !source) return
+      const x0 = Math.max(0, Math.floor(Math.min(rectStart.x, rectEnd.x)))
+      const y0 = Math.max(0, Math.floor(Math.min(rectStart.y, rectEnd.y)))
+      const x1 = Math.min(source.width - 1, Math.floor(Math.max(rectStart.x, rectEnd.x)))
+      const y1 = Math.min(source.height - 1, Math.floor(Math.max(rectStart.y, rectEnd.y)))
+      rectStart = null
+      rectEnd = null
+      if (x1 - x0 < 2 || y1 - y0 < 2) {
+        scheduleProcess()
+        return
+      }
+      const img = getProcessedImageData()
+      const w = source.width
+      const raw = new Uint8Array(w * source.height)
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          if (img.data[(y * w + x) * 4 + 3] >= 12) raw[y * w + x] = 1
+        }
+      }
+      const bits = expandBits(raw, w, source.height, Number(selExpand.value) || 2)
+      if (countBits(bits) === 0) {
+        scheduleProcess()
+        setStatus('框里没有可选像素', 'err')
+        return
+      }
+      applyWandBits(bits, hasSelection ? 'add' : 'replace')
+      hoverSel = null
+      scheduleProcess()
+      setStatus(`框选已加入 · 当前 ${countSelection()} 像素，可继续框选/点选，或「确认留下」`, 'ok')
+    }
+
+    function invertSelection() {
+      if (!selection || !source) return
+      const img = getProcessedImageData()
+      const w = source.width, h = source.height
+      for (let i = 0; i < selection.length; i++) {
+        const opaque = img.data[i * 4 + 3] >= 12
+        selection[i] = opaque && !selection[i] ? 1 : 0
+      }
+      hasSelection = countSelection() > 0
+      syncMaskButtons()
+      scheduleProcess()
+      setStatus('已反选', 'ok')
+    }
+
+    function eraseSelection() {
+      if (!hasSelection || !selection) return
+      pushUndo()
+      const w = mask.width
+      const m = maskCtx.getImageData(0, 0, w, mask.height)
+      for (let i = 0; i < selection.length; i++) {
+        if (!selection[i]) continue
+        m.data[i * 4] = 0
+        m.data[i * 4 + 1] = 0
+        m.data[i * 4 + 2] = 0
+        m.data[i * 4 + 3] = 0
+      }
+      maskCtx.putImageData(m, 0, 0)
+      invalidateProcCache()
+      clearSelection(false)
+      scheduleProcess()
+      setStatus('已消除', 'ok')
+    }
+
+    function keepSelectionOnly() {
+      if (!hasSelection || !selection) return
+      pushUndo()
+      const w = mask.width
+      const m = maskCtx.getImageData(0, 0, w, mask.height)
+      for (let i = 0; i < selection.length; i++) {
+        if (selection[i]) continue
+        m.data[i * 4] = 0
+        m.data[i * 4 + 1] = 0
+        m.data[i * 4 + 2] = 0
+        m.data[i * 4 + 3] = 0
+      }
+      maskCtx.putImageData(m, 0, 0)
+      invalidateProcCache()
+      clearSelection(false)
+      scheduleProcess()
+      setStatus('已确认留下选中区域，其余已去掉', 'ok')
+    }
+
+    function process() {
+      if (!source) return
+      const w = source.width, h = source.height
+      work.width = w
+      work.height = h
+      workCtx.clearRect(0, 0, w, h)
+      workCtx.drawImage(source, 0, 0)
+
+      if (showOriginal.checked) {
+        paintView(work, false)
+        return
+      }
+
+      const img = workCtx.getImageData(0, 0, w, h)
+      const data = img.data
+      const tol = Number(tolerance.value)
+      const soft = Number(softness.value)
+      const spillAmt = Number(spill.value) / 100
+      const maxD = Math.max(1, tol + soft)
+      const maskData = maskCtx.getImageData(0, 0, w, h).data
+
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i], g = data[i + 1], b = data[i + 2]
+        const d = colorDistance(r, g, b, key)
+        let alpha = 255
+        if (d <= tol) alpha = 0
+        else if (d < maxD) alpha = Math.round(((d - tol) / soft) * 255)
+
+        if (alpha < 255 && spillAmt > 0) {
+          const t = (1 - alpha / 255) * spillAmt
+          const avg = (r + g + b) / 3
+          const dominant = Math.max(key.r, key.g, key.b)
+          let nr = r, ng = g, nb = b
+          if (dominant === key.r && r > avg) nr = Math.round(r + (avg - r) * t)
+          if (dominant === key.g && g > avg) ng = Math.round(g + (avg - g) * t)
+          if (dominant === key.b && b > avg) nb = Math.round(b + (avg - b) * t)
+          data[i] = nr; data[i + 1] = ng; data[i + 2] = nb
+        }
+        data[i + 3] = Math.round(Math.min(data[i + 3], alpha) * (maskData[i] / 255))
+      }
+
+      workCtx.putImageData(img, 0, 0)
+      paintView(work, true)
+    }
+
+    function fitScaleFor(canvas) {
+      const maxW = Math.max(120, stage.clientWidth - 8)
+      const maxH = Math.max(120, stage.clientHeight - 8)
+      return Math.min(1, maxW / canvas.width, maxH / canvas.height)
+    }
+
+    function updateZoomLabel() {
+      btnZoomFit.textContent = `${Math.round(viewZoom * 100)}%`
+    }
+
+    function setViewZoom(next, anchorClientX = null, anchorClientY = null) {
+      const z = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, next))
+      if (Math.abs(z - viewZoom) < 0.001) {
+        updateZoomLabel()
+        return
+      }
+      let anchor = null
+      if (source && anchorClientX != null && anchorClientY != null && view.width) {
+        anchor = viewToImage(anchorClientX, anchorClientY)
+      }
+      viewZoom = z
+      updateZoomLabel()
+      if (source) process()
+      if (anchor && view.width) {
+        const localX = (anchor.x / work.width) * view.width
+        const localY = (anchor.y / work.height) * view.height
+        const contentX = canvasWrap.offsetLeft + localX
+        const contentY = canvasWrap.offsetTop + localY
+        const stageRect = stage.getBoundingClientRect()
+        if (anchorClientX != null) {
+          stage.scrollLeft = contentX - (anchorClientX - stageRect.left)
+          stage.scrollTop = contentY - (anchorClientY - stageRect.top)
+        }
+      }
+    }
+
+    function zoomBy(factor, clientX, clientY) {
+      setViewZoom(viewZoom * factor, clientX, clientY)
+    }
+
+    function paintView(canvas, withSel) {
+      const fit = fitScaleFor(canvas)
+      const scale = fit * viewZoom
+      const dw = Math.max(1, Math.floor(canvas.width * scale))
+      const dh = Math.max(1, Math.floor(canvas.height * scale))
+      view.width = dw
+      view.height = dh
+      viewCtx.clearRect(0, 0, dw, dh)
+      viewCtx.imageSmoothingEnabled = scale < 1.5
+      viewCtx.drawImage(canvas, 0, 0, dw, dh)
+
+      // 整图可见：未选区域轻微压暗，已选绿色高亮，悬停黄色预览（两者可同时显示）
+      if (withSel && (hasSelection || hoverSel)) {
+        const w = canvas.width, h = canvas.height
+        if (selOverlay.width !== w || selOverlay.height !== h) {
+          selOverlay.width = w
+          selOverlay.height = h
+        }
+        const overlay = selOverlayCtx.createImageData(w, h)
+        const od = overlay.data
+        const srcPx = (canvas === work ? workCtx : canvas.getContext('2d', { willReadFrequently: true }))
+          .getImageData(0, 0, w, h).data
+        for (let i = 0; i < w * h; i++) {
+          const oi = i * 4
+          const x = i % w
+          const y = (i / w) | 0
+          const stripe = ((x + y) & 4) === 0
+          const inSel = !!(selection && selection[i])
+          const inHover = !!(hoverSel && hoverSel[i])
+          const a = srcPx[oi + 3]
+          if (hasSelection && a >= 12 && !inSel) {
+            od[oi] = 20
+            od[oi + 1] = 18
+            od[oi + 2] = 14
+            od[oi + 3] = stripe ? 88 : 72
+          }
+          if (inSel) {
+            od[oi] = 16
+            od[oi + 1] = 185
+            od[oi + 2] = 129
+            od[oi + 3] = stripe ? 150 : 110
+          } else if (inHover && a >= 12) {
+            od[oi] = 250
+            od[oi + 1] = 204
+            od[oi + 2] = 21
+            od[oi + 3] = stripe ? 120 : 80
+          }
+        }
+        selOverlayCtx.putImageData(overlay, 0, 0)
+        viewCtx.imageSmoothingEnabled = false
+        viewCtx.drawImage(selOverlay, 0, 0, dw, dh)
+        viewCtx.imageSmoothingEnabled = scale < 1.5
+      }
+
+      if (rectDragging && rectStart && rectEnd) {
+        const sx = dw / canvas.width
+        const sy = dh / canvas.height
+        const x = Math.min(rectStart.x, rectEnd.x) * sx
+        const y = Math.min(rectStart.y, rectEnd.y) * sy
+        const rw = Math.abs(rectEnd.x - rectStart.x) * sx
+        const rh = Math.abs(rectEnd.y - rectStart.y) * sy
+        viewCtx.save()
+        viewCtx.strokeStyle = '#2563eb'
+        viewCtx.lineWidth = 1.5
+        viewCtx.setLineDash([6, 4])
+        viewCtx.strokeRect(x, y, rw, rh)
+        viewCtx.fillStyle = 'rgba(37,99,235,0.12)'
+        viewCtx.fillRect(x, y, rw, rh)
+        viewCtx.restore()
+      }
+
+      syncOverlayLayer(dw, dh, canvas.width, canvas.height)
+      updateBrushCursorSize()
+      updateZoomLabel()
+    }
+
+    function getAsset(id) {
+      return assets.find((a) => a.id === id) || null
+    }
+
+    function renderAssetGrid() {
+      assetGrid.querySelectorAll('.asset-card').forEach((el) => el.remove())
+      assetEmpty.hidden = assets.length > 0
+      assets.forEach((asset) => {
+        const card = document.createElement('div')
+        card.className = 'asset-card'
+        card.draggable = true
+        card.dataset.assetId = asset.id
+        card.title = `${asset.name} · 拖到预览`
+        const img = document.createElement('img')
+        img.src = asset.url
+        img.alt = asset.name
+        const del = document.createElement('button')
+        del.type = 'button'
+        del.className = 'asset-del'
+        del.title = '从素材库删除'
+        del.textContent = '×'
+        del.addEventListener('click', (e) => {
+          e.stopPropagation()
+          removeAsset(asset.id)
+        })
+        card.appendChild(img)
+        card.appendChild(del)
+        card.addEventListener('dragstart', (e) => {
+          libraryDragId = asset.id
+          card.classList.add('dragging')
+          e.dataTransfer.setData('text/asset-id', asset.id)
+          e.dataTransfer.effectAllowed = 'copy'
+        })
+        card.addEventListener('dragend', () => {
+          libraryDragId = null
+          card.classList.remove('dragging')
+          stage.classList.remove('asset-drag-over')
+        })
+        card.addEventListener('dblclick', () => {
+          if (!source) {
+            setStatus('请先载入立绘，再叠加素材', 'err')
+            return
+          }
+          placeOverlay(asset.id)
+          setStatus(`已添加「${asset.name}」到预览 · 可拖动调整`, 'ok')
+        })
+        assetGrid.appendChild(card)
+      })
+    }
+
+    function addAssetFromImage(img, name = '素材') {
+      const id = `a${++assetSeq}`
+      const url = img.src.startsWith('blob:') || img.src.startsWith('data:')
+        ? img.src
+        : (() => {
+            const c = document.createElement('canvas')
+            c.width = img.naturalWidth || img.width
+            c.height = img.naturalHeight || img.height
+            c.getContext('2d').drawImage(img, 0, 0)
+            return c.toDataURL('image/png')
+          })()
+      const asset = {
+        id,
+        name,
+        url,
+        img,
+        w: img.naturalWidth || img.width,
+        h: img.naturalHeight || img.height,
+      }
+      assets.push(asset)
+      renderAssetGrid()
+      return asset
+    }
+
+    function loadAssetFile(file) {
+      return new Promise((resolve, reject) => {
+        if (!file || !file.type.startsWith('image/')) {
+          reject(new Error('不是图片'))
+          return
+        }
+        const url = URL.createObjectURL(file)
+        const img = new Image()
+        img.onload = () => {
+          const name = (file.name || '素材').replace(/\.[^.]+$/, '') || '素材'
+          const asset = addAssetFromImage(img, name)
+          resolve(asset)
+        }
+        img.onerror = () => {
+          URL.revokeObjectURL(url)
+          reject(new Error('读取失败'))
+        }
+        img.src = url
+      })
+    }
+
+    function removeAsset(id) {
+      const idx = assets.findIndex((a) => a.id === id)
+      if (idx < 0) return
+      const [removed] = assets.splice(idx, 1)
+      if (removed?.url?.startsWith('blob:')) URL.revokeObjectURL(removed.url)
+      overlays = overlays.filter((o) => o.assetId !== id)
+      if (selectedOverlayId && !overlays.some((o) => o.id === selectedOverlayId)) selectedOverlayId = null
+      renderAssetGrid()
+      syncOverlayDom()
+      syncMaskButtons()
+      setStatus('已删除素材', 'ok')
+    }
+
+    function placeOverlay(assetId, atImagePt = null) {
+      const asset = getAsset(assetId)
+      if (!asset || !source) return null
+      const maxSide = Math.min(source.width, source.height) * 0.55
+      const scale = Math.min(1, maxSide / Math.max(asset.w, asset.h))
+      const w = Math.max(24, asset.w * scale)
+      const h = Math.max(24, asset.h * scale)
+      const x = atImagePt
+        ? atImagePt.x - w / 2
+        : (source.width - w) / 2
+      const y = atImagePt
+        ? atImagePt.y - h / 2
+        : source.height * 0.08
+      const overlay = {
+        id: `o${++overlaySeq}`,
+        assetId,
+        x,
+        y,
+        w,
+        h,
+      }
+      overlays.push(overlay)
+      selectedOverlayId = overlay.id
+      syncOverlayDom()
+      syncMaskButtons()
+      return overlay
+    }
+
+    function syncOverlayDom() {
+      if (!source || !view.width) {
+        overlayLayer.innerHTML = ''
+        return
+      }
+      syncOverlayLayer(view.width, view.height, source.width, source.height)
+    }
+
+    function syncOverlayLayer(dw, dh, iw, ih) {
+      overlayLayer.style.width = `${dw}px`
+      overlayLayer.style.height = `${dh}px`
+      overlayLayer.style.left = `${view.offsetLeft}px`
+      overlayLayer.style.top = `${view.offsetTop}px`
+
+      const existing = new Map(
+        [...overlayLayer.querySelectorAll('.overlay-item')].map((el) => [el.dataset.id, el]),
+      )
+      const keep = new Set()
+      const sx = dw / iw
+      const sy = dh / ih
+
+      overlays.forEach((ov) => {
+        keep.add(ov.id)
+        const asset = getAsset(ov.assetId)
+        if (!asset) return
+        let el = existing.get(ov.id)
+        if (!el) {
+          el = document.createElement('div')
+          el.className = 'overlay-item'
+          el.dataset.id = ov.id
+          const img = document.createElement('img')
+          img.alt = asset.name
+          img.draggable = false
+          el.appendChild(img)
+          ;['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].forEach((dir) => {
+            const handle = document.createElement('div')
+            handle.className = 'handle'
+            handle.dataset.handle = dir
+            el.appendChild(handle)
+          })
+          el.addEventListener('pointerdown', onOverlayPointerDown)
+          overlayLayer.appendChild(el)
+        }
+        const img = el.querySelector('img')
+        if (img.src !== asset.url) img.src = asset.url
+        el.style.left = `${ov.x * sx}px`
+        el.style.top = `${ov.y * sy}px`
+        el.style.width = `${ov.w * sx}px`
+        el.style.height = `${ov.h * sy}px`
+        el.classList.toggle('selected', ov.id === selectedOverlayId)
+      })
+
+      existing.forEach((el, id) => {
+        if (!keep.has(id)) el.remove()
+      })
+    }
+
+    function selectOverlay(id) {
+      selectedOverlayId = id
+      syncOverlayDom()
+      syncMaskButtons()
+    }
+
+    function removeSelectedOverlay() {
+      if (!selectedOverlayId) return
+      overlays = overlays.filter((o) => o.id !== selectedOverlayId)
+      selectedOverlayId = null
+      syncOverlayDom()
+      syncMaskButtons()
+      setStatus('已删除叠层素材', 'ok')
+    }
+
+    function clearOverlays() {
+      overlays = []
+      selectedOverlayId = null
+      syncOverlayDom()
+      syncMaskButtons()
+      setStatus('已清空叠层', 'ok')
+    }
+
+    function duplicateSelectedOverlay() {
+      const src = overlays.find((o) => o.id === selectedOverlayId)
+      if (!src) return
+      const copy = {
+        ...src,
+        id: `o${++overlaySeq}`,
+        x: src.x + 16,
+        y: src.y + 16,
+      }
+      overlays.push(copy)
+      selectedOverlayId = copy.id
+      syncOverlayDom()
+      syncMaskButtons()
+      setStatus('已复制叠层', 'ok')
+    }
+
+    function onOverlayPointerDown(e) {
+      if (!source) return
+      const el = e.currentTarget
+      const id = el.dataset.id
+      const ov = overlays.find((o) => o.id === id)
+      if (!ov) return
+      e.preventDefault()
+      e.stopPropagation()
+      selectOverlay(id)
+      el.setPointerCapture(e.pointerId)
+      const handle = e.target?.dataset?.handle || ''
+      const mode = handle ? 'stretch' : 'move'
+      overlayDrag = {
+        id,
+        mode,
+        handle,
+        startX: e.clientX,
+        startY: e.clientY,
+        orig: { x: ov.x, y: ov.y, w: ov.w, h: ov.h },
+        shift: !!e.shiftKey,
+      }
+      el.classList.add('dragging')
+    }
+
+    function applyStretch(ov, handle, dx, dy, orig, lockAspect) {
+      const min = 16
+      let { x, y, w, h } = orig
+      const aspect = orig.h / Math.max(1, orig.w)
+      const right = orig.x + orig.w
+      const bottom = orig.y + orig.h
+
+      if (handle.includes('e')) w = Math.max(min, orig.w + dx)
+      if (handle.includes('s')) h = Math.max(min, orig.h + dy)
+      if (handle.includes('w')) {
+        w = Math.max(min, orig.w - dx)
+        x = right - w
+      }
+      if (handle.includes('n')) {
+        h = Math.max(min, orig.h - dy)
+        y = bottom - h
+      }
+
+      // 角点 + Shift：等比拉伸
+      if (lockAspect && handle.length === 2) {
+        if (handle === 'se' || handle === 'ne') {
+          h = Math.max(min, w * aspect)
+          if (handle === 'ne') y = bottom - h
+        } else if (handle === 'sw' || handle === 'nw') {
+          h = Math.max(min, w * aspect)
+          if (handle === 'nw') y = bottom - h
+          x = right - w
+        }
+      }
+
+      ov.x = x
+      ov.y = y
+      ov.w = w
+      ov.h = h
+    }
+
+    function onOverlayPointerMove(e) {
+      if (!overlayDrag || !source || !view.width) return
+      const ov = overlays.find((o) => o.id === overlayDrag.id)
+      if (!ov) return
+      const sx = source.width / view.width
+      const sy = source.height / view.height
+      const dx = (e.clientX - overlayDrag.startX) * sx
+      const dy = (e.clientY - overlayDrag.startY) * sy
+      overlayDrag.shift = !!e.shiftKey
+      if (overlayDrag.mode === 'move') {
+        ov.x = overlayDrag.orig.x + dx
+        ov.y = overlayDrag.orig.y + dy
+      } else {
+        applyStretch(ov, overlayDrag.handle, dx, dy, overlayDrag.orig, overlayDrag.shift)
+      }
+      syncOverlayDom()
+    }
+
+    function onOverlayPointerUp(e) {
+      if (!overlayDrag) return
+      const el = overlayLayer.querySelector(`.overlay-item[data-id="${overlayDrag.id}"]`)
+      el?.classList.remove('dragging')
+      if (el?.hasPointerCapture?.(e.pointerId)) el.releasePointerCapture(e.pointerId)
+      overlayDrag = null
+    }
+
+    function drawOverlaysOnto(ctx, w, h) {
+      overlays.forEach((ov) => {
+        const asset = getAsset(ov.assetId)
+        if (!asset?.img) return
+        ctx.drawImage(asset.img, ov.x, ov.y, ov.w, ov.h)
+      })
+    }
+
+    async function addSelectionAsAsset() {
+      if (!hasSelection || !selection || !source) {
+        setStatus('请先点选/框选出头发绿区', 'err')
+        return
+      }
+      const img = getProcessedImageData()
+      const w = img.width, h = img.height
+      let minX = w, minY = h, maxX = -1, maxY = -1
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          if (!selection[y * w + x]) continue
+          if (img.data[(y * w + x) * 4 + 3] < 8) continue
+          if (x < minX) minX = x
+          if (y < minY) minY = y
+          if (x > maxX) maxX = x
+          if (y > maxY) maxY = y
+        }
+      }
+      if (maxX < 0) {
+        setStatus('绿区里没有可导出的像素', 'err')
+        return
+      }
+      const cw = maxX - minX + 1
+      const ch = maxY - minY + 1
+      const out = document.createElement('canvas')
+      out.width = cw
+      out.height = ch
+      const octx = out.getContext('2d')
+      const cropped = octx.createImageData(cw, ch)
+      for (let y = 0; y < ch; y++) {
+        for (let x = 0; x < cw; x++) {
+          const sx = minX + x
+          const sy = minY + y
+          const si = (sy * w + sx) * 4
+          const di = (y * cw + x) * 4
+          if (!selection[sy * w + sx]) continue
+          cropped.data[di] = img.data[si]
+          cropped.data[di + 1] = img.data[si + 1]
+          cropped.data[di + 2] = img.data[si + 2]
+          cropped.data[di + 3] = img.data[si + 3]
+        }
+      }
+      octx.putImageData(cropped, 0, 0)
+      const url = out.toDataURL('image/png')
+      const hair = new Image()
+      await new Promise((resolve, reject) => {
+        hair.onload = resolve
+        hair.onerror = reject
+        hair.src = url
+      })
+      addAssetFromImage(hair, `头发${assetSeq + 1}`)
+      setStatus('绿区已加入素材库，可拖到预览', 'ok')
+    }
+
+    async function addAssetFromBlob(blob, name = `粘贴素材${assetSeq + 1}`) {
+      if (!blob || !String(blob.type || '').startsWith('image/')) return false
+      const file = new File([blob], `${name}.png`, { type: blob.type || 'image/png' })
+      await loadAssetFile(file)
+      setStatus(`已粘贴加入素材「${name}」· 可拖到预览`, 'ok')
+      return true
+    }
+
+    /** 优先用 paste 事件的 clipboardData（最稳）；按钮点击再尝试 Clipboard API */
+    async function pasteAssetFromClipboardData(clipboardData) {
+      if (!clipboardData) return false
+      const items = clipboardData.items
+      if (items) {
+        for (const item of items) {
+          if (!item.type || !item.type.startsWith('image/')) continue
+          const blob = item.getAsFile()
+          if (!blob) continue
+          await addAssetFromBlob(blob)
+          return true
+        }
+      }
+      const files = clipboardData.files
+      if (files?.length) {
+        for (const f of files) {
+          if (!f.type.startsWith('image/')) continue
+          await loadAssetFile(f)
+          setStatus('已粘贴加入素材 · 可拖到预览', 'ok')
+          return true
+        }
+      }
+      return false
+    }
+
+    async function pasteAssetFromClipboard() {
+      try {
+        if (navigator.clipboard?.read) {
+          const items = await navigator.clipboard.read()
+          for (const item of items) {
+            const type = item.types.find((t) => t.startsWith('image/'))
+            if (!type) continue
+            const blob = await item.getType(type)
+            await addAssetFromBlob(blob)
+            return
+          }
+          setStatus('剪贴板里没有图片，请先复制一张图再粘贴', 'err')
+          return
+        }
+      } catch (_) {
+        /* fall through */
+      }
+      setStatus('请直接按 Ctrl+V 粘贴图片（比点按钮更稳）', 'err')
+      assetGrid.focus()
+      assetGrid.classList.add('paste-ready')
+    }
+
+    function viewToImage(clientX, clientY) {
+      const rect = view.getBoundingClientRect()
+      return {
+        x: Math.max(0, Math.min(work.width, ((clientX - rect.left) / rect.width) * work.width)),
+        y: Math.max(0, Math.min(work.height, ((clientY - rect.top) / rect.height) * work.height)),
+      }
+    }
+
+    function brushRadiusImage() { return Number(brushSize.value) / 2 }
+
+    function eraseAt(x, y) {
+      const r = brushRadiusImage()
+      const hard = Number(brushHardness.value) / 100
+      const strength = Number(brushStrength.value) / 100
+      const inner = Math.max(0.01, r * hard)
+      const grad = maskCtx.createRadialGradient(x, y, inner, x, y, r)
+      grad.addColorStop(0, `rgba(0,0,0,${strength})`)
+      grad.addColorStop(1, 'rgba(0,0,0,0)')
+      maskCtx.globalCompositeOperation = 'destination-out'
+      maskCtx.fillStyle = grad
+      maskCtx.beginPath()
+      maskCtx.arc(x, y, r, 0, Math.PI * 2)
+      maskCtx.fill()
+      maskCtx.globalCompositeOperation = 'source-over'
+      // 笔刷过程中不每次 bump，抬笔时再刷缓存
+    }
+
+    function eraseStroke(from, to) {
+      const r = brushRadiusImage()
+      const dist = Math.hypot(to.x - from.x, to.y - from.y)
+      const step = Math.max(1, r * 0.28)
+      const n = Math.max(1, Math.ceil(dist / step))
+      for (let i = 0; i <= n; i++) {
+        const t = i / n
+        eraseAt(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t)
+      }
+    }
+
+    function updateBrushCursorSize() {
+      if (!source || !view.width) return
+      const d = Number(brushSize.value) * (view.width / work.width)
+      brushCursor.style.width = `${d}px`
+      brushCursor.style.height = `${d}px`
+    }
+
+    function moveBrushCursor(clientX, clientY) {
+      const rect = view.getBoundingClientRect()
+      const wrapRect = canvasWrap.getBoundingClientRect()
+      brushCursor.style.left = `${clientX - wrapRect.left}px`
+      brushCursor.style.top = `${clientY - wrapRect.top}px`
+      const inside = clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom
+      brushCursor.classList.toggle('visible', tool === 'erase' && inside)
+    }
+
+    function enableUi(on) {
+      btnDownload.disabled = !on
+      btnCopy.disabled = !on
+      btnReset.disabled = !on
+      syncMaskButtons()
+    }
+
+    function loadFile(file) {
+      if (!file || !file.type.startsWith('image/')) {
+        setStatus('请选择图片文件', 'err')
+        return
+      }
+      const url = URL.createObjectURL(file)
+      const img = new Image()
+      img.onload = () => {
+        URL.revokeObjectURL(url)
+        source = img
+        baseName = (file.name || 'sprite').replace(/\.[^.]+$/, '') || 'sprite'
+        dropzone.hidden = true
+        stage.classList.remove('empty')
+        stage.classList.add('has-image')
+        overlays = []
+        selectedOverlayId = null
+        viewZoom = 1
+        updateZoomLabel()
+        resetMask()
+        enableUi(true)
+        syncOverlayDom()
+        setStatus(`已载入 ${img.width}×${img.height} · 可从右侧拖入头发素材`)
+        scheduleProcess()
+      }
+      img.onerror = () => {
+        URL.revokeObjectURL(url)
+        setStatus('图片读取失败', 'err')
+      }
+      img.src = url
+    }
+
+    dropzone.addEventListener('click', () => fileInput.click())
+    dropzone.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click() }
+    })
+    ;['dragenter', 'dragover'].forEach((t) => stage.addEventListener(t, (e) => {
+      e.preventDefault()
+      const isAsset = e.dataTransfer?.types?.includes('text/asset-id') || !!libraryDragId
+      if (isAsset) stage.classList.add('asset-drag-over')
+      else dropzone.classList.add('drag')
+    }))
+    stage.addEventListener('dragleave', (e) => {
+      e.preventDefault()
+      dropzone.classList.remove('drag')
+      stage.classList.remove('asset-drag-over')
+    })
+    stage.addEventListener('drop', (e) => {
+      e.preventDefault()
+      dropzone.classList.remove('drag')
+      stage.classList.remove('asset-drag-over')
+      const assetId = e.dataTransfer?.getData('text/asset-id') || libraryDragId
+      if (assetId) {
+        if (!source) {
+          setStatus('请先载入立绘，再拖入头发素材', 'err')
+          return
+        }
+        const pt = view.width ? viewToImage(e.clientX, e.clientY) : null
+        placeOverlay(assetId, pt)
+        setStatus('素材已放到预览 · 拖动移动，四边/四角拉伸', 'ok')
+        libraryDragId = null
+        return
+      }
+      const f = e.dataTransfer?.files?.[0]
+      if (f) loadFile(f)
+    })
+    fileInput.addEventListener('change', () => { const f = fileInput.files?.[0]; if (f) loadFile(f); fileInput.value = '' })
+    assetInput.addEventListener('change', async () => {
+      const files = [...(assetInput.files || [])]
+      assetInput.value = ''
+      if (!files.length) return
+      try {
+        for (const f of files) await loadAssetFile(f)
+        setStatus(`已加入 ${files.length} 个素材，拖到预览即可`, 'ok')
+      } catch {
+        setStatus('部分素材读取失败', 'err')
+      }
+    })
+    btnPasteAsset.addEventListener('click', () => pasteAssetFromClipboard())
+    assetGrid.addEventListener('click', () => assetGrid.focus())
+    assetGrid.addEventListener('focus', () => assetGrid.classList.add('paste-ready'))
+    assetGrid.addEventListener('blur', () => assetGrid.classList.remove('paste-ready'))
+    window.addEventListener('paste', async (e) => {
+      const tag = (e.target && e.target.tagName) || ''
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return
+      try {
+        const ok = await pasteAssetFromClipboardData(e.clipboardData)
+        if (ok) {
+          e.preventDefault()
+          assetGrid.classList.remove('paste-ready')
+        }
+      } catch {
+        setStatus('粘贴图片失败，请换 PNG/JPG 再试', 'err')
+      }
+    })
+    btnAddSelAsset.addEventListener('click', () => addSelectionAsAsset())
+    btnClearOverlays.addEventListener('click', clearOverlays)
+    btnDupOverlay.addEventListener('click', duplicateSelectedOverlay)
+    window.addEventListener('pointermove', onOverlayPointerMove)
+    window.addEventListener('pointerup', onOverlayPointerUp)
+    window.addEventListener('pointercancel', onOverlayPointerUp)
+    overlayLayer.addEventListener('wheel', (e) => {
+      if (e.ctrlKey || e.metaKey) return
+      if (!selectedOverlayId || !source) return
+      const ov = overlays.find((o) => o.id === selectedOverlayId)
+      if (!ov) return
+      e.preventDefault()
+      const factor = e.deltaY > 0 ? 0.92 : 1.08
+      const cx = ov.x + ov.w / 2
+      const cy = ov.y + ov.h / 2
+      ov.w = Math.max(20, ov.w * factor)
+      ov.h = Math.max(20, ov.h * factor)
+      ov.x = cx - ov.w / 2
+      ov.y = cy - ov.h / 2
+      syncOverlayDom()
+    }, { passive: false })
+    document.querySelectorAll('.tool-switch button').forEach((btn) => btn.addEventListener('click', () => setTool(btn.dataset.tool)))
+
+    view.addEventListener('pointerdown', (e) => {
+      if (!source || showOriginal.checked) return
+      if (selectedOverlayId) selectOverlay(null)
+      if (tool === 'pick') {
+        const pt = viewToImage(e.clientX, e.clientY)
+        const tmp = document.createElement('canvas')
+        tmp.width = source.width
+        tmp.height = source.height
+        const tctx = tmp.getContext('2d')
+        tctx.drawImage(source, 0, 0)
+        const x = Math.max(0, Math.min(tmp.width - 1, Math.floor(pt.x)))
+        const y = Math.max(0, Math.min(tmp.height - 1, Math.floor(pt.y)))
+        const px = tctx.getImageData(x, y, 1, 1).data
+        setKey({ r: px[0], g: px[1], b: px[2] })
+        setStatus(`已取样 ${rgbToHex(key)}`, 'ok')
+        return
+      }
+      if (tool === 'wand') {
+        const pt = viewToImage(e.clientX, e.clientY)
+        magicWandAt(pt.x, pt.y, e)
+        return
+      }
+      if (tool === 'rect') {
+        e.preventDefault()
+        view.setPointerCapture(e.pointerId)
+        rectDragging = true
+        rectStart = viewToImage(e.clientX, e.clientY)
+        rectEnd = { ...rectStart }
+        scheduleProcess()
+        return
+      }
+      if (tool === 'erase') {
+        e.preventDefault()
+        view.setPointerCapture(e.pointerId)
+        painting = true
+        pushUndo()
+        const pt = viewToImage(e.clientX, e.clientY)
+        lastPt = pt
+        eraseAt(pt.x, pt.y)
+        scheduleProcess()
+        moveBrushCursor(e.clientX, e.clientY)
+      }
+    })
+
+    view.addEventListener('pointermove', (e) => {
+      moveBrushCursor(e.clientX, e.clientY)
+      if (rectDragging && tool === 'rect') {
+        rectEnd = viewToImage(e.clientX, e.clientY)
+        scheduleProcess()
+        return
+      }
+      if (tool === 'wand' && !painting) {
+        const pt = viewToImage(e.clientX, e.clientY)
+        clearTimeout(hoverTimer)
+        hoverTimer = setTimeout(() => updateHoverPreview(pt.x, pt.y), 40)
+        return
+      }
+      if (!painting || tool !== 'erase') return
+      const pt = viewToImage(e.clientX, e.clientY)
+      if (lastPt) eraseStroke(lastPt, pt)
+      else eraseAt(pt.x, pt.y)
+      lastPt = pt
+      scheduleProcess()
+    })
+
+    function endPointer(e) {
+      if (rectDragging) {
+        rectDragging = false
+        if (e && view.hasPointerCapture?.(e.pointerId)) view.releasePointerCapture(e.pointerId)
+        applyRectSelection()
+        return
+      }
+      if (!painting) return
+      painting = false
+      lastPt = null
+      invalidateProcCache()
+      if (e && view.hasPointerCapture?.(e.pointerId)) view.releasePointerCapture(e.pointerId)
+      setStatus('已涂抹消除', 'ok')
+    }
+
+    view.addEventListener('pointerup', endPointer)
+    view.addEventListener('pointercancel', endPointer)
+    view.addEventListener('pointerleave', (e) => {
+      brushCursor.classList.remove('visible')
+      if (painting || rectDragging) endPointer(e)
+    })
+
+    colorInput.addEventListener('input', () => setKey(hexToRgb(colorInput.value)))
+    document.querySelectorAll('.preset').forEach((btn) => btn.addEventListener('click', () => setKey(hexToRgb(btn.dataset.hex))))
+
+    function syncLabels() {
+      tolVal.textContent = tolerance.value
+      softVal.textContent = softness.value
+      spillVal.textContent = spill.value
+      brushVal.textContent = brushSize.value
+      hardnessVal.textContent = brushHardness.value
+      strengthVal.textContent = brushStrength.value
+      wandTolVal.textContent = tolPreset().label
+      document.querySelectorAll('[data-tol-preset]').forEach((btn) => {
+        const on = String(btn.dataset.tolPreset) === String(wandTol.value)
+        btn.className = on ? 'btn-select sm' : 'btn-ghost sm'
+      })
+    }
+
+    ;[tolerance, softness, spill].forEach((el) => el.addEventListener('input', () => {
+      syncLabels()
+      invalidateProcCache()
+      scheduleProcess()
+    }))
+    ;[brushSize, brushHardness, brushStrength].forEach((el) => el.addEventListener('input', () => {
+      syncLabels()
+      updateBrushCursorSize()
+    }))
+    wandTol.addEventListener('input', () => {
+      syncLabels()
+      if (lastSeed && tool === 'wand') updateHoverPreview(lastSeed.x, lastSeed.y)
+    })
+    document.querySelectorAll('[data-tol-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        wandTol.value = btn.dataset.tolPreset
+        syncLabels()
+        if (lastSeed && tool === 'wand') updateHoverPreview(lastSeed.x, lastSeed.y)
+      })
+    })
+    showOriginal.addEventListener('change', scheduleProcess)
+    document.querySelectorAll('#bgChips .bg-chip[data-bg]').forEach((btn) => btn.addEventListener('click', () => applyPreviewBg(btn.dataset.bg)))
+    previewBgColor.addEventListener('input', () => applyPreviewBg(previewBgColor.value))
+
+    btnUndo.addEventListener('click', undoMask)
+    btnUndo2.addEventListener('click', undoMask)
+    btnClearMask.addEventListener('click', clearMask)
+    btnSmartSubject.addEventListener('click', selectSubjectBBox)
+    btnInvertSel.addEventListener('click', invertSelection)
+    btnEraseSel.addEventListener('click', eraseSelection)
+    btnKeepSel.addEventListener('click', keepSelectionOnly)
+    btnClearSel.addEventListener('click', () => { clearSelection(true); setStatus('已取消选区') })
+
+    window.addEventListener('keydown', (e) => {
+      const tag = (e.target && e.target.tagName) || ''
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undoMask() }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
+        if (selectedOverlayId) { e.preventDefault(); duplicateSelectedOverlay() }
+      }
+      if (e.key === 'Enter') {
+        if (hasSelection && (tool === 'wand' || tool === 'rect')) { e.preventDefault(); keepSelectionOnly() }
+      }
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (selectedOverlayId) { e.preventDefault(); removeSelectedOverlay(); return }
+        if (hasSelection && (tool === 'wand' || tool === 'rect')) { e.preventDefault(); eraseSelection() }
+      }
+      if (e.key === 'e' || e.key === 'E') setTool('erase')
+      if (e.key === 'q' || e.key === 'Q') setTool('pick')
+      if (e.key === 'w' || e.key === 'W') setTool('wand')
+      if (e.key === 'r' || e.key === 'R') setTool('rect')
+      if (e.key === 'Escape') {
+        if (selectedOverlayId) selectOverlay(null)
+        clearSelection(true)
+      }
+      if (e.key === '[') { brushSize.value = String(Math.max(4, Number(brushSize.value) - 4)); syncLabels(); updateBrushCursorSize() }
+      if (e.key === ']') { brushSize.value = String(Math.min(160, Number(brushSize.value) + 4)); syncLabels(); updateBrushCursorSize() }
+      if (e.key === '=' || e.key === '+') {
+        if (source) { e.preventDefault(); zoomBy(ZOOM_STEP) }
+      }
+      if (e.key === '-' || e.key === '_') {
+        if (source) { e.preventDefault(); zoomBy(1 / ZOOM_STEP) }
+      }
+      if (e.key === '0' && !e.ctrlKey && !e.metaKey) {
+        if (source) { e.preventDefault(); setViewZoom(1) }
+      }
+    })
+
+    btnZoomIn.addEventListener('click', () => {
+      const r = stage.getBoundingClientRect()
+      zoomBy(ZOOM_STEP, r.left + r.width / 2, r.top + r.height / 2)
+    })
+    btnZoomOut.addEventListener('click', () => {
+      const r = stage.getBoundingClientRect()
+      zoomBy(1 / ZOOM_STEP, r.left + r.width / 2, r.top + r.height / 2)
+    })
+    btnZoomFit.addEventListener('click', () => setViewZoom(1))
+    stage.addEventListener('wheel', (e) => {
+      if (!source) return
+      if (!(e.ctrlKey || e.metaKey)) return
+      e.preventDefault()
+      const factor = e.deltaY > 0 ? (1 / ZOOM_STEP) : ZOOM_STEP
+      zoomBy(factor, e.clientX, e.clientY)
+    }, { passive: false })
+
+    btnReset.addEventListener('click', () => {
+      tolerance.value = 42
+      softness.value = 18
+      spill.value = 35
+      brushSize.value = 28
+      brushHardness.value = 55
+      brushStrength.value = 100
+      wandTol.value = 1
+      selExpand.value = 4
+      wandContiguous.checked = true
+      showOriginal.checked = false
+      setKey(hexToRgb('#00b140'))
+      resetMask()
+      syncLabels()
+      setStatus('已重置参数与涂抹')
+      scheduleProcess()
+    })
+
+    async function exportBlob() {
+      if (!source) return null
+      const wasOriginal = showOriginal.checked
+      showOriginal.checked = false
+      process()
+      showOriginal.checked = wasOriginal
+      if (wasOriginal) process()
+      if (overlays.length) {
+        const out = document.createElement('canvas')
+        out.width = work.width
+        out.height = work.height
+        const ctx = out.getContext('2d')
+        ctx.drawImage(work, 0, 0)
+        drawOverlaysOnto(ctx, out.width, out.height)
+        return new Promise((resolve) => out.toBlob((blob) => resolve(blob), 'image/png'))
+      }
+      return new Promise((resolve) => work.toBlob((blob) => resolve(blob), 'image/png'))
+    }
+
+    btnDownload.addEventListener('click', async () => {
+      const blob = await exportBlob()
+      if (!blob) return
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(blob)
+      a.download = `${baseName}-transparent.png`
+      a.click()
+      URL.revokeObjectURL(a.href)
+      setStatus('已开始下载透明 PNG', 'ok')
+    })
+
+    btnCopy.addEventListener('click', async () => {
+      try {
+        const blob = await exportBlob()
+        if (!blob) return
+        if (!navigator.clipboard || !window.ClipboardItem) {
+          setStatus('当前浏览器不支持复制图片，请改用下载', 'err')
+          return
+        }
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+        setStatus('已复制透明 PNG 到剪贴板', 'ok')
+      } catch {
+        setStatus('复制失败：请允许剪贴板权限，或改用下载', 'err')
+      }
+    })
+
+    window.addEventListener('resize', () => { if (source) scheduleProcess() })
+
+    setKey(key)
+    setTool('pick')
+    applyPreviewBg('checker')
+    syncLabels()
+    updateZoomLabel()
+    renderAssetGrid()
+  </script>
+</body>
+</html>

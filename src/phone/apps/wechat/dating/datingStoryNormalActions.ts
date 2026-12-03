@@ -149,6 +149,7 @@ export type DatingStoryNormalActions = {
   ) => Promise<void>
   persistPlotDimensionLengthTarget: (kind: PlotDimensionKind, chars: number) => void
   persistIfOutputFormat: (format: import('./types').PlotDimensionOutputFormat) => void
+  persistIfInjectOptions: (opts: import('./types').DatingIfInjectOptions) => void
   setPlotVersionIndex: (plotId: string, index: number) => void
   deletePlotItem: (plotId: string) => void
   saveEditedPlotBody: (

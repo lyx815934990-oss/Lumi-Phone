@@ -1,6 +1,6 @@
-import { motion } from 'framer-motion'
+import { ElasticCapsuleSwitch } from '../../../components/ElasticCapsuleSwitch'
 
-/** 胶囊滑动开关：开启黑轨白钮，关闭浅灰轨白钮 */
+/** 胶囊滑动开关：开启黑轨白钮，关闭浅灰轨白钮；弹性拉长动效 */
 export function PlatinumSwitch({
   checked,
   onChange,
@@ -15,36 +15,22 @@ export function PlatinumSwitch({
   'aria-label'?: string
 }) {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={ariaLabel}
+    <ElasticCapsuleSwitch
+      checked={checked}
+      onChange={onChange}
       disabled={disabled}
-      className={`relative inline-flex h-7 w-12 shrink-0 rounded-full outline-none transition-colors ${
-        disabled ? 'cursor-not-allowed opacity-40' : ''
-      } ${className ?? ''}`}
-      onClick={(e) => {
-        e.stopPropagation()
-        if (disabled) return
-        onChange(!checked)
-      }}
-    >
-      <motion.span
-        className="pointer-events-none absolute inset-0 rounded-full"
-        initial={false}
-        animate={{
-          backgroundColor: checked ? '#000000' : '#e5e5e5',
-          boxShadow: checked ? 'inset 0 1px 1px rgba(255,255,255,0.12)' : 'none',
-        }}
-        transition={{ type: 'spring', damping: 28, stiffness: 420 }}
-      />
-      <motion.span
-        className="pointer-events-none absolute top-0.5 z-[1] h-6 w-6 rounded-full bg-white shadow-md ring-1 ring-black/5"
-        initial={false}
-        animate={{ left: checked ? 'calc(100% - 1.5rem - 2px)' : '2px' }}
-        transition={{ type: 'spring', damping: 30, stiffness: 400 }}
-      />
-    </button>
+      aria-label={ariaLabel}
+      className={className}
+      width={48}
+      height={28}
+      thumbSize={24}
+      thumbInset={2}
+      onColor="#000000"
+      offColor="#e5e5e5"
+      thumbClassName="shadow-md ring-1 ring-black/5"
+      trackStyle={
+        checked ? { boxShadow: 'inset 0 1px 1px rgba(255,255,255,0.12)' } : undefined
+      }
+    />
   )
 }

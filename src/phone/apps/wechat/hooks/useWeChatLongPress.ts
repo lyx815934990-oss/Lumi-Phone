@@ -102,9 +102,10 @@ export function useLongPress({
         if (!pressingRef.current || firedRef.current) return
         firedRef.current = true
         clearDomSelection()
+        // 轻触感震动（短脉冲，避免「重震」）
         if ('vibrate' in navigator && typeof navigator.vibrate === 'function') {
           try {
-            navigator.vibrate([50])
+            navigator.vibrate(12)
           } catch {
             /* ignore unsupported environments */
           }

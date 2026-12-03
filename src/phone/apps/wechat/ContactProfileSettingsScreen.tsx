@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 
 import { useCustomization } from '../../CustomizationContext'
+import { ElasticCapsuleSwitch } from '../../components/ElasticCapsuleSwitch'
 import { Pressable } from '../../components/Pressable'
 import { personaDb } from './newFriendsPersona/idb'
 import type { Character } from './newFriendsPersona/types'
@@ -348,19 +349,13 @@ function SettingCardSwitch({
   return (
     <div className="flex items-center rounded-[12px] bg-white px-4 py-[14px]">
       <span className="flex-1 text-[17px] text-black">{label}</span>
-      <Pressable
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        onClick={() => onChange(!checked)}
-        className={`relative h-8 w-[52px] rounded-full p-1 transition-colors ${
-          checked ? 'bg-black' : 'bg-[#cccccc]'
-        }`}
-      >
-        <span
-          className={`block h-6 w-6 rounded-full bg-white transition-transform ${checked ? 'translate-x-5' : 'translate-x-0'}`}
-        />
-      </Pressable>
+      <ElasticCapsuleSwitch
+        checked={checked}
+        onChange={onChange}
+        aria-label={label}
+        onColor="#000000"
+        offColor="#cccccc"
+      />
     </div>
   )
 }

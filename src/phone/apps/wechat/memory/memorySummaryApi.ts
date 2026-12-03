@@ -23,18 +23,19 @@ export function resolveSummaryApiCredentials(
 
 /**
  * 合并聊天主配置与记忆设置，得到自动总结实际使用的 ApiConfig。
- * 专用接口开启时 url/key 走专用项；modelId 优先 memorySummaryModelId，否则回落聊天主模型。
+ * 专用接口开启时：只用专用 url/key，且必须单独选 `memorySummaryModelId`（禁止悄悄回落聊天主模型）。
+ * 沿用主接口时：优先线上总结模型，未选再回落聊天主模型。
  */
 export function resolveAutoSummaryApiConfigFromSettings(
   settings: MemorySettingsRow,
   chatFallback: ApiConfig | null | undefined,
 ): ApiConfig | null {
+  const useDedicated = settings.memorySummaryUseDedicatedApi === true
   const cred = resolveSummaryApiCredentials(settings, chatFallback)
   if (!cred) return null
+  const dedicatedModel = settings.memorySummaryModelId?.trim() || ''
   const modelId = (
-    settings.memorySummaryModelId?.trim() ||
-    chatFallback?.modelId?.trim() ||
-    ''
+    useDedicated ? dedicatedModel : dedicatedModel || chatFallback?.modelId?.trim() || ''
   ).trim()
   if (!modelId) return null
   return {
@@ -42,6 +43,7 @@ export function resolveAutoSummaryApiConfigFromSettings(
     apiKey: cred.apiKey,
     modelId,
     modelList: chatFallback?.modelList ?? [],
+    streamEnabled: false,
   }
 }
 

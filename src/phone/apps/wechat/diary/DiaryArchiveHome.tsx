@@ -10,30 +10,14 @@ import type { CharacterDiaryBook } from './diaryTypes'
 import { DIARY_AUTO_INTERVAL_PRESETS } from './diaryTypes'
 import { isDiaryWritingChinese, normalizeDiaryOutputLanguage } from './diaryLanguage'
 import { useDiaryStore } from './useDiaryStore'
+import { WxSwitch } from '../../../components/WxSwitch'
 
 type DiaryArchiveHomeProps = {
   contacts: MockContact[]
   onOpenPreview: (charId: string, displayName: string, avatarUrl?: string) => void
 }
 
-function WxSwitch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      onClick={onToggle}
-      className="relative h-8 w-[52px] shrink-0 self-center rounded-full transition-colors duration-200"
-      style={{ backgroundColor: on ? '#111827' : '#cccccc' }}
-    >
-      <span
-        className="absolute top-1 h-6 w-6 rounded-full bg-white shadow-sm transition-[left] duration-200 ease-out"
-        style={{ left: on ? 26 : 4 }}
-        aria-hidden
-      />
-    </button>
-  )
-}
+
 
 function DiarySettingsSheet({
   open,

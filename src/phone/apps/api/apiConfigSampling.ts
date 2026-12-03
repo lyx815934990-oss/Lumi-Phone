@@ -45,6 +45,11 @@ export type ChatSamplingOptions = {
   frequency_penalty?: number
   presence_penalty?: number
   stream?: boolean
+  /**
+   * SSE 累计回调（仅 stream 时；不影响请求体）。
+   * content = 可见正文累计；reasoning = reasoning_content 累计。
+   */
+  onStreamAccum?: (accum: { content: string; reasoning: string }) => void
 }
 
 /**

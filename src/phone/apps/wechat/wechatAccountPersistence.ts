@@ -98,26 +98,37 @@ export async function attachOrphanCharactersByContactOwnership(bundle: WechatAcc
   return personaDb.attachOrphanCharactersByContactOwnership(bundle)
 }
 
-/** 归档导入或名册空白时：对齐人设归属并跑全局微信号兼容迁移 */
+/**
+ * 归档导入后：只补人设归属 + 会话键马甲隔离 + 时间戳/分裂桶修复。
+ * 不要跑「同微信号 → canonical 别名 + 通讯录 characterId 改写」。
+ * 并修复：字符串时间戳被当成 Date.now() 后，剧情时钟更大的旧气泡反而变成「最新一条」。
+ */
 export async function reconcileWeChatCharacterOwnershipAfterArchiveImport(): Promise<{
   charactersRepaired: number
 }> {
   const bundle = await loadAccountsBundle()
   if (!bundle?.accounts.length) return { charactersRepaired: 0 }
   const charactersRepaired = await personaDb.attachOrphanCharactersByContactOwnership(bundle)
-  const { runLegacyGlobalCharacterCompatibilityMigration } = await import('./wechatGlobalCharacterRegistry')
-  const migratedBundle = await runLegacyGlobalCharacterCompatibilityMigration(bundle)
-  const active =
-    findAccountById(migratedBundle ?? bundle, (migratedBundle ?? bundle).currentAccountId) ??
-    (migratedBundle ?? bundle).accounts[0]
+
+  try {
+    await personaDb.repairChatMessageTimestampTypes()
+  } catch {
+    /* 时间戳修复失败不阻断 */
+  }
+
+  const active = findAccountById(bundle, bundle.currentAccountId) ?? bundle.accounts[0]
   if (active) {
     const sessionId = resolveAccountSessionIdentityId(active)
     await migrateAllLegacyWeChatConversationsToAccountScope({
       wechatAccountId: active.accountId,
       appSessionPlayerIdentityId: sessionId,
     })
-    const { repairSplitPrivateChatHistoriesForWechatAccount } = await import('./wechatAccountPrivateChatStorage')
+    const {
+      repairSplitPrivateChatHistoriesForWechatAccount,
+      forceConsolidatePrivateChatsAfterArchiveImport,
+    } = await import('./wechatAccountPrivateChatStorage')
     await repairSplitPrivateChatHistoriesForWechatAccount(active.accountId)
+    await forceConsolidatePrivateChatsAfterArchiveImport(active.accountId)
   }
   return { charactersRepaired }
 }

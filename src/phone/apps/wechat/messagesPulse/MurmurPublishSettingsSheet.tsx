@@ -1,6 +1,7 @@
 import { ChevronDown } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { ElasticCapsuleSwitch } from '../../../components/ElasticCapsuleSwitch'
 import { Pressable } from '../../../components/Pressable'
 import { resolveCharacterAvatarUrl } from '../../../utils/characterAvatarUrl'
 import { personaDb } from '../newFriendsPersona/idb'
@@ -45,23 +46,17 @@ function Switch({
   onToggle: () => void
 }) {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
+    <ElasticCapsuleSwitch
+      checked={on}
+      onToggle={onToggle}
       disabled={disabled}
-      onClick={onToggle}
-      className="relative h-[28px] w-[48px] shrink-0 rounded-full transition-colors"
-      style={{
-        background: on ? LUMI_SHELL.ink : 'rgba(16,16,18,0.12)',
-        opacity: disabled ? 0.45 : 1,
-      }}
-    >
-      <span
-        className="absolute top-[3px] h-[22px] w-[22px] rounded-full bg-white shadow-sm transition-transform"
-        style={{ left: on ? 23 : 3 }}
-      />
-    </button>
+      width={48}
+      height={28}
+      thumbSize={22}
+      thumbInset={3}
+      onColor={LUMI_SHELL.ink}
+      offColor="rgba(16,16,18,0.12)"
+    />
   )
 }
 

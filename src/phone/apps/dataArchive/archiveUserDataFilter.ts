@@ -133,6 +133,63 @@ export function shouldExportPhoneKvKey(key: string, value: unknown): boolean {
   return true
 }
 
+/**
+ * 超大旧档「精简转换」：丢掉字体 / 剧情配图 / 相册图 / 语音侧存等重媒体，保留聊天与人设。
+ * 与 scripts/convert-lumi-json-to-v3-zip.mjs --slim 对齐。
+ */
+export const SLIM_CONVERT_PHONE_KV_PREFIXES = [
+  'wechat-dating-plot-font-',
+  'wechat-bubble-side-font-',
+  'phone-global-font-',
+  'wechat-dating-plot-img-',
+  'wechat-album-image-',
+  'wechat-user-moment-image-',
+  'wechat-favorite-voice-audio-',
+  'wechat-shared-record-voice-audio-',
+  'wechat-avatar-chrome-',
+  'listen-together-',
+  'wechat-local-embedding-model-cache-',
+  'wechat-dating-vn-line-voice-cache-',
+  'wechat-dating-vn-line-tts-req-',
+  'wx-pv-anchor-grp:',
+  'wx-grp-anchor-pv:',
+  'wechat-dm-bullets-v1',
+] as const
+
+export function shouldSlimDropPhoneKvKey(key: string): boolean {
+  if (!key) return false
+  if (isRedundantPhoneKvCacheKey(key)) return true
+  return SLIM_CONVERT_PHONE_KV_PREFIXES.some((p) => key.startsWith(p))
+}
+
+/** 精简转换时顺带丢掉误塞进 localStorage 的巨型媒体键 */
+export function shouldSlimDropLocalStorageKey(key: string): boolean {
+  if (!key) return false
+  if (key === 'wechat-dating-archives-v1') return false
+  return SLIM_CONVERT_PHONE_KV_PREFIXES.some((p) => key.startsWith(p))
+}
+
+/** 精简过滤 IDB store 行；返回过滤后数组与丢弃条数 */
+export function slimFilterIdbStoreRows(
+  storeName: string,
+  rows: unknown[],
+): { rows: unknown[]; dropped: number } {
+  if (!Array.isArray(rows) || rows.length === 0) return { rows, dropped: 0 }
+  if (storeName !== 'phoneKv') return { rows, dropped: 0 }
+  const next: unknown[] = []
+  let dropped = 0
+  for (const row of rows) {
+    const r = asRow(row)
+    const key = r && typeof r.key === 'string' ? r.key : ''
+    if (key && shouldSlimDropPhoneKvKey(key)) {
+      dropped += 1
+      continue
+    }
+    next.push(row)
+  }
+  return { rows: next, dropped }
+}
+
 type IdbRow = Record<string, unknown>
 
 function asRow(raw: unknown): IdbRow | null {

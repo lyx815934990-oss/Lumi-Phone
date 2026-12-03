@@ -68,8 +68,8 @@ const LABEL: Record<DatingPlayerControlTagId, string> = {
   danmaku: '弹幕',
   cot: '思维链',
   'direct-out': '直出',
-  sse: 'SSE流式',
-  'no-sse': '整包返回',
+  sse: '流式',
+  'no-sse': '整包',
 }
 
 export function buildDatingPlayerControlTags(
@@ -104,8 +104,9 @@ export function buildDatingPlayerControlTags(
     if (src.thinkingChainEnabled === false) push('direct-out')
     else push('cot')
   }
-  if (src.plotSseEnabled === false) push('no-sse')
-  else push('sse')
+  // 跟 API「流式输出」：开=流式请求+边出边显，关=整包请求+整包显示
+  if (src.plotSseEnabled) push('sse')
+  else push('no-sse')
 
   return tags
 }

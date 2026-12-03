@@ -17,6 +17,7 @@ import {
 } from '../../worldbook/loreArchiveBuiltinPresets'
 import { LoreArchiveTagPill } from './LoreArchiveTagManager'
 import { SCENE_BADGE_LABEL, sceneBadges } from './loreArchiveScene'
+import { ElasticCapsuleSwitch } from '../../components/ElasticCapsuleSwitch'
 import {
   LA,
   LA_FONT_EN,
@@ -76,35 +77,28 @@ function AmberToggle({
 }) {
   const [pulse, setPulse] = useState(false)
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={enabled}
-      aria-label={label}
-      onClick={(e) => {
-        e.preventDefault()
-        e.stopPropagation()
-        onToggle()
-        if (!enabled) {
-          setPulse(true)
-          window.setTimeout(() => setPulse(false), 400)
-        }
-      }}
-      className="relative h-7 w-[46px] shrink-0 rounded-full"
-      style={{
-        background: enabled ? LA.amber : LA.hairline,
-        transition: 'background 150ms ease',
-        boxShadow: pulse ? `0 0 0 6px ${LA.amberSoft}` : 'none',
-      }}
+    <span
+      className="inline-flex rounded-full"
+      style={{ boxShadow: pulse ? `0 0 0 6px ${LA.amberSoft}` : 'none' }}
     >
-      <span
-        className="absolute top-0.5 h-6 w-6 rounded-full bg-white shadow-sm"
-        style={{
-          left: enabled ? 'calc(100% - 1.5rem - 2px)' : '2px',
-          transition: 'left 150ms ease',
+      <ElasticCapsuleSwitch
+        checked={enabled}
+        aria-label={label}
+        onToggle={() => {
+          onToggle()
+          if (!enabled) {
+            setPulse(true)
+            window.setTimeout(() => setPulse(false), 400)
+          }
         }}
+        width={46}
+        height={28}
+        thumbSize={24}
+        thumbInset={2}
+        onColor={LA.amber}
+        offColor={LA.hairline}
       />
-    </button>
+    </span>
   )
 }
 

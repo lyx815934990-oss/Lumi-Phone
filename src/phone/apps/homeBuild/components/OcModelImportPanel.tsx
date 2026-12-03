@@ -1,5 +1,6 @@
 import { Hand, Trash2, Upload } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { ElasticCapsuleSwitch } from '../../../components/ElasticCapsuleSwitch'
 import { HOME_AVATAR_CLIPS, HOME_AVATAR_WALK_CLIPS } from '../avatarAnimations'
 import { rigKindLabel } from '../avatarMeshAnalyze'
 import {
@@ -130,15 +131,17 @@ export function OcModelImportPanel({
         <p className="text-[12px] font-medium text-[var(--hb-ink)]">OC 3D 模型</p>
         <label className="flex items-center gap-2 text-[11px] text-[var(--hb-mist)]">
           3D 动作
-          <button
-            type="button"
-            role="switch"
-            aria-checked={avatar3dEnabled}
-            className={`hb-walk-switch ${avatar3dEnabled ? 'is-on' : ''}`}
-            onClick={() => onAvatar3dChange(!avatar3dEnabled)}
-          >
-            <span className="hb-walk-switch-knob" />
-          </button>
+          <ElasticCapsuleSwitch
+            checked={avatar3dEnabled}
+            onChange={onAvatar3dChange}
+            aria-label="3D 动作"
+            width={34}
+            height={20}
+            thumbSize={16}
+            thumbInset={2}
+            onColor="rgba(56, 140, 210, 0.85)"
+            offColor="rgba(255, 255, 255, 0.18)"
+          />
         </label>
       </div>
 

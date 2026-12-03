@@ -14,6 +14,13 @@ import {
   TALKMAKER_OTHER_BUBBLE,
   TALKMAKER_SELF_BUBBLE,
 } from './wechatBubbleTalkmakerUi'
+import {
+  LINE_BRAND_GREEN,
+  LINE_OTHER_BUBBLE,
+  LINE_SELF_BUBBLE,
+  LineBubbleTail,
+  lineBubbleCornerRadius,
+} from './wechatBubbleLineUi'
 
 export type MessengerBubbleStyle =
   | 'lumi'
@@ -21,13 +28,19 @@ export type MessengerBubbleStyle =
   | 'imessage'
   | 'telegram'
   | 'talkmaker'
+  | 'line'
   /** 纯 CSS 皮肤：仅结构壳，视觉由 scopedCss 控制 */
   | 'css'
 
 export function isAltMessengerBubbleStyle(
   style: MessengerBubbleStyle,
-): style is 'imessage' | 'telegram' | 'talkmaker' {
-  return style === 'imessage' || style === 'telegram' || style === 'talkmaker'
+): style is 'imessage' | 'telegram' | 'talkmaker' | 'line' {
+  return (
+    style === 'imessage' ||
+    style === 'telegram' ||
+    style === 'talkmaker' ||
+    style === 'line'
+  )
 }
 
 /**
@@ -45,7 +58,8 @@ export function resolveMessengerBubbleStyle(
     explicit === 'wechat' ||
     explicit === 'imessage' ||
     explicit === 'telegram' ||
-    explicit === 'talkmaker'
+    explicit === 'talkmaker' ||
+    explicit === 'line'
   ) {
     return explicit
   }
@@ -53,6 +67,26 @@ export function resolveMessengerBubbleStyle(
   if (tail === 'imessage') return 'imessage'
   if (tail === 'telegram') return 'telegram'
   if (tail === 'talkmaker') return 'talkmaker'
+  if (tail === 'line') return 'line'
+  if (
+    tail === 'magazine' ||
+    tail === 'pixel' ||
+    tail === 'receipt' ||
+    tail === 'seoul' ||
+    tail === 'otome' ||
+    tail === 'vapor' ||
+    tail === 'nokia-lcd' ||
+    tail === 'win-xp' ||
+    tail === 'qq-2008' ||
+    tail === 'y2k-jelly' ||
+    tail === 'pop-comic' ||
+    tail === 'dessert-menu' ||
+    tail === 'summer-pool' ||
+    tail === 'morandi-fog' ||
+    tail === 'sakura-story' ||
+    tail === 'discord'
+  )
+    return 'lumi'
   if (tail === 'wechat') return 'wechat'
   return 'lumi'
 }
@@ -403,6 +437,133 @@ export function TalkmakerPayCard({
   )
 }
 
+/** LINE · LINE Pay 转账卡片 */
+export function LinePayCard({
+  amountYuan,
+  remark,
+  status,
+  onAction,
+}: {
+  amountYuan: number | null | undefined
+  remark?: string
+  status: 'pending' | 'accepted' | 'returned'
+  onAction?: () => void
+}) {
+  const btnLabel =
+    status === 'pending' ? '受け取る' : status === 'accepted' ? '受取済み' : '返金済み'
+  return (
+    <div className="flex w-64 max-w-full flex-col overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
+      <div className="flex flex-col p-4" style={{ backgroundColor: LINE_BRAND_GREEN }}>
+        <span className="text-[12px] font-semibold text-white/90">LINE Pay</span>
+        <span className="mt-2 text-[20px] font-bold text-white tabular-nums">
+          {formatMessengerMoney(amountYuan)}
+        </span>
+        {remark?.trim() ? (
+          <span className="mt-1 text-[12px] text-white/85">{remark.trim()}</span>
+        ) : null}
+      </div>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation()
+          onAction?.()
+        }}
+        className="bg-white p-3 text-center text-[13px] font-medium text-gray-700 transition-colors hover:bg-gray-50"
+      >
+        {btnLabel}
+      </button>
+    </div>
+  )
+}
+
+/** LINE 气泡内引用：小头像 + 粗体昵称 + 原文，底部分割线 */
+export function LineInlineReplyBlock({
+  senderName,
+  content,
+  senderAvatarUrl,
+  onClick,
+}: {
+  senderName: string
+  content: string
+  senderAvatarUrl?: string
+  onClick?: () => void
+}) {
+  const avatar = senderAvatarUrl?.trim()
+  const inner = (
+    <div className="mb-1.5 w-full min-w-[148px] border-b border-black/[0.1] pb-1.5">
+      <div className="flex items-start gap-1.5">
+        {avatar ? (
+          <img
+            src={avatar}
+            alt=""
+            className="mt-0.5 h-5 w-5 shrink-0 rounded-full object-cover"
+            draggable={false}
+            aria-hidden
+          />
+        ) : (
+          <span className="mt-0.5 h-5 w-5 shrink-0 rounded-full bg-black/[0.08]" aria-hidden />
+        )}
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[13px] font-bold leading-tight text-[#111111]">
+            {senderName || '未知'}
+          </div>
+          <div className="mt-0.5 line-clamp-2 break-words text-[13px] leading-snug text-[#111111]">
+            {content || '…'}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+  if (onClick) {
+    return (
+      <button type="button" onClick={onClick} className="block w-full max-w-full text-left">
+        {inner}
+      </button>
+    )
+  }
+  return inner
+}
+
+export function LineVoiceBubbleFace({
+  isSelf: _isSelf,
+  duration,
+  isPlaying,
+}: {
+  isSelf: boolean
+  duration: number
+  isPlaying: boolean
+}) {
+  const bars = buildStaticWaveHeights(duration || 1, 5)
+  const ink = '#374151'
+  const barA = 'bg-gray-500'
+  const barB = 'bg-gray-700'
+  return (
+    <div className="flex min-w-[150px] items-center gap-3">
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center" style={{ color: ink }} aria-hidden>
+        <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
+          {isPlaying ? (
+            <path d="M6 5h4v14H6V5zm8 0h4v14h-4V5z" />
+          ) : (
+            <path d="M8 5v14l11-7z" />
+          )}
+        </svg>
+      </span>
+      <div className="flex items-center gap-[2px]">
+        {bars.map((h, idx) => (
+          <span
+            key={idx}
+            className={`w-[3px] rounded-full ${idx % 2 === 0 ? barA : barB}`}
+            style={{ height: h }}
+          />
+        ))}
+      </div>
+      <span className="shrink-0 text-xs" style={{ color: ink }}>
+        <PhoneMixedLatinNumText text={`${Math.max(1, Math.round(duration))}"`} />
+      </span>
+    </div>
+  )
+}
+
 export function MessengerVoiceBubbleShell({
   isSelf,
   messengerStyle,
@@ -416,13 +577,18 @@ export function MessengerVoiceBubbleShell({
   embedded = false,
 }: {
   isSelf: boolean
-  messengerStyle: 'imessage' | 'telegram' | 'talkmaker'
+  messengerStyle: 'imessage' | 'telegram' | 'talkmaker' | 'line'
   bubble: WeChatBubbleTheme
   showTail: boolean
   bubbleTailMaskColor: string
   children: ReactNode
   className?: string
-  replyPreview?: { senderName: string; content: string; onClick?: () => void }
+  replyPreview?: {
+    senderName: string
+    content: string
+    senderAvatarUrl?: string
+    onClick?: () => void
+  }
   transcriptExpanded?: boolean
   /** Parent already applies max-width / side margin (e.g. voice transcript stack). */
   embedded?: boolean
@@ -432,19 +598,39 @@ export function MessengerVoiceBubbleShell({
   const imessageText = isSelf ? '#ffffff' : '#111827'
   const telegramBg = isSelf ? bubble.selfBubbleBg : bubble.otherBubbleBg
   const talkmakerBg = isSelf ? TALKMAKER_SELF_BUBBLE : TALKMAKER_OTHER_BUBBLE
+  const lineBg = isSelf ? LINE_SELF_BUBBLE : LINE_OTHER_BUBBLE
   const bg =
-    messengerStyle === 'imessage' ? imessageBg : messengerStyle === 'talkmaker' ? talkmakerBg : telegramBg
+    messengerStyle === 'imessage'
+      ? imessageBg
+      : messengerStyle === 'talkmaker'
+        ? talkmakerBg
+        : messengerStyle === 'line'
+          ? lineBg
+          : telegramBg
+  const textColor =
+    messengerStyle === 'imessage'
+      ? imessageText
+      : '#000000'
   const tailCorner = `${Math.min(radiusPx, 5)}px`
   const r = `${radiusPx}px`
   let radius =
     messengerStyle === 'imessage'
       ? imessageBubbleCornerRadius(isSelf, radiusPx, showTail)
-      : messengerStyle === 'telegram' || messengerStyle === 'talkmaker'
-        ? telegramBubbleCornerRadius(isSelf, radiusPx, showTail)
-        : `${radiusPx}px`
+      : messengerStyle === 'line'
+        ? lineBubbleCornerRadius(isSelf, radiusPx, showTail)
+        : messengerStyle === 'telegram' || messengerStyle === 'talkmaker'
+          ? telegramBubbleCornerRadius(isSelf, radiusPx, showTail)
+          : `${radiusPx}px`
   if (transcriptExpanded) {
     if (messengerStyle === 'imessage') {
       radius = `${r} ${r} 0 0`
+    } else if (messengerStyle === 'line') {
+      // 展开时底边直角；顶外侧仍跟尾巴压角
+      radius = showTail
+        ? isSelf
+          ? `${r} 2px 0 0`
+          : `2px ${r} 0 0`
+        : `${r} ${r} 0 0`
     } else if (isSelf) {
       radius = showTail ? `${r} ${r} ${tailCorner} 0` : `${r} ${r} 0 0`
     } else {
@@ -465,11 +651,14 @@ export function MessengerVoiceBubbleShell({
         className={`relative z-[2] overflow-visible px-3 py-2 ${className}`}
         style={{
           backgroundColor: bg,
-          color: messengerStyle === 'imessage' ? imessageText : '#000000',
+          color: textColor,
           borderRadius: radius,
           boxShadow: messengerStyle === 'telegram' ? '0 1px 2px rgba(0, 0, 0, 0.15)' : undefined,
         }}
       >
+        {messengerStyle === 'line' && showTail ? (
+          <LineBubbleTail isSelf={isSelf} bubbleColor={bg} />
+        ) : null}
         {messengerStyle === 'imessage' && showTail ? (
           <ImessageBubbleTail isSelf={isSelf} bubbleColor={bg} />
         ) : null}
@@ -485,6 +674,14 @@ export function MessengerVoiceBubbleShell({
           <TalkmakerInlineReplyBlock
             senderName={replyPreview.senderName}
             content={replyPreview.content}
+            onClick={replyPreview.onClick}
+          />
+        ) : null}
+        {replyPreview && messengerStyle === 'line' ? (
+          <LineInlineReplyBlock
+            senderName={replyPreview.senderName}
+            content={replyPreview.content}
+            senderAvatarUrl={replyPreview.senderAvatarUrl}
             onClick={replyPreview.onClick}
           />
         ) : null}
@@ -794,6 +991,52 @@ export function TalkmakerLocationCard({
           <span className="mt-1 flex items-center gap-1 text-[12px] font-medium text-[#3390EC]">
             {showNearBadge ? (
               <span className="rounded bg-blue-50 px-1 text-[10px]">NEAR</span>
+            ) : null}
+            <PhoneMixedLatinNumText text={distanceLabel} />
+          </span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** LINE · 位置卡片 */
+export function LineLocationCard({
+  data,
+  isSelf,
+  showTail = false,
+}: {
+  data: WeChatLocationPayload
+  isSelf: boolean
+  showTail?: boolean
+}) {
+  const name = data.name.trim() || '位置'
+  const { showNearBadge, label: distanceLabel } = formatLocationDistanceTalkmaker(data)
+  const mapSrc = resolveLocationMapSrc(data)
+  const bg = LINE_OTHER_BUBBLE
+  const radiusPx = 18
+  const shellRadius = lineBubbleCornerRadius(isSelf, radiusPx, showTail)
+
+  return (
+    <div className={`relative w-64 max-w-full overflow-visible ${isSelf ? 'mr-3' : 'ml-3'}`}>
+      <div
+        className="relative z-[2] flex w-full flex-col overflow-visible border border-gray-100 bg-white shadow-sm"
+        style={{ borderRadius: shellRadius }}
+      >
+        {showTail ? <LineBubbleTail isSelf={isSelf} bubbleColor={bg} /> : null}
+        <div className="relative h-32 w-full overflow-hidden bg-gray-200">
+          <img src={mapSrc} alt="" className="size-full object-cover" draggable={false} />
+          <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-2xl" aria-hidden>
+            📍
+          </span>
+        </div>
+        <div className="relative z-10 flex flex-col bg-white p-3">
+          <span className="truncate text-[14px] font-semibold text-black">{name}</span>
+          <span className="mt-1 flex items-center gap-1 text-[12px] font-medium" style={{ color: LINE_BRAND_GREEN }}>
+            {showNearBadge ? (
+              <span className="rounded px-1 text-[10px]" style={{ background: 'rgba(6,199,85,0.12)' }}>
+                NEAR
+              </span>
             ) : null}
             <PhoneMixedLatinNumText text={distanceLabel} />
           </span>

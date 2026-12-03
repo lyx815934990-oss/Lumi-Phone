@@ -1021,18 +1021,14 @@ function parseOpenAiChoiceMessage(data: unknown): string {
   )
 }
 
-/** fetch 后与 `resp.json()` 等价，但在非 JSON 时给出可操作提示（多为流式/HTML/网关错误页） */
-async function readFetchJsonBody(resp: Response): Promise<{ data: unknown; traceId?: string }> {
-  const raw = await resp.text()
-  const text = raw.trim()
-  if (!text) {
-    throw new Error(`网关返回空响应体（HTTP ${resp.status}），无法解析。`)
-  }
+/** 尝试把已收到的文本解析成 chat completion JSON（含半截抢救） */
+function tryParseChatCompletionJsonText(raw: string): { data: unknown; traceId?: string } | null {
+  const text = String(raw ?? '').trim()
+  if (!text) return null
   const { jsonText, traceId } = stripGatewayTrailingMeta(text)
   try {
     return { data: JSON.parse(jsonText) as unknown, traceId }
   } catch {
-    // 部分错误体会在 JSON 后夹杂纯文本；再尝试截到最后一个 }
     const lastBrace = jsonText.lastIndexOf('}')
     if (lastBrace > 0) {
       try {
@@ -1041,10 +1037,87 @@ async function readFetchJsonBody(resp: Response): Promise<{ data: unknown; trace
         /* fall through */
       }
     }
+  }
+  return null
+}
+
+function chatCompletionJsonHasAssistantText(data: unknown): boolean {
+  const root = data && typeof data === 'object' ? (data as Record<string, unknown>) : null
+  const choices = root && Array.isArray(root.choices) ? root.choices : []
+  for (const ch of choices) {
+    const choice = ch && typeof ch === 'object' ? (ch as Record<string, unknown>) : null
+    const message =
+      choice?.message && typeof choice.message === 'object'
+        ? (choice.message as Record<string, unknown>)
+        : null
+    const content = typeof message?.content === 'string' ? message.content.trim() : ''
+    const reasoning =
+      typeof message?.reasoning_content === 'string' ? message.reasoning_content.trim() : ''
+    if (content || reasoning) return true
+  }
+  return false
+}
+
+/**
+ * 读非流式响应体：逐段缓冲，避免 `resp.text()` 在对端已出完整 JSON、下载中途断线时整段作废。
+ * 客户端不主动掐断；仅在浏览器/中转断开后尽量抢救已收到字节。
+ */
+async function readFetchJsonBody(resp: Response): Promise<{ data: unknown; traceId?: string }> {
+  const RAW_CAP = 12_000_000
+  let raw = ''
+
+  const finishOrThrow = (source: string, err?: unknown): { data: unknown; traceId?: string } => {
+    const parsed = tryParseChatCompletionJsonText(raw)
+    if (parsed && chatCompletionJsonHasAssistantText(parsed.data)) {
+      if (err) {
+        lastOpenAiChatStreamWasPartial = true
+        console.warn(`[chat] 非流式响应体中断，已抢救到正文（${source}）`, err)
+      }
+      return parsed
+    }
+    if (parsed) return parsed
+    const text = raw.trim()
+    if (!text) {
+      throw err instanceof Error
+        ? err
+        : new Error(`网关返回空响应体（HTTP ${resp.status}），无法解析。`)
+    }
     const head = text.slice(0, 240).replace(/\s+/g, ' ')
     throw new Error(
       `网关返回非合法 JSON（HTTP ${resp.status}）。常见原因：API 地址指向了 **SSE 流式** endpoint、反代返回 HTML/纯文本、或线路错误。响应开头：${head}${text.length > 240 ? '…' : ''}`,
     )
+  }
+
+  // 无 body 流：退回一次性 text（仍可能整段失败）
+  if (!resp.body) {
+    try {
+      raw = await resp.text()
+    } catch (e) {
+      if (isChatFetchAbortError(e)) throw e
+      throw e instanceof Error ? e : new Error(String(e))
+    }
+    return finishOrThrow('text')
+  }
+
+  const reader = resp.body.getReader()
+  const decoder = new TextDecoder()
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (value?.byteLength) {
+        raw += decoder.decode(value, { stream: true })
+        if (raw.length > RAW_CAP) {
+          throw new Error('网关返回的非流式 JSON 过大，无法解析。')
+        }
+      }
+    }
+    raw += decoder.decode()
+    return finishOrThrow('complete')
+  } catch (e) {
+    if (isChatFetchAbortError(e)) throw e
+    // 下载中途断开：若已缓冲到可解析正文则落库，避免对端已计费却整段作废
+    return finishOrThrow('partial', e)
   }
 }
 
@@ -1220,6 +1293,7 @@ function parseOpenAiChatCompletionSseText(textRaw: string, httpStatus: number): 
 async function readOpenAiChatCompletionBody(
   resp: Response,
   stream: boolean,
+  onStreamAccum?: (accum: { content: string; reasoning: string }) => void,
 ): Promise<{ data: unknown; traceId?: string }> {
   if (!stream) return readFetchJsonBody(resp)
 
@@ -1257,10 +1331,16 @@ async function readOpenAiChatCompletionBody(
   let mode: 'unknown' | 'sse' | 'json' = 'unknown'
   const JSON_RAW_CAP = 8_000_000
 
+  const notifyAccum = () => {
+    if (!onStreamAccum) return
+    onStreamAccum({ content: accum.content, reasoning: accum.reasoning })
+  }
+
   const seedSseBuffer = (seed: string) => {
     rawBuf = ''
     lineBuf.value = ''
     if (seed) feedOpenAiSseTextChunk(accum, lineBuf, seed)
+    notifyAccum()
   }
 
   try {
@@ -1288,7 +1368,9 @@ async function readOpenAiChatCompletionBody(
       }
 
       if (mode === 'sse') {
+        const before = accum.content.length + accum.reasoning.length
         feedOpenAiSseTextChunk(accum, lineBuf, chunk)
+        if (accum.content.length + accum.reasoning.length !== before) notifyAccum()
         continue
       }
 
@@ -1302,6 +1384,7 @@ async function readOpenAiChatCompletionBody(
     if (mode === 'sse') {
       if (tail) feedOpenAiSseTextChunk(accum, lineBuf, tail)
       flushOpenAiSseLineBuf(accum, lineBuf)
+      notifyAccum()
       if (!openAiSseAccumHasText(accum)) {
         throw new Error(`流式响应未解析到正文（HTTP ${resp.status}）。`)
       }
@@ -1564,7 +1647,11 @@ export async function openAiCompatibleChatAny(
     },
     body: JSON.stringify(body),
   })
-  const { data, traceId } = await readOpenAiChatCompletionBody(resp, sampling.stream)
+  const { data, traceId } = await readOpenAiChatCompletionBody(
+    resp,
+    sampling.stream,
+    options?.onStreamAccum,
+  )
   if (!resp.ok) {
     throw reportChatApiFailure({
       cfg,
@@ -1616,7 +1703,11 @@ export async function openAiCompatibleChatLenient(
     body: JSON.stringify(body),
     signal: options?.signal,
   })
-  const { data, traceId } = await readOpenAiChatCompletionBody(resp, sampling.stream)
+  const { data, traceId } = await readOpenAiChatCompletionBody(
+    resp,
+    sampling.stream,
+    options?.onStreamAccum,
+  )
   if (!resp.ok) {
     throw reportChatApiFailure({
       cfg,
@@ -1714,7 +1805,11 @@ export async function openAiCompatibleChat(
     body: JSON.stringify(body),
     signal: options?.signal,
   })
-  const { data, traceId } = await readOpenAiChatCompletionBody(resp, sampling.stream)
+  const { data, traceId } = await readOpenAiChatCompletionBody(
+    resp,
+    sampling.stream,
+    options?.onStreamAccum,
+  )
   if (!resp.ok) {
     throw reportChatApiFailure({
       cfg,

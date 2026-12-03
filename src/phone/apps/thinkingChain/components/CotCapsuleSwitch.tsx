@@ -1,3 +1,4 @@
+import { ElasticCapsuleSwitch } from '../../../components/ElasticCapsuleSwitch'
 import { cotTheme } from '../cotTheme'
 
 export function CotCapsuleSwitch({
@@ -12,30 +13,17 @@ export function CotCapsuleSwitch({
   'aria-label'?: string
 }) {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={ariaLabel}
+    <ElasticCapsuleSwitch
+      checked={checked}
+      onChange={onChange}
       disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className="relative shrink-0 transition-opacity disabled:opacity-40"
-      style={{
-        width: 38,
-        height: 22,
-        borderRadius: 999,
-        background: checked ? cotTheme.gold : '#D5CDBF',
-      }}
-    >
-      <span
-        className="absolute top-[2px] rounded-full bg-white shadow-sm transition-transform"
-        style={{
-          width: 18,
-          height: 18,
-          left: 2,
-          transform: checked ? 'translateX(16px)' : 'translateX(0)',
-        }}
-      />
-    </button>
+      aria-label={ariaLabel}
+      width={38}
+      height={22}
+      thumbSize={18}
+      thumbInset={2}
+      onColor={cotTheme.gold}
+      offColor="#D5CDBF"
+    />
   )
 }

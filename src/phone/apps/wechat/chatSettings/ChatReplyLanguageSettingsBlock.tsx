@@ -8,6 +8,7 @@ import {
   WECHAT_CHAT_LANGUAGE_OPTIONS,
   weChatChatLanguageLabel,
 } from '../wechatChatLanguage'
+import { WxSwitch } from '../../../components/WxSwitch'
 
 export type ChatReplyLanguageSettingsPatch = Partial<
   Pick<
@@ -16,27 +17,10 @@ export type ChatReplyLanguageSettingsPatch = Partial<
     | 'replyVoiceLanguage'
     | 'translationSyncEnabled'
     | 'translationLanguage'
+    | 'translationAutoExpand'
   >
 >
 
-function WxSwitch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      onClick={onToggle}
-      className="relative h-8 w-[52px] shrink-0 self-center rounded-full transition-colors duration-200"
-      style={{ backgroundColor: on ? '#000000' : '#cccccc' }}
-    >
-      <span
-        className="absolute top-1 h-6 w-6 rounded-full bg-white shadow-sm transition-[left] duration-200 ease-out"
-        style={{ left: on ? 26 : 4 }}
-        aria-hidden
-      />
-    </button>
-  )
-}
 
 function LangSelect({ value, onChange }: { value: string; onChange: (code: string) => void }) {
   return (
@@ -62,6 +46,7 @@ export function summarizeChatReplyLanguageSettingsRow(
     replyVoiceLanguage: row?.replyVoiceLanguage,
     translationSyncEnabled: row?.translationSyncEnabled,
     translationLanguage: row?.translationLanguage,
+    translationAutoExpand: row?.translationAutoExpand,
   })
 }
 
@@ -86,6 +71,7 @@ export function ChatReplyLanguageSettingsBlock({
     WECHAT_CHAT_DEFAULT_TRANSLATION_LANGUAGE,
   )
   const syncOn = settings.translationSyncEnabled === true
+  const autoExpandOn = settings.translationAutoExpand === true
 
   const hint = useMemo(() => {
     if (textLang === translationLang && syncOn) {
@@ -132,17 +118,31 @@ export function ChatReplyLanguageSettingsBlock({
       </div>
 
       {syncOn ? (
-        <div className="px-4 py-3.5">
-          <p className="text-[16px] font-medium text-black">翻译语言</p>
-          <p className="mt-1 text-[12px] leading-relaxed text-[#8e8e8e]">
-            气泡下方译文语言。当前：{weChatChatLanguageLabel(translationLang)}
-          </p>
-          <LangSelect
-            value={translationLang}
-            onChange={(code) => void onPatch({ translationLanguage: code })}
-          />
-          {hint ? <p className="mt-2 text-[12px] text-[#c27c3e]">{hint}</p> : null}
-        </div>
+        <>
+          <div className="flex items-center justify-between gap-3 border-b border-[#f0f0f0] px-4 py-3.5">
+            <div className="min-w-0 flex-1 pr-1">
+              <p className="text-[16px] font-medium text-black">自动展开译文</p>
+              <p className="mt-1 text-[12px] leading-relaxed text-[#8e8e8e]">
+                开启后，有译文的气泡默认展开，无需再逐条点「译」。仍可手动收起单条。
+              </p>
+            </div>
+            <WxSwitch
+              on={autoExpandOn}
+              onToggle={() => void onPatch({ translationAutoExpand: !autoExpandOn })}
+            />
+          </div>
+          <div className="px-4 py-3.5">
+            <p className="text-[16px] font-medium text-black">翻译语言</p>
+            <p className="mt-1 text-[12px] leading-relaxed text-[#8e8e8e]">
+              气泡下方译文语言。当前：{weChatChatLanguageLabel(translationLang)}
+            </p>
+            <LangSelect
+              value={translationLang}
+              onChange={(code) => void onPatch({ translationLanguage: code })}
+            />
+            {hint ? <p className="mt-2 text-[12px] text-[#c27c3e]">{hint}</p> : null}
+          </div>
+        </>
       ) : null}
     </div>
   )

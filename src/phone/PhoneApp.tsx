@@ -42,7 +42,11 @@ import {
 import { isUserActivated, needsUserInfoCorrection, type UserAccountTab, type UserLoginStatus } from './userSystem/types'
 import { isLocalDevBypassAuth, shouldBypassUserAuth, LOCAL_DEV_MOCK_STATUS } from './userSystem/localDevMode'
 import { ApiSettingsProvider } from './apps/api/ApiSettingsContext'
-import { LUMI_SYS_FIRST_BOOT_KEY } from './apps/dataArchive/constants'
+import {
+  LUMI_ARCHIVE_IMPORT_BEGIN_EVENT,
+  LUMI_ARCHIVE_IMPORTED_EVENT,
+  LUMI_SYS_FIRST_BOOT_KEY,
+} from './apps/dataArchive/constants'
 import {
   shouldOfferEvolutionPush,
   resetEvolutionPushDismissals,
@@ -231,7 +235,7 @@ function buildPageProps(disableTransitions: boolean) {
 }
 const ENTRY_NOTICE_KEY = 'entry-notice-accepted-v1'
 const localDevBypassAuth = isLocalDevBypassAuth()
-const bypassUserAuth = shouldBypassUserAuth()
+const initialBypassUserAuth = shouldBypassUserAuth()
 
 export function PhoneApp() {
   const { state } = useCustomization()
@@ -247,10 +251,11 @@ export function PhoneApp() {
   const [showEntryNotice, setShowEntryNotice] = useState(false)
   const [ageConfirmed, setAgeConfirmed] = useState(false)
   const [riskConfirmed, setRiskConfirmed] = useState(false)
+  const [bypassUserAuth] = useState(initialBypassUserAuth)
   const [userAuthStatus, setUserAuthStatus] = useState<UserLoginStatus | null>(
-    () => (bypassUserAuth ? LOCAL_DEV_MOCK_STATUS : null),
+    () => (initialBypassUserAuth ? LOCAL_DEV_MOCK_STATUS : null),
   )
-  const [userAuthReady, setUserAuthReady] = useState(() => bypassUserAuth)
+  const [userAuthReady, setUserAuthReady] = useState(() => initialBypassUserAuth)
   const [banNotice, setBanNotice] = useState<string | null>(() => readBannedNotice()?.message ?? null)
   const [sessionKickedNotice, setSessionKickedNotice] = useState<string | null>(() => readSessionKickedNotice())
   const [authVerifyError, setAuthVerifyError] = useState<string | null>(null)
@@ -271,7 +276,7 @@ export function PhoneApp() {
   /** 微信 lazy 失败后递增，强制换新实例（否则「再试一次」仍命中旧的 rejected Promise） */
   const [wechatLazyEpoch, setWechatLazyEpoch] = useState(0)
   const WeChatApp = useMemo(() => createWeChatLazy(), [wechatLazyEpoch])
-  const openVerifiedRef = useRef(bypassUserAuth || readAuthVerified())
+  const openVerifiedRef = useRef(initialBypassUserAuth || readAuthVerified())
   /** 本次页面加载是否已做过开屏后的唯一一次账号检测（刷新页面会重置） */
   const sessionBootAuthDoneRef = useRef(false)
 
@@ -306,6 +311,38 @@ export function PhoneApp() {
     setWechatKeepAlive(true)
     void loadWeChatAppDefault()
   }, [bootDone])
+
+  /**
+   * 大备份导入：读文件前卸掉微信保活，避免主题回灌踩 hooks / 顶爆内存。
+   * 导入事件后再延迟重挂（不整页刷新），给外观/账号水合留出时间。
+   */
+  useEffect(() => {
+    let remountTimer = 0
+    const parkWechat = () => {
+      if (remountTimer) {
+        window.clearTimeout(remountTimer)
+        remountTimer = 0
+      }
+      resetWeChatAppModuleCache()
+      setWechatKeepAlive(false)
+      setWechatLazyEpoch((n) => n + 1)
+    }
+    const onImported = () => {
+      parkWechat()
+      remountTimer = window.setTimeout(() => {
+        remountTimer = 0
+        setWechatKeepAlive(true)
+        void loadWeChatAppDefault()
+      }, 1200)
+    }
+    window.addEventListener(LUMI_ARCHIVE_IMPORT_BEGIN_EVENT, parkWechat)
+    window.addEventListener(LUMI_ARCHIVE_IMPORTED_EVENT, onImported)
+    return () => {
+      if (remountTimer) window.clearTimeout(remountTimer)
+      window.removeEventListener(LUMI_ARCHIVE_IMPORT_BEGIN_EVENT, parkWechat)
+      window.removeEventListener(LUMI_ARCHIVE_IMPORTED_EVENT, onImported)
+    }
+  }, [])
 
   useEffect(() => {
     if (!bootDone || showSplash) return
@@ -347,7 +384,7 @@ export function PhoneApp() {
 
   useEffect(() => {
     if (bypassUserAuth) openVerifiedRef.current = true
-  }, [])
+  }, [bypassUserAuth])
 
   useEffect(() => {
     if (localDevBypassAuth && import.meta.env.DEV) {
@@ -998,7 +1035,7 @@ export function PhoneApp() {
         {!bootDone ? (
           <BootResourceGate enabled={!skipSplashOnBoot} onReady={handleBootReady} />
         ) : null}
-        {showSplash && <SplashScreen onComplete={handleSplashComplete} maxMs={3200} />}
+        {showSplash && <SplashScreen onComplete={handleSplashComplete} maxMs={7000} />}
         <EntryNoticeModal
           open={bootDone && !showSplash && showEntryNotice}
           ageConfirmed={ageConfirmed}

@@ -92,6 +92,8 @@ export type StoryNode = {
     kind: 'action' | 'dialogue' | 'thought'
     text: string
   }>
+  /** API 开流式时的打字机半成品节点（未落库） */
+  isStreamingDraft?: boolean
 }
 
 export type DanmakuBullet = {
@@ -110,7 +112,7 @@ export type StoryRpgSettings = {
   mode: StoryDisplayMode
   danmakuEnabled: boolean
   thinkingChainEnabled: boolean
-  /** 线下剧情 SSE 流式；关则整包返回 */
+  /** 与 API「流式输出」同步：开=流式请求+边出边显；关=整包请求+整包显示 */
   plotSseEnabled: boolean
   autoUserReaction: boolean
   commentModeEnabled: boolean
@@ -155,7 +157,7 @@ export const DIRECTOR_ACTIONS: DirectorAction[] = [
   { id: 'side', label: '侧面叙写', description: '主角色不在场的侧幕' },
   { id: 'parallel', label: '平行事件', description: '同刻异场景切片' },
   { id: 'if-line', label: 'IF线', description: '从锚点分歧的假设分支' },
-  { id: 'sse', label: 'SSE流式', description: '开=流式收字（断线可保半成品）；关=整包返回' },
+  { id: 'sse', label: 'SSE流式', description: '跟 API「流式输出」：开=流式请求；关=整包请求' },
   { id: 'continue', label: '续写方向', description: '指定剧情推进走向' },
   { id: 'npc', label: '人脉NPC插入', description: '@ 指定人脉角色出场' },
 ]

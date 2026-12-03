@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Loader2, Sparkles, X } from 'lucide-react'
 import { useState } from 'react'
 
+import { ElasticCapsuleSwitch } from '../../phone/components/ElasticCapsuleSwitch'
 import type { GeneratorStyle } from './aiGeneration'
 
 type Props = {
@@ -82,19 +83,17 @@ export function QnAGeneratorModal({ open, loading = false, onClose, onGenerate }
                 <p className="text-[13px] text-[#111827]">包含通讯录好友</p>
                 <p className="text-[11px] text-[#9CA3AF]">Include Contacts</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setIncludeContacts((v) => !v)}
-                className={`relative h-6 w-11 rounded-full transition-colors ${
-                  includeContacts ? 'bg-[#111827]' : 'bg-[#D1D5DB]'
-                }`}
-              >
-                <span
-                  className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${
-                    includeContacts ? 'translate-x-[22px]' : 'translate-x-[2px]'
-                  }`}
-                />
-              </button>
+              <ElasticCapsuleSwitch
+                checked={includeContacts}
+                onChange={setIncludeContacts}
+                aria-label="包含通讯录好友"
+                width={44}
+                height={24}
+                thumbSize={20}
+                thumbInset={2}
+                onColor="#111827"
+                offColor="#D1D5DB"
+              />
             </div>
 
             <motion.button

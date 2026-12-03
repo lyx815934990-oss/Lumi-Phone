@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { motion } from 'framer-motion'
 
 import type { WeChatBubbleTheme } from '../../types'
 import { resolveBubbleAvatarRadiusPx, resolveBubbleAvatarSizePx } from '../../types'
@@ -9,6 +10,24 @@ import {
 import { useWeChatLongPress } from './hooks/useWeChatLongPress'
 import { composeMultiSelectLeading } from './chatHistory/MultiSelectAvatarSlot'
 import { ChatImageLightbox } from './ChatImageLightbox'
+import {
+  CHAT_BUBBLE_ENTER_ANIMATE,
+  CHAT_BUBBLE_ENTER_INITIAL,
+  CHAT_BUBBLE_ENTER_TRANSITION,
+  chatBubbleEnterDelayMs,
+} from './chatBubbleEnterMotion'
+import {
+  DiscordMsgMeta,
+  DISCORD_ENTER_ANIMATE,
+  DISCORD_ENTER_INITIAL,
+  DISCORD_ENTER_TRANSITION,
+  formatDiscordTimeLabel,
+  isDiscordNightMode,
+  isDiscordPresetActive,
+  resolveDiscordPalette,
+} from './wechatBubbleDiscordUi'
+import { useCustomization } from '../../CustomizationContext'
+
 type Props = {
   id: string
   isSelf: boolean
@@ -38,6 +57,9 @@ type Props = {
   chatSelfAvatarUrl?: string
   chatOtherAvatarUrl?: string
   chatOtherSenderNickname?: string
+  chatSelfSenderNickname?: string
+  /** 消息时间戳；Discord 流式顶栏用 */
+  messageTimestampMs?: number
   chatOtherAvatarRankBadge?: 'owner' | 'admin' | null
   chatSelfAvatarRankBadge?: 'owner' | 'admin' | null
   /** 头像旁头衔是否与昵称并排；关昵称显示时为 false，头衔叠头像 */
@@ -48,6 +70,9 @@ type Props = {
   multiSelectAvatar?: ReactNode
   /** 多选消息时禁止点开大图（只勾选，对齐微信） */
   disableImagePreview?: boolean
+  /** 新消息入场：头像先、图片气泡后 */
+  enterAnimated?: boolean
+  enterBaseDelayMs?: number
 }
 
 export function WeChatChatImageBubbleRow({
@@ -65,6 +90,8 @@ export function WeChatChatImageBubbleRow({
   chatSelfAvatarUrl,
   chatOtherAvatarUrl,
   chatOtherSenderNickname,
+  chatSelfSenderNickname,
+  messageTimestampMs,
   chatOtherAvatarRankBadge = null,
   chatSelfAvatarRankBadge = null,
   groupRankShowBesideNickname = true,
@@ -80,13 +107,58 @@ export function WeChatChatImageBubbleRow({
   onSaveRegenPrompt,
   multiSelectAvatar,
   disableImagePreview = false,
+  enterAnimated = false,
+  enterBaseDelayMs = 0,
 }: Props) {
+  const { state: customizationState } = useCustomization()
+  const discordActive =
+    bubble.bubbleTailStyle === 'discord' || isDiscordPresetActive(customizationState.wechatTheme)
+  const discordNight = discordActive ? isDiscordNightMode(customizationState.wechatTheme) : true
+  const discordPal = resolveDiscordPalette(discordNight)
   const anchorRef = useRef<HTMLDivElement>(null)
   const [lightboxOpen, setLightboxOpen] = useState(false)
   const avatarSide = isSelf ? 'self' : 'other'
   const avatarPx = resolveBubbleAvatarSizePx(bubble, avatarSide)
   const avatarRadiusPx = resolveBubbleAvatarRadiusPx(bubble, avatarSide)
   const bubbleRadius = isSelf ? `${bubble.selfBubbleRadiusPx}px` : `${bubble.otherBubbleRadiusPx}px`
+  const showAvatarVisualEarly = showAvatar && showAvatarColumn
+  const runEnter = enterAnimated
+  const avatarEnterDelayS = runEnter ? Math.max(0, enterBaseDelayMs) / 1000 : 0
+  const bubbleEnterDelayS = runEnter
+    ? chatBubbleEnterDelayMs(enterBaseDelayMs, showAvatarVisualEarly) / 1000
+    : 0
+  const wrapAvatarEnter = (node: ReactNode) => {
+    if (!runEnter || !showAvatarVisualEarly) return node
+    return (
+      <motion.div
+        className="shrink-0"
+        initial={discordActive ? DISCORD_ENTER_INITIAL : CHAT_BUBBLE_ENTER_INITIAL}
+        animate={discordActive ? DISCORD_ENTER_ANIMATE : CHAT_BUBBLE_ENTER_ANIMATE}
+        transition={{
+          ...(discordActive ? DISCORD_ENTER_TRANSITION : CHAT_BUBBLE_ENTER_TRANSITION),
+          delay: avatarEnterDelayS,
+        }}
+      >
+        {node}
+      </motion.div>
+    )
+  }
+  const wrapBubbleEnter = (node: ReactNode) => {
+    if (!runEnter) return node
+    return (
+      <motion.div
+        className="min-w-0"
+        initial={discordActive ? DISCORD_ENTER_INITIAL : CHAT_BUBBLE_ENTER_INITIAL}
+        animate={discordActive ? DISCORD_ENTER_ANIMATE : CHAT_BUBBLE_ENTER_ANIMATE}
+        transition={{
+          ...(discordActive ? DISCORD_ENTER_TRANSITION : CHAT_BUBBLE_ENTER_TRANSITION),
+          delay: bubbleEnterDelayS,
+        }}
+      >
+        {node}
+      </motion.div>
+    )
+  }
   const showAwaiting = awaitingConfirm && !generating && !genFailed
   const showGenerating = generating && !genFailed
   const showFailed = genFailed && !showGenerating && !showAwaiting
@@ -226,7 +298,7 @@ export function WeChatChatImageBubbleRow({
           WebkitTouchCallout: 'none' as any,
           transform: pressing && !selected ? 'scale(0.98)' : 'scale(1)',
           opacity: pressing && !selected ? 0.9 : 1,
-          transformOrigin: isSelf ? 'right bottom' : 'left bottom',
+          transformOrigin: discordActive || !isSelf ? 'left bottom' : 'right bottom',
         }}
         {...bind}
       >
@@ -276,6 +348,7 @@ export function WeChatChatImageBubbleRow({
     border,
     bubbleRadius,
     descText,
+    discordActive,
     failedBind,
     isSelf,
     isSticker,
@@ -296,17 +369,136 @@ export function WeChatChatImageBubbleRow({
   const selfChatAvatarSrc = isSelf ? (chatSelfAvatarUrl?.trim() ?? '') : ''
   const otherChatAvatarSrc = !isSelf ? (chatOtherAvatarUrl?.trim() ?? '') : ''
   const rankBeside = groupRankShowBesideNickname !== false
+  /** LINE / iMessage / Telegram / Talkmaker：文字气泡有 ml-3/mr-3 给尾巴，表情包对齐气泡本体 */
+  const altMessengerInset =
+    bubble.bubbleTailStyle === 'line' ||
+    bubble.bubbleTailStyle === 'imessage' ||
+    bubble.bubbleTailStyle === 'telegram' ||
+    bubble.bubbleTailStyle === 'talkmaker'
+  const imageInsetClass = altMessengerInset ? (isSelf ? 'mr-3' : 'ml-3') : ''
   /** 微信 App 头像无描边（与文字气泡一致）；其它主题保留细边框 */
   const avatarBorder =
-    bubble.bubbleTailStyle === 'wechat'
+    bubble.bubbleTailStyle === 'wechat' || discordActive
       ? 'none'
       : '1px solid color-mix(in oklab, var(--wx-border) 70%, transparent)'
   const avatarImgStyle = {
-    width: avatarPx,
-    height: avatarPx,
-    borderRadius: `${avatarRadiusPx}px`,
+    width: discordActive ? discordPal.avatar : avatarPx,
+    height: discordActive ? discordPal.avatar : avatarPx,
+    borderRadius: discordActive ? 999 : `${avatarRadiusPx}px`,
     border: avatarBorder,
     boxSizing: 'border-box' as const,
+    background: discordActive ? discordPal.surface : undefined,
+  }
+
+  const imageWithInset = wrapBubbleEnter(
+    imageInsetClass ? <div className={imageInsetClass}>{imageBlock}</div> : imageBlock,
+  )
+
+  const lightbox =
+    src.trim() && !showFailed && !showAwaiting ? (
+      <ChatImageLightbox
+        open={lightboxOpen}
+        src={src}
+        onClose={() => setLightboxOpen(false)}
+        regenPrompt={canRegenerate ? regenPrompt : undefined}
+        regenerating={regenerating || showRegenBusy}
+        onRegenerate={
+          canRegenerate && onRegenerate
+            ? (prompt) => {
+                void Promise.resolve(onRegenerate(prompt))
+              }
+            : undefined
+        }
+        onSavePrompt={
+          canRegenerate && onSaveRegenPrompt
+            ? async (prompt) => {
+                await onSaveRegenPrompt(prompt)
+              }
+            : undefined
+        }
+      />
+    ) : null
+
+  if (discordActive) {
+    const isGroupHead = showAvatarColumn
+    const avatarSrc = isSelf ? selfChatAvatarSrc : otherChatAvatarSrc
+    const discordName = isSelf
+      ? chatSelfSenderNickname?.trim() || '我'
+      : chatOtherSenderNickname?.trim() || '对方'
+    const discordTime =
+      typeof messageTimestampMs === 'number'
+        ? formatDiscordTimeLabel(messageTimestampMs)
+        : formatDiscordTimeLabel()
+    const discordAvatarPx = discordPal.avatar
+    return (
+      <>
+        <motion.div
+          className="group/discord-msg w-full max-w-full shrink-0 overflow-visible"
+          data-wx-msg-id={_id}
+          style={{
+            paddingTop: isGroupHead ? 16 : 2,
+            paddingBottom: 2,
+            paddingLeft: 16,
+            paddingRight: 16,
+            fontFamily: discordPal.font,
+            background: selected ? discordPal.rowHover : 'transparent',
+          }}
+          initial={runEnter ? DISCORD_ENTER_INITIAL : undefined}
+          animate={runEnter ? DISCORD_ENTER_ANIMATE : undefined}
+          transition={
+            runEnter ? { ...DISCORD_ENTER_TRANSITION, delay: bubbleEnterDelayS } : undefined
+          }
+        >
+          <div className="flex w-full min-w-0 items-start gap-3">
+            <div
+              className="relative flex shrink-0 justify-center"
+              style={{ width: discordAvatarPx, minHeight: isGroupHead ? discordAvatarPx : 0 }}
+            >
+              {isGroupHead
+                ? composeMultiSelectLeading(
+                    multiSelectAvatar,
+                    wrapAvatarEnter(
+                      avatarSrc ? (
+                        <img
+                          src={avatarSrc}
+                          alt=""
+                          width={discordAvatarPx}
+                          height={discordAvatarPx}
+                          className="object-cover"
+                          style={avatarImgStyle}
+                          onClick={!isSelf ? onOtherAvatarClick : undefined}
+                          aria-hidden
+                        />
+                      ) : (
+                        <div
+                          className="shrink-0"
+                          style={avatarImgStyle}
+                          onClick={!isSelf ? onOtherAvatarClick : undefined}
+                          aria-hidden
+                        />
+                      ),
+                    ),
+                    showAvatarColumn,
+                    discordAvatarPx,
+                  )
+                : null}
+            </div>
+            <div className="relative min-w-0 flex-1 text-left">
+              {isGroupHead ? (
+                <DiscordMsgMeta
+                  senderName={discordName}
+                  timeLabel={discordTime}
+                  isSelf={isSelf}
+                  night={discordNight}
+                />
+              ) : null}
+              <div className="relative min-w-0 max-w-full">{imageWithInset}</div>
+            </div>
+          </div>
+        </motion.div>
+        {lightbox}
+      </>
+    )
   }
 
   if (!isSelf) {
@@ -314,11 +506,12 @@ export function WeChatChatImageBubbleRow({
       <>
         <div className="w-full max-w-full shrink-0 overflow-x-visible" data-wx-msg-id={_id}>
         {!showAvatar && !multiSelectAvatar ? (
-          <div className="ml-[24px] mr-auto min-w-0">{imageBlock}</div>
+          <div className="ml-[24px] mr-auto min-w-0">{imageWithInset}</div>
         ) : showAvatarVisual || multiSelectAvatar ? (
           <div className="ml-[24px] mr-auto flex max-w-full flex-row items-start gap-[12px]">
             {composeMultiSelectLeading(
               multiSelectAvatar,
+              wrapAvatarEnter(
               <ChatGroupSpeakerRankOnAvatar
                 chromeSide="other"
                 sizePx={avatarPx}
@@ -347,6 +540,7 @@ export function WeChatChatImageBubbleRow({
                 />
               )}
               </ChatGroupSpeakerRankOnAvatar>,
+              ),
               showAvatarColumn,
               avatarPx,
             )}
@@ -361,7 +555,7 @@ export function WeChatChatImageBubbleRow({
                   {chatOtherSenderNickname.trim()}
                 </span>
               ) : null}
-              {imageBlock}
+              {imageWithInset}
             </div>
           </div>
         ) : reserveAvatarGutter ? (
@@ -382,37 +576,14 @@ export function WeChatChatImageBubbleRow({
               {!multiSelectAvatar && rankBeside ? (
                 <ChatGroupSenderNicknameWithRank nickname={chatOtherSenderNickname} rankBadge={chatOtherAvatarRankBadge ?? null} />
               ) : null}
-              {imageBlock}
+              {imageWithInset}
             </div>
           </div>
         ) : (
-          <div className="ml-[24px] mr-auto min-w-0">{imageBlock}</div>
+          <div className="ml-[24px] mr-auto min-w-0">{imageWithInset}</div>
         )}
       </div>
-      {src.trim() && !showFailed && !showAwaiting ? (
-        <ChatImageLightbox
-          open={lightboxOpen}
-          src={src}
-          onClose={() => setLightboxOpen(false)}
-          regenPrompt={canRegenerate ? regenPrompt : undefined}
-          regenerating={regenerating || showRegenBusy}
-          onRegenerate={
-            canRegenerate && onRegenerate
-              ? (prompt) => {
-                  // 不 await：关大图后继续生成
-                  void Promise.resolve(onRegenerate(prompt))
-                }
-              : undefined
-          }
-          onSavePrompt={
-            canRegenerate && onSaveRegenPrompt
-              ? async (prompt) => {
-                  await onSaveRegenPrompt(prompt)
-                }
-              : undefined
-          }
-        />
-      ) : null}
+      {lightbox}
       </>
     )
   }
@@ -421,12 +592,13 @@ export function WeChatChatImageBubbleRow({
     <>
       <div className="flex w-full max-w-full shrink-0 items-end justify-end gap-[4px] overflow-x-visible" data-wx-msg-id={_id}>
       {!showAvatar && !multiSelectAvatar ? (
-        <div className="mr-[24px] ml-auto min-w-0">{imageBlock}</div>
+        <div className="mr-[24px] ml-auto min-w-0">{imageWithInset}</div>
       ) : showAvatarVisual || multiSelectAvatar ? (
         <div className="mr-[24px] ml-auto flex max-w-full flex-row items-start gap-[12px]">
-          {imageBlock}
+          {imageWithInset}
           {composeMultiSelectLeading(
             multiSelectAvatar,
+            wrapAvatarEnter(
             <ChatGroupSpeakerRankOnAvatar
               chromeSide="self"
               sizePx={avatarPx}
@@ -453,13 +625,14 @@ export function WeChatChatImageBubbleRow({
               />
             )}
               </ChatGroupSpeakerRankOnAvatar>,
+            ),
           showAvatarColumn,
           avatarPx,
           )}
         </div>
       ) : reserveAvatarGutter ? (
         <div className="mr-[24px] ml-auto flex max-w-full flex-row items-start gap-[12px]">
-          {imageBlock}
+          {imageWithInset}
           {composeMultiSelectLeading(
             multiSelectAvatar,
             <ChatGroupSpeakerRankOnAvatar
@@ -474,32 +647,10 @@ export function WeChatChatImageBubbleRow({
           )}
         </div>
       ) : (
-        <div className="mr-[24px] ml-auto min-w-0">{imageBlock}</div>
+        <div className="mr-[24px] ml-auto min-w-0">{imageWithInset}</div>
       )}
       </div>
-      {src.trim() && !showFailed && !showAwaiting ? (
-        <ChatImageLightbox
-          open={lightboxOpen}
-          src={src}
-          onClose={() => setLightboxOpen(false)}
-          regenPrompt={canRegenerate ? regenPrompt : undefined}
-          regenerating={regenerating || showRegenBusy}
-          onRegenerate={
-            canRegenerate && onRegenerate
-              ? (prompt) => {
-                  void Promise.resolve(onRegenerate(prompt))
-                }
-              : undefined
-          }
-          onSavePrompt={
-            canRegenerate && onSaveRegenPrompt
-              ? async (prompt) => {
-                  await onSaveRegenPrompt(prompt)
-                }
-              : undefined
-          }
-        />
-      ) : null}
+      {lightbox}
     </>
   )
 }

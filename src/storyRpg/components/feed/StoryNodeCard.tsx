@@ -195,7 +195,7 @@ export function StoryNodeCard({
   characterName,
   characterAvatarUrl,
 }: Props) {
-  const [cotOpen, setCotOpen] = useState(false)
+  const [cotOpen, setCotOpen] = useState(() => node.isStreamingDraft === true)
   const [htmlVisualOpen, setHtmlVisualOpen] = useState(false)
   const [summaryOpen, setSummaryOpen] = useState(false)
   const [localCommentsOpen, setLocalCommentsOpen] = useState(false)
@@ -205,6 +205,10 @@ export function StoryNodeCard({
   const [copyToast, setCopyToast] = useState<string | null>(null)
   const cardRef = useRef<HTMLDivElement | null>(null)
   const copyToastTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    if (node.isStreamingDraft && node.chainOfThought?.trim()) setCotOpen(true)
+  }, [node.isStreamingDraft, node.chainOfThought])
 
   const wordCount = countWordsExcludingPunct(stripReaderCommentAnchors(node.content))
   const isPlayer = node.kind === 'player'
@@ -644,9 +648,18 @@ export function StoryNodeCard({
           {bodySegments.map((seg, i) => {
             if (seg.type === 'text') {
               // 旁白用 sr-prose；情感卡 / 美化 HTML 由 renderStoryPlotContent 自行包层，避免标签被当纯文本
+              const isLastText =
+                node.isStreamingDraft &&
+                i === bodySegments.length - 1
               return (
                 <div key={`t-${i}`} className="sr-prose [&_.lumi-emotion-status-card]:font-[family-name:var(--sr-font-serif)]">
                   {renderStoryPlotContent(seg.text)}
+                  {isLastText ? (
+                    <span
+                      className="ml-0.5 inline-block h-[1em] w-[0.08em] translate-y-[0.1em] animate-pulse bg-[var(--sr-text)] align-baseline"
+                      aria-hidden
+                    />
+                  ) : null}
                 </div>
               )
             }

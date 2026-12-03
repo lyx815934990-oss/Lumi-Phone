@@ -112,6 +112,54 @@ function looksLikeStructuredCoT(s: string): boolean {
   return false
 }
 
+/** 是否出现「行首」真正的 VN 剧情标签+正文（文中提到【对白】不算） */
+function hasRealVnScenePlotLines(s: string): boolean {
+  return /(?:^|\n)\s*【\s*(?:旁白|对白|内心|心声|OS|os)(?:\s*[｜|][^】]*)?\s*】\s*\S/u.test(
+    String(s ?? ''),
+  )
+}
+
+/**
+ * 模型英文场记 / 气泡索引规划泄进正文（VN 切换重生成常见）。
+ * 这类文本不得提升为剧情，也不得当 VN 旁白展示。
+ */
+export function looksLikeMetaReasoningLeak(s: string): boolean {
+  const t = String(s || '').trim()
+  if (!t) return false
+  const cjk = (t.match(/[\u4e00-\u9fff]/g) || []).length
+  const latin = (t.match(/[A-Za-z]/g) || []).length
+  const realVn = hasRealVnScenePlotLines(t)
+  // 已有行首【旁白/对白/内心】+ 足够汉字：视为真剧情（可夹少量英文）
+  if (realVn && cjk >= 24 && cjk >= latin * 0.35) return false
+
+  if (
+    /(?:Analyzing|Adjusting|Optimizing|Refining|Clarifying)\b/i.test(t) ||
+    /\b(?:I'm|I am)\s+(?:refining|meticulously|calculating|optimizing|adjusting|specifically deciding|clarifying|deciding whether)\b/i.test(
+      t,
+    ) ||
+    /\bHitting The Character Count\b/i.test(t) ||
+    /\bbubble indexing\b|\bidx tracking\b|\bdialogue ratios\b/i.test(t) ||
+    /\bapproximately\s+[\d,]+\s+Chinese characters\b/i.test(t) ||
+    /\bwithin the\s*[`']?【\s*对白\s*】/i.test(t) ||
+    /\b(?:Japanese original|Chinese translation|exact placement|output format)\b/i.test(t) ||
+    /\b(?:chain of thought|reasoning|planning how to|I need to (?:ensure|decide|structure))\b/i.test(t)
+  ) {
+    return true
+  }
+  // 几乎全英文：约会 VN/普通正文通常以汉字为主（即使文中提到了【对白】标签名）
+  if (latin >= 60 && cjk < Math.max(8, latin * 0.12)) return true
+  return false
+}
+
+/** 空正文时是否允许把 thinking 提升为剧情（真正文误塞进 thinking 才提升） */
+function canPromoteThinkingToPlotBody(thinking: string): boolean {
+  const t = String(thinking || '').trim()
+  if (!t || t.length <= 35) return false
+  if (looksLikeMetaReasoningLeak(t)) return false
+  if (looksLikeStructuredCoT(t)) return false
+  return true
+}
+
 function stripLeadingMarkdownCoT(src: string): { inner: string; rest: string } | null {
   const m = src.match(/^\s*```(?:thinking|reasoning|cot)?\s*\n([\s\S]*?)```\s*/i)
   if (!m || m.index === undefined) return null
@@ -146,13 +194,23 @@ export function splitDatingAssistantOutput(raw: string): {
     }
     if (!finalContentBody.trim() && logicPass.trim()) {
       const promoted = promotePlotBodyFromThinkingBlob(logicPass)
-      if (promoted) {
+      if (promoted && !looksLikeMetaReasoningLeak(promoted.content)) {
         finalContentBody = stripEllipsisOnlyOsSpans(stripHtmlComments(promoted.content))
         logicPass = promoted.leftoverThinking
-      } else if (!looksLikeStructuredCoT(logicPass) && logicPass.length > 35) {
+      } else if (canPromoteThinkingToPlotBody(logicPass)) {
         finalContentBody = stripEllipsisOnlyOsSpans(stripHtmlComments(logicPass))
         logicPass = ''
       }
+    }
+    if (looksLikeMetaReasoningLeak(finalContentBody) && logicPass.trim()) {
+      // 正文槽位其实是英文场记：收回思维链，避免 VN/普通页当剧情展示
+      if (!logicPass.includes(finalContentBody.slice(0, 80))) {
+        logicPass = `${logicPass}\n\n${finalContentBody}`.trim()
+      }
+      finalContentBody = ''
+    } else if (looksLikeMetaReasoningLeak(finalContentBody) && !logicPass.trim()) {
+      logicPass = finalContentBody
+      finalContentBody = ''
     }
     if (!planSummary.trim()) {
       const syn = extractPlotSynopsisTail(finalContentBody)
@@ -205,13 +263,21 @@ export function splitDatingAssistantOutput(raw: string): {
   // 空正文救援：thinking 内含 VN 剧情标签 → 提升为正文
   if (!finalContentBody.trim() && logicPass.trim()) {
     const promoted = promotePlotBodyFromThinkingBlob(logicPass)
-    if (promoted) {
+    if (promoted && !looksLikeMetaReasoningLeak(promoted.content)) {
       finalContentBody = stripEllipsisOnlyOsSpans(stripHtmlComments(promoted.content))
       logicPass = promoted.leftoverThinking
-    } else if (!looksLikeStructuredCoT(logicPass) && logicPass.length > 35) {
+    } else if (canPromoteThinkingToPlotBody(logicPass)) {
       finalContentBody = stripEllipsisOnlyOsSpans(stripHtmlComments(logicPass))
       logicPass = ''
     }
+  }
+
+  if (looksLikeMetaReasoningLeak(finalContentBody)) {
+    if (!logicPass.trim()) logicPass = finalContentBody
+    else if (!logicPass.includes(finalContentBody.slice(0, 80))) {
+      logicPass = `${logicPass}\n\n${finalContentBody}`.trim()
+    }
+    finalContentBody = ''
   }
 
   if (!planSummary.trim()) {
@@ -599,12 +665,16 @@ export function resolveDatingPlotDisplayFromItem(plot: PlotItem): {
   let thinkingText =
     (storedCoT || resolved.thinkingText || plot.planSummary?.trim() || '').trim()
   let displayBody = resolved.displayBody
-  if (!displayBody.trim() && thinkingText.trim()) {
+  if (!displayBody.trim() && thinkingText.trim() && canPromoteThinkingToPlotBody(thinkingText)) {
     const promoted = resolveDatingAssistantDisplayText(thinkingText)
-    if (promoted.displayBody.trim()) {
+    if (promoted.displayBody.trim() && !looksLikeMetaReasoningLeak(promoted.displayBody)) {
       displayBody = promoted.displayBody
       if (!looksLikeStructuredCoT(thinkingText)) thinkingText = promoted.thinkingText
     }
+  }
+  if (looksLikeMetaReasoningLeak(displayBody)) {
+    if (!thinkingText.trim()) thinkingText = displayBody
+    displayBody = ''
   }
   return { thinkingText, displayBody }
 }

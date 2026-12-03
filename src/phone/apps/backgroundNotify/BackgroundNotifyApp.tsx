@@ -36,41 +36,8 @@ import {
   stopBackgroundMediaKeepAlive,
 } from './backgroundMediaKeepAlive'
 import { shouldUseAudioForKeepAlive } from './backgroundKeepAliveStrategy'
+import { WxSwitch } from '../../components/WxSwitch'
 
-function WxSwitch({
-  on,
-  onToggle,
-  pending,
-}: {
-  on: boolean
-  onToggle: () => void
-  pending?: boolean
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-busy={pending}
-      onClick={onToggle}
-      className="relative h-8 w-[52px] shrink-0 rounded-full transition-[background-color] duration-300 ease-out active:scale-[0.98]"
-      style={{ backgroundColor: on ? '#000000' : '#cccccc' }}
-    >
-      <motion.span
-        className="pointer-events-none absolute top-1 left-1 h-6 w-6 rounded-full bg-white shadow-[0_1px_4px_rgba(0,0,0,0.18)]"
-        animate={{ x: on ? 22 : 0 }}
-        transition={{ type: 'spring', stiffness: 560, damping: 38, mass: 0.72 }}
-        aria-hidden
-      />
-      {pending ? (
-        <span
-          className="pointer-events-none absolute inset-0 rounded-full ring-2 ring-black/12"
-          aria-hidden
-        />
-      ) : null}
-    </button>
-  )
-}
 
 function Card({ children }: { children: React.ReactNode }) {
   return (

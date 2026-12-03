@@ -32,6 +32,7 @@ import {
   type MessagesThreadRow,
   type WxActiveChat,
 } from './messagesThreadTypes'
+import { UnreadBadgeBounce } from '../../components/UnreadBadgeBounce'
 import { WeChatBlockedContactBadge } from './WeChatBlockedContactBadge'
 import { WeChatThreadPreviewText, WeChatThreadTimeText, WeChatUnreadBadgeText } from './wechatUnreadCountText'
 
@@ -461,20 +462,19 @@ function MessageThreadListItem({
                 {avatarInitial(t.name)}
               </div>
             )}
-            {t.unread > 0 ? (
-              <span
-                className={`pointer-events-none absolute right-0 top-0 flex items-center justify-center rounded-full text-[10px] font-bold leading-none text-white ${
-                  muted
-                    ? 'h-[10px] w-[10px] translate-x-[30%] -translate-y-[30%]'
-                    : 'min-h-[18px] min-w-[18px] -translate-y-[30%] translate-x-[35%] px-[5px]'
-                }`}
-                style={{ background: LUMI_SHELL.badgeRed, boxShadow: '0 0 0 1.5px rgba(255,255,255,0.95)' }}
-                title={`未读 ${t.unread} 条`}
-                aria-label={`未读 ${t.unread} 条`}
-              >
-                {muted ? null : <WeChatUnreadBadgeText count={t.unread} />}
-              </span>
-            ) : null}
+            <UnreadBadgeBounce
+              count={t.unread}
+              className={`pointer-events-none absolute right-0 top-0 flex items-center justify-center rounded-full text-[10px] font-bold leading-none text-white ${
+                muted
+                  ? 'h-[10px] w-[10px] translate-x-[30%] -translate-y-[30%]'
+                  : 'min-h-[18px] min-w-[18px] -translate-y-[30%] translate-x-[35%] px-[5px]'
+              }`}
+              style={{ background: LUMI_SHELL.badgeRed, boxShadow: '0 0 0 1.5px rgba(255,255,255,0.95)' }}
+              title={`未读 ${t.unread} 条`}
+              aria-label={`未读 ${t.unread} 条`}
+            >
+              {muted ? null : <WeChatUnreadBadgeText count={t.unread} />}
+            </UnreadBadgeBounce>
           </span>
           <div className="min-w-0 flex-1 pr-1">
             <div className="flex items-start justify-between gap-2">

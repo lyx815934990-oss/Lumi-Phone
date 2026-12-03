@@ -1345,7 +1345,7 @@ export type WeChatForwardedMessageItem = {
   /** 消息已撤回 */
   isRecalled?: boolean
   /** 图片 / 表情包（表情包时 isSticker=true） */
-  images?: { base64: string; type: WeChatImageMime }[]
+  images?: WeChatChatImage[]
   isSticker?: boolean
   voice?: WeChatVoicePayload
   redPacket?: WeChatRedPacketPayload
@@ -1429,7 +1429,7 @@ export type WeChatChatMessage = {
   /** 合并转发聊天记录卡片 */
   chatHistory?: WeChatChatHistoryPayload
   /** 图片消息：纯图片时 content 允许为空串 */
-  images?: { base64: string; type: WeChatImageMime }[]
+  images?: WeChatChatImage[]
   /** AI 配图异步生成中（占位气泡） */
   imageGenPending?: boolean
   /** AI 配图：已有描述、等待用户确认后再生成 */
@@ -1500,10 +1500,30 @@ export type WeChatChatMessage = {
      * （用户拉黑角色时标在角色气泡上；角色拉黑用户时标在用户气泡上。）
      */
     blockRejectIcon?: boolean
+    /**
+     * Discord 主题专属：消息 emoji 贴纸反应（双方可见；可持久化）。
+     */
+    reactions?: Array<{
+      emoji: string
+      reactors: Array<{
+        id: string
+        name: string
+        side: 'player' | 'character'
+        at: number
+      }>
+    }>
   }
 }
 
 export type WeChatImageMime = 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp'
+
+/** 聊天图片 / 表情包：优先内嵌 base64；外链 CORS 读不到时用 remoteUrl 仅展示 */
+export type WeChatChatImage = {
+  base64: string
+  type: WeChatImageMime
+  /** http(s) / 同源相对路径；有值时气泡可直接用 URL 显示（可不含 base64） */
+  remoteUrl?: string
+}
 
 /** 聊天记录全文搜索索引行（仅 id / 内容 / 时间 / 类型） */
 export type WeChatMessageSearchIndexRow = Pick<WeChatChatMessage, 'id' | 'content' | 'timestamp' | 'type'>

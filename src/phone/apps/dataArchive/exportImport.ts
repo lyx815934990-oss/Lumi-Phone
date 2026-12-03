@@ -1,17 +1,36 @@
-import { ARCHIVE_KIND, ARCHIVE_VERSION, LUMI_ARCHIVE_IMPORTED_EVENT } from './constants'
+import {
+  ARCHIVE_JSON_VERSIONS,
+  ARCHIVE_KIND,
+  ARCHIVE_VERSION,
+  LUMI_ARCHIVE_IMPORTED_EVENT,
+} from './constants'
 import {
   filterIdbSnapshotForUserData,
   filterLocalStorageSnapshotForUserData,
 } from './archiveUserDataFilter'
 import {
+  buildLumiZipBlob,
+  convertLegacyLumiJsonTextToV3ZipBlob,
+  estimateUnzippedChars,
+  idbNdjsonPath,
+  isZipArchiveBytes,
+  parseNdjsonRecords,
+  unzipLumiArchive,
+} from './lumiArchiveZip'
+import {
+  STREAM_CONVERT_AUTO_SLIM_BYTES,
+  streamConvertLegacyLumiJsonTextToV3Zip,
+} from './streamConvertLegacyJson'
+import {
   dumpWeChatPersonaIndexedDbSnapshot,
+  restoreWeChatPersonaIndexedDbFromStoreIterators,
   restoreWeChatPersonaIndexedDbSnapshot,
 } from './scanWeChatPersonaIndexedDb'
 
 export type LumiCloudArchive = {
   kind: typeof ARCHIVE_KIND
-  /** 1：仅 localStorage；2：含 wechatIndexedDb */
-  version: 1 | 2
+  /** 1：仅 localStorage；2：含 wechatIndexedDb；3：见 ZIP manifest */
+  version: 1 | 2 | 3
   exportedAt: number
   localStorage: Record<string, string | null>
   wechatIndexedDb?: {
@@ -67,11 +86,11 @@ function sanitizeUserArchiveBaseName(input: string): string {
   return t
 }
 
-/** 生成安全下载文件名：JSON 数据包，后缀固定 .json（旧版 .lumi 仍可导入） */
+/** 生成安全下载文件名：v3 默认 .lumi（ZIP） */
 export function buildLumiArchiveDownloadFilename(userLabel: string | null | undefined): string {
   const cleaned = sanitizeUserArchiveBaseName(userLabel ?? '')
   const base = cleaned || defaultLumiArchiveBaseName()
-  return `${base}.json`
+  return `${base}.lumi`
 }
 
 function toExportError(error: unknown): Error {
@@ -99,123 +118,6 @@ function isIosLike(): boolean {
   )
 }
 
-type JsonBlobBuilder = {
-  parts: BlobPart[]
-  approxChars: number
-  push: (chunk: string) => void
-  flush: () => Promise<void>
-}
-
-function createJsonBlobBuilder(): JsonBlobBuilder {
-  const parts: BlobPart[] = []
-  let approxChars = 0
-  let sinceYield = 0
-  const builder: JsonBlobBuilder = {
-    parts,
-    approxChars: 0,
-    push(chunk: string) {
-      parts.push(chunk)
-      approxChars += chunk.length
-      builder.approxChars = approxChars
-      sinceYield += chunk.length
-    },
-    async flush() {
-      // 每拼约 256KB 文本让出主线程，减轻 iOS 卡死/OOM 连带「模块加载失败」
-      if (sinceYield < 262_144) return
-      sinceYield = 0
-      await yieldToUi()
-    },
-  }
-  return builder
-}
-
-/**
- * 分片拼出归档 JSON Blob：避免整包 JSON.stringify 同时占着对象树 + 巨串，
- * 这是手机上导出后报「Importing a module script failed」的主因。
- */
-async function buildArchiveBlobFromParts(
-  localStorageSnap: Record<string, string | null>,
-  idb: {
-    dbName: string
-    dbVersion: number
-    stores: Record<string, unknown[]>
-  } | null,
-): Promise<{ blob: Blob; approxBytes: number }> {
-  const b = createJsonBlobBuilder()
-  const note = idb
-    ? '仅含用户活动数据（localStorage + IndexedDB）；已排除代码内置默认项与可重建缓存。'
-    : '仅含用户活动的 localStorage；已排除代码内置默认项与可重建缓存。'
-
-  try {
-    b.push('{')
-    b.push(`"kind":${JSON.stringify(ARCHIVE_KIND)}`)
-    b.push(`,"version":${ARCHIVE_VERSION}`)
-    b.push(`,"exportedAt":${Date.now()}`)
-    b.push(',"localStorage":{')
-
-    const lsKeys = Object.keys(localStorageSnap)
-    for (let i = 0; i < lsKeys.length; i += 1) {
-      const key = lsKeys[i]!
-      if (i > 0) b.push(',')
-      b.push(JSON.stringify(key))
-      b.push(':')
-      b.push(JSON.stringify(localStorageSnap[key] ?? null))
-      delete localStorageSnap[key]
-      await b.flush()
-    }
-    b.push('}')
-
-    if (idb) {
-      b.push(',"wechatIndexedDb":{')
-      b.push(`"dbName":${JSON.stringify(idb.dbName)}`)
-      b.push(`,"dbVersion":${idb.dbVersion}`)
-      b.push(',"stores":{')
-      const storeNames = Object.keys(idb.stores)
-      for (let si = 0; si < storeNames.length; si += 1) {
-        const storeName = storeNames[si]!
-        const rows = idb.stores[storeName] ?? []
-        if (si > 0) b.push(',')
-        b.push(JSON.stringify(storeName))
-        b.push(':[')
-        for (let ri = 0; ri < rows.length; ri += 1) {
-          if (ri > 0) b.push(',')
-          try {
-            b.push(JSON.stringify(rows[ri]))
-          } catch (e) {
-            throw toExportError(e)
-          }
-          ;(rows as unknown[])[ri] = undefined
-          if (ri % 24 === 23) await b.flush()
-        }
-        b.push(']')
-        delete idb.stores[storeName]
-        await yieldToUi()
-      }
-      b.push('}}')
-    }
-
-    b.push(',"meta":{')
-    b.push(`"generator":${JSON.stringify('Lumi Phone · Data Archive')}`)
-    b.push(`,"note":${JSON.stringify(note)}`)
-    b.push('}}')
-  } catch (e) {
-    b.parts.length = 0
-    throw toExportError(e)
-  }
-
-  let blob: Blob
-  try {
-    // 下载用 octet-stream：iOS 对 application/json 常会另存成「文本」无后缀文件
-    blob = new Blob(b.parts, { type: 'application/octet-stream' })
-  } catch (e) {
-    throw toExportError(e)
-  } finally {
-    b.parts.length = 0
-  }
-
-  return { blob, approxBytes: b.approxChars * 2 }
-}
-
 export async function exportDataToFile(options?: {
   /** 用户自定义主文件名，可不含后缀；非法字符会替换为下划线 */
   displayName?: string | null
@@ -226,7 +128,6 @@ export async function exportDataToFile(options?: {
   const lsRaw = collectLocalStorageSnapshot()
   await yieldToUi()
 
-  // 只保留用户活动数据：去掉代码默认种子与可重建缓存
   const localStorageSnap = filterLocalStorageSnapshotForUserData(lsRaw)
   const idbSnap = idbRaw ? filterIdbSnapshotForUserData(idbRaw) : null
   await yieldToUi()
@@ -234,14 +135,13 @@ export async function exportDataToFile(options?: {
   let blob: Blob
   let approxBytes: number
   try {
-    const built = await buildArchiveBlobFromParts(localStorageSnap, idbSnap)
+    const built = await buildLumiZipBlob(localStorageSnap, idbSnap)
     blob = built.blob
     approxBytes = built.approxBytes
   } catch (e) {
     throw toExportError(e)
   }
 
-  // 再让出一两帧，给 Safari 回收刚拆掉的对象树
   await yieldToUi()
   await yieldToUi()
 
@@ -262,8 +162,7 @@ type ShareNavigator = Navigator & {
 export async function downloadBlob(blob: Blob, filename: string): Promise<void> {
   const nav = navigator as ShareNavigator
   const ios = isIosLike()
-  const safeName = /\.(json|lumi)$/i.test(filename) ? filename : `${filename}.json`
-  // 强制二进制类型，避免被当成可编辑「文本」文档
+  const safeName = /\.(json|lumi)$/i.test(filename) ? filename : `${filename}.lumi`
   const binaryBlob =
     blob.type === 'application/octet-stream'
       ? blob
@@ -309,10 +208,37 @@ export type ImportArchiveResult = {
   keysSkippedQuota: number
   keysSkippedIdbMirror: number
   indexedDbRestored: boolean
+  /** 未压缩内容粗估，供 UI 决定是否提示刷新 */
+  approxContentBytes?: number
+  format?: 'json' | 'zip'
+  /** 导入前已将旧整包 JSON（v1/v2）自动转为 v3 分片包 */
+  convertedFromLegacyJson?: boolean
+  legacyJsonVersion?: 1 | 2
 }
 
-/** 已迁入 IndexedDB 的大键：导入时若 IDB 已恢复则不再强写 localStorage，避免顶爆配额 */
+/**
+ * 主数据在 IndexedDB（聊天 / 人设 / phoneKv 媒体）。
+ * localStorage 只承载设置类小键；下列键若出现在旧档 LS 快照里，IDB 已恢复后绝不再强写，避免顶爆配额。
+ */
 const LS_IDB_MIRROR_KEYS = new Set(['wechat-dating-archives-v1'])
+const LS_IDB_MIRROR_PREFIXES = [
+  'wechat-dating-plot-img-',
+  'wechat-dating-plot-font-',
+  'wechat-bubble-side-font-',
+  'phone-global-font-',
+  'wechat-album-image-',
+  'wechat-user-moment-image-',
+  'wechat-favorite-voice-audio-',
+  'wechat-shared-record-voice-audio-',
+  'wechat-avatar-chrome-',
+] as const
+/** IDB 已恢复时，单键超过此字符数视为误塞进 LS 的大 payload，跳过 */
+const LS_SKIP_HUGE_WHEN_IDB_CHARS = 256 * 1024
+
+function isIdbMirrorLocalStorageKey(key: string): boolean {
+  if (LS_IDB_MIRROR_KEYS.has(key)) return true
+  return LS_IDB_MIRROR_PREFIXES.some((p) => key.startsWith(p))
+}
 
 function isQuotaExceededError(e: unknown): boolean {
   if (!e || typeof e !== 'object') return false
@@ -330,7 +256,6 @@ function serializeLsValue(v: unknown): string {
 async function notifyArchiveImportedSync(): Promise<void> {
   if (typeof window === 'undefined') return
   try {
-    // 先锁微信内存回写并清进程缓存，再派发事件；避免导入前打开的注册空态覆盖刚恢复的账号
     const { markWechatStorePendingDiskRehydrate } = await import('../wechat/useWechatStore')
     markWechatStorePendingDiskRehydrate()
   } catch {
@@ -345,41 +270,10 @@ async function notifyArchiveImportedSync(): Promise<void> {
   window.dispatchEvent(new CustomEvent(LUMI_ARCHIVE_IMPORTED_EVENT))
 }
 
-/**
- * 从 .lumi / .json 恢复。v1 仅 localStorage；v2 另写回归档内附带的 IndexedDB 主库（须本机已有对应库结构）。
- * localStorage 单键配额失败时跳过该键并继续；主数据在 IndexedDB 时仍会派发刷新事件，无需整页重载。
- */
-export async function importDataFromFile(text: string): Promise<ImportArchiveResult> {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(text) as unknown
-  } catch {
-    throw new Error('文件不是有效的 JSON，无法解析。')
-  }
-  if (!parsed || typeof parsed !== 'object') throw new Error('归档格式无效（根节点须为对象）。')
-  const o = parsed as Record<string, unknown>
-  if (o.kind !== ARCHIVE_KIND) throw new Error('不是 Lumi 数据中心归档文件（缺少识别标记）。')
-  const ver = Number(o.version)
-  if (ver !== 1 && ver !== 2) throw new Error(`不支持的归档版本：${String(o.version)}（支持 1 或 2）。`)
-
-  let indexedDbRestored = false
-  if (ver >= 2) {
-    const idb = o.wechatIndexedDb
-    if (idb && typeof idb === 'object' && !Array.isArray(idb)) {
-      const stores = (idb as Record<string, unknown>).stores
-      if (stores && typeof stores === 'object' && !Array.isArray(stores)) {
-        await restoreWeChatPersonaIndexedDbSnapshot(stores as Record<string, unknown[]>)
-        indexedDbRestored = true
-      }
-    }
-  }
-
-  const snap = o.localStorage
-  if (!snap || typeof snap !== 'object' || Array.isArray(snap)) {
-    throw new Error('归档中缺少 localStorage 快照。')
-  }
-
-  // 导入前清掉已知 IDB 镜像大键，腾出 localStorage 配额给真正需要的键
+async function writeLocalStorageEntries(
+  entries: Array<{ k: string; v: string | null }>,
+  indexedDbRestored: boolean,
+): Promise<{ n: number; keysSkippedQuota: number; keysSkippedIdbMirror: number }> {
   if (typeof localStorage !== 'undefined') {
     for (const mirrorKey of LS_IDB_MIRROR_KEYS) {
       try {
@@ -393,9 +287,9 @@ export async function importDataFromFile(text: string): Promise<ImportArchiveRes
   type LsWrite = { k: string; value: string | null; size: number }
   const writes: LsWrite[] = []
   let keysSkippedIdbMirror = 0
-  for (const [k, v] of Object.entries(snap as Record<string, unknown>)) {
+  for (const { k, v } of entries) {
     if (typeof k !== 'string' || !k.trim()) continue
-    if (indexedDbRestored && LS_IDB_MIRROR_KEYS.has(k)) {
+    if (indexedDbRestored && isIdbMirrorLocalStorageKey(k)) {
       keysSkippedIdbMirror += 1
       continue
     }
@@ -403,10 +297,14 @@ export async function importDataFromFile(text: string): Promise<ImportArchiveRes
       writes.push({ k, value: null, size: 0 })
     } else {
       const value = serializeLsValue(v)
-      writes.push({ k, value, size: k.length + value.length })
+      const size = k.length + value.length
+      if (indexedDbRestored && size >= LS_SKIP_HUGE_WHEN_IDB_CHARS) {
+        keysSkippedIdbMirror += 1
+        continue
+      }
+      writes.push({ k, value, size })
     }
   }
-  // 小键优先，降低「大字体/壁纸先写爆配额导致关键配置全丢」的概率
   writes.sort((a, b) => a.size - b.size)
 
   let n = 0
@@ -424,35 +322,87 @@ export async function importDataFromFile(text: string): Promise<ImportArchiveRes
         keysSkippedQuota += 1
         continue
       }
-      // 非配额错误：若 IDB 已成功则仍继续并刷新 UI；否则中止
       if (indexedDbRestored || n > 0) {
         keysSkippedQuota += 1
         continue
       }
-      throw e instanceof Error
-        ? e
-        : new Error('写入本机小仓库（localStorage）失败。')
+      throw e instanceof Error ? e : new Error('写入设置键（localStorage）失败。')
     }
   }
 
-  if (n <= 0 && !indexedDbRestored) {
+  return { n, keysSkippedQuota, keysSkippedIdbMirror }
+}
+
+async function afterIndexedDbRestored(): Promise<void> {
+  try {
+    const { reconcileWeChatCharacterOwnershipAfterArchiveImport } = await import(
+      '../wechat/wechatAccountPersistence',
+    )
+    await reconcileWeChatCharacterOwnershipAfterArchiveImport()
+  } catch {
+    /* 归属修复失败不阻断导入 */
+  }
+}
+
+/**
+ * 旧版整包 JSON（v1/v2）。v3 请走 importDataFromFileBlob。
+ */
+export async function importDataFromFile(text: string): Promise<ImportArchiveResult> {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text) as unknown
+  } catch {
+    throw new Error('文件不是有效的 JSON，无法解析。')
+  }
+  if (!parsed || typeof parsed !== 'object') throw new Error('归档格式无效（根节点须为对象）。')
+  const o = parsed as Record<string, unknown>
+  if (o.kind !== ARCHIVE_KIND) throw new Error('不是 Lumi 数据中心归档文件（缺少识别标记）。')
+  const ver = Number(o.version)
+  if (!(ARCHIVE_JSON_VERSIONS as readonly number[]).includes(ver)) {
     throw new Error(
-      '本机小仓库（localStorage）空间不足，无法写入备份。请先点「压缩本机数据 · 清理冗余缓存」，或删除部分壁纸/字体后再导入。',
+      `不支持的归档版本：${String(o.version)}（整包 JSON 支持 ${ARCHIVE_JSON_VERSIONS.join('/')}；ZIP 请用 .lumi v${ARCHIVE_VERSION}）。`,
     )
   }
 
-  if (indexedDbRestored) {
-    try {
-      const { reconcileWeChatCharacterOwnershipAfterArchiveImport } = await import(
-        '../wechat/wechatAccountPersistence',
-      )
-      await reconcileWeChatCharacterOwnershipAfterArchiveImport()
-    } catch {
-      /* 归属修复失败不阻断导入；名册页仍会尝试自愈 */
+  let indexedDbRestored = false
+  if (ver >= 2) {
+    const idb = o.wechatIndexedDb
+    if (idb && typeof idb === 'object' && !Array.isArray(idb)) {
+      const stores = (idb as Record<string, unknown>).stores
+      if (stores && typeof stores === 'object' && !Array.isArray(stores)) {
+        await restoreWeChatPersonaIndexedDbSnapshot(stores as Record<string, unknown[]>)
+        indexedDbRestored = true
+        try {
+          ;(o as { wechatIndexedDb?: unknown }).wechatIndexedDb = undefined
+        } catch {
+          /* ignore */
+        }
+      }
     }
   }
 
-  // 无论 localStorage 是否部分跳过，只要主库/部分键已写入就刷新界面（修复「要整页重载才看到通讯录」）
+  const snap = o.localStorage
+  if (!snap || typeof snap !== 'object' || Array.isArray(snap)) {
+    throw new Error('归档中缺少 localStorage 快照。')
+  }
+
+  const entries = Object.entries(snap as Record<string, unknown>).map(([k, v]) => ({
+    k,
+    v: v === null || v === undefined ? null : serializeLsValue(v),
+  }))
+
+  const { n, keysSkippedQuota, keysSkippedIdbMirror } = await writeLocalStorageEntries(
+    entries,
+    indexedDbRestored,
+  )
+
+  if (n <= 0 && !indexedDbRestored) {
+    throw new Error(
+      '设置项无法写入本机（localStorage 空间不足），且归档里没有 IndexedDB 主库。请先点「清理本机冗余缓存」，或删除部分壁纸/字体后再导入。',
+    )
+  }
+
+  if (indexedDbRestored) await afterIndexedDbRestored()
   await notifyArchiveImportedSync()
 
   return {
@@ -460,5 +410,204 @@ export async function importDataFromFile(text: string): Promise<ImportArchiveRes
     keysSkippedQuota,
     keysSkippedIdbMirror,
     indexedDbRestored,
+    approxContentBytes: text.length * 2,
+    format: 'json',
+  }
+}
+
+async function importDataFromZipBytes(bytes: Uint8Array): Promise<ImportArchiveResult> {
+  const { manifest, files } = unzipLumiArchive(bytes)
+  const approxContentBytes = estimateUnzippedChars(files, manifest) * 2
+
+  let indexedDbRestored = false
+  const hasIdbFiles = Object.keys(files).some((p) => p.startsWith('idb/') && p.endsWith('.ndjson'))
+  if (hasIdbFiles) {
+    await restoreWeChatPersonaIndexedDbFromStoreIterators((storeName) => {
+      const path = idbNdjsonPath(storeName)
+      const text = files[path]
+      if (text == null) return null
+      delete files[path]
+      return parseNdjsonRecords(text)
+    })
+    indexedDbRestored = true
+    for (const path of Object.keys(files)) {
+      if (path.startsWith('idb/')) delete files[path]
+    }
+    await yieldToUi()
+  }
+
+  const lsText = files['localStorage.ndjson']
+  delete files['localStorage.ndjson']
+  if (lsText == null) {
+    throw new Error('归档缺少 localStorage.ndjson。')
+  }
+
+  const entries: Array<{ k: string; v: string | null }> = []
+  for await (const row of parseNdjsonRecords(lsText)) {
+    if (!row || typeof row !== 'object') continue
+    const r = row as { k?: unknown; v?: unknown }
+    if (typeof r.k !== 'string' || !r.k.trim()) continue
+    if (r.v === null || r.v === undefined) {
+      entries.push({ k: r.k, v: null })
+    } else if (typeof r.v === 'string') {
+      entries.push({ k: r.k, v: r.v })
+    } else {
+      entries.push({ k: r.k, v: serializeLsValue(r.v) })
+    }
+  }
+
+  const { n, keysSkippedQuota, keysSkippedIdbMirror } = await writeLocalStorageEntries(
+    entries,
+    indexedDbRestored,
+  )
+
+  if (n <= 0 && !indexedDbRestored) {
+    throw new Error(
+      '设置项无法写入本机（localStorage 空间不足），且归档里没有 IndexedDB 主库。请先点「清理本机冗余缓存」，或删除部分壁纸/字体后再导入。',
+    )
+  }
+
+  if (indexedDbRestored) await afterIndexedDbRestored()
+  await notifyArchiveImportedSync()
+
+  return {
+    keysRestored: n,
+    keysSkippedQuota,
+    keysSkippedIdbMirror,
+    indexedDbRestored,
+    approxContentBytes,
+    format: 'zip',
+  }
+}
+
+export type ConvertLegacyJsonOptions = {
+  /** 丢掉字体/大图/语音等侧存；大档默认 true */
+  slim?: boolean
+  onProgress?: (ratio: number, label: string) => void
+}
+
+/**
+ * 仅转换：旧整包 JSON（v1/v2）→ v3 .lumi Blob（不写入本机）。
+ * 走流式扫描，不整包 JSON.parse，200MB+ 可转（建议 slim）。
+ */
+export async function convertLegacyJsonBlobToV3Lumi(
+  file: Blob,
+  options: ConvertLegacyJsonOptions = {},
+): Promise<{
+  blob: Blob
+  filename: string
+  fromVersion: 1 | 2
+  approxBytes: number
+  slim: boolean
+  slimDropped: number
+}> {
+  const autoSlim = file.size >= STREAM_CONVERT_AUTO_SLIM_BYTES
+  const slim = options.slim ?? autoSlim
+  const text = await file.text()
+  await yieldToUi()
+  let converted
+  try {
+    converted = await streamConvertLegacyLumiJsonTextToV3Zip(text, {
+      slim,
+      onProgress: options.onProgress,
+    })
+  } catch (e) {
+    if (e instanceof Error) {
+      const msg = e.message || ''
+      if (
+        /out of memory|allocation failed|invalid string length|maximum call stack/i.test(msg) ||
+        e.name === 'RangeError'
+      ) {
+        throw new Error(
+          '旧版整包 JSON 过大，手机内存不足无法转换。请到数据中心点「复制提示词」，打开豆包等 AI，上传旧 .json + 粘贴提示词，下载生成的 .lumi 再导入。',
+        )
+      }
+    }
+    // 流式失败时小档回退旧路径
+    if (file.size < STREAM_CONVERT_AUTO_SLIM_BYTES) {
+      try {
+        const fallback = await convertLegacyLumiJsonTextToV3ZipBlob(text)
+        const base =
+          file instanceof File && file.name.trim()
+            ? file.name.replace(/\.(json|lumi)$/i, '').trim()
+            : defaultLumiArchiveBaseName()
+        return {
+          blob: fallback.blob,
+          filename: buildLumiArchiveDownloadFilename(base || defaultLumiArchiveBaseName()),
+          fromVersion: fallback.fromVersion,
+          approxBytes: fallback.approxBytes,
+          slim: false,
+          slimDropped: 0,
+        }
+      } catch {
+        /* fall through */
+      }
+    }
+    throw e instanceof Error ? e : new Error('转换失败')
+  }
+  const base =
+    file instanceof File && file.name.trim()
+      ? file.name.replace(/\.(json|lumi)$/i, '').trim()
+      : defaultLumiArchiveBaseName()
+  const nameBase = (base || defaultLumiArchiveBaseName()) + (slim ? '.slim' : '')
+  return {
+    blob: converted.blob,
+    filename: buildLumiArchiveDownloadFilename(nameBase),
+    fromVersion: converted.fromVersion,
+    approxBytes: converted.approxBytes,
+    slim,
+    slimDropped: converted.slimDropped,
+  }
+}
+
+/**
+ * 统一入口：按 ZIP 魔数分流 v3 .lumi；旧整包 JSON（v1/v2）自动转为 v3 后再导入。
+ */
+export async function importDataFromFileBlob(file: Blob): Promise<ImportArchiveResult> {
+  const buf = await file.arrayBuffer()
+  const bytes = new Uint8Array(buf)
+  if (isZipArchiveBytes(bytes)) {
+    return importDataFromZipBytes(bytes)
+  }
+
+  const text = new TextDecoder('utf-8').decode(bytes)
+  await yieldToUi()
+
+  // 旧整包 JSON → 流式转 v3 分片包再导入（大档自动 slim）
+  const slim = bytes.byteLength >= STREAM_CONVERT_AUTO_SLIM_BYTES
+  let converted
+  try {
+    converted = await streamConvertLegacyLumiJsonTextToV3Zip(text, { slim })
+  } catch (convertErr) {
+    const msg = convertErr instanceof Error ? convertErr.message : ''
+    if (/out of memory|allocation failed|invalid string length|RangeError|内存不足/i.test(msg)) {
+      throw new Error(
+        '旧版整包 JSON 过大，浏览器无法转换导入。请到数据中心点「复制提示词」，打开豆包等 AI，上传旧 .json + 粘贴提示词，下载 .lumi 后再「恢复导入」。',
+      )
+    }
+    // 非 Lumi / 流式扫失败：小档尝试旧 parse；否则抛出
+    if (bytes.byteLength < STREAM_CONVERT_AUTO_SLIM_BYTES) {
+      try {
+        const legacy = await convertLegacyLumiJsonTextToV3ZipBlob(text)
+        const zipBytes = new Uint8Array(await legacy.blob.arrayBuffer())
+        const result = await importDataFromZipBytes(zipBytes)
+        return {
+          ...result,
+          convertedFromLegacyJson: true,
+          legacyJsonVersion: legacy.fromVersion,
+        }
+      } catch {
+        return importDataFromFile(text)
+      }
+    }
+    throw convertErr instanceof Error ? convertErr : new Error('旧档转换失败')
+  }
+
+  const zipBytes = new Uint8Array(await converted.blob.arrayBuffer())
+  const result = await importDataFromZipBytes(zipBytes)
+  return {
+    ...result,
+    convertedFromLegacyJson: true,
+    legacyJsonVersion: converted.fromVersion,
   }
 }

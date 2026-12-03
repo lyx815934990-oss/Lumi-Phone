@@ -326,14 +326,14 @@ export type WeChatBubbleTheme = {
   glassBubbleStyleOther?: boolean
   /** 液态玻璃等 CSS 皮肤：自己是否套用玻璃气泡表面；缺省 true */
   glassBubbleStyleSelf?: boolean
-  /** 尾巴样式：wechat 三角；imessage 切角；telegram 鸟喙三角 */
-  bubbleTailStyle?: 'wechat' | 'imessage' | 'telegram' | 'talkmaker'
+  /** 尾巴样式：wechat 三角；imessage 切角；telegram 鸟喙；talkmaker 底角；line LINE 底角；magazine 杂志无尾巴 */
+  bubbleTailStyle?: 'wechat' | 'imessage' | 'telegram' | 'talkmaker' | 'line' | 'magazine' | 'pixel' | 'receipt' | 'seoul' | 'otome' | 'vapor' | 'nokia-lcd' | 'win-xp' | 'qq-2008' | 'y2k-jelly' | 'pop-comic' | 'dessert-menu' | 'summer-pool' | 'morandi-fog' | 'sakura-story' | 'pure-black' | 'discord'
   /**
    * 特殊消息（转账/红包/语音等）渲染风格。
    * 缺省时从 `bubbleTailStyle` 推导（兼容历史预设）。
    * 外观工坊导出应显式写 `lumi`，避免文字尖角的 wechat 尾巴连带换成微信橙卡特殊消息。
    */
-  messengerBubbleStyle?: 'lumi' | 'wechat' | 'imessage' | 'telegram' | 'talkmaker'
+  messengerBubbleStyle?: 'lumi' | 'wechat' | 'imessage' | 'telegram' | 'talkmaker' | 'line' | 'magazine' | 'pixel' | 'receipt' | 'seoul' | 'otome' | 'vapor' | 'nokia-lcd' | 'win-xp' | 'qq-2008' | 'y2k-jelly' | 'pop-comic' | 'dessert-menu' | 'summer-pool' | 'morandi-fog' | 'sakura-story' | 'pure-black' | 'discord'
   /**
    * 连续同侧消息仅首条显示头像列（与常见 IM 一致）；关闭则每条都占头像位。
    * 需 `showAvatar` 为 true 时才有视觉效果。
@@ -413,7 +413,7 @@ export const WECHAT_BUBBLE_DEFAULT_MAX_WIDTH_PCT = 75
 /** 气泡视觉大小：100 为模版原始内边距 */
 export const WECHAT_BUBBLE_DEFAULT_SCALE_PCT = 100
 /** 非微信经典主题的默认头像边长 */
-export const WECHAT_BUBBLE_DEFAULT_AVATAR_SIZE_PX = 40
+export const WECHAT_BUBBLE_DEFAULT_AVATAR_SIZE_PX = 48
 
 function clampBubbleMetric(n: unknown, min: number, max: number, fallback: number): number {
   const v = typeof n === 'number' ? n : Number(n)
@@ -454,7 +454,7 @@ export function resolveBubbleAvatarSizePx(bubble: WeChatBubbleTheme, side: 'self
   if (typeof raw === 'number' && Number.isFinite(raw)) {
     return clampBubbleMetric(raw, 28, 64, WECHAT_BUBBLE_DEFAULT_AVATAR_SIZE_PX)
   }
-  return bubble.bubbleTailStyle === 'wechat' ? 42 : WECHAT_BUBBLE_DEFAULT_AVATAR_SIZE_PX
+  return WECHAT_BUBBLE_DEFAULT_AVATAR_SIZE_PX
 }
 
 export function resolveBubbleAvatarRadiusPx(bubble: WeChatBubbleTheme, side: 'self' | 'other'): number {
@@ -1209,7 +1209,6 @@ export const DEFAULT_CUSTOMIZATION: CustomizationState = {
     'sandbox',
     'evolution',
     'coupleSpace',
-    'thinkingChain',
   ],
   /** 旧工具页图标槽位（已取消独立工具页，保留字段兼容存档） */
   desktopLayoutPage2: [null, null, null, null, null, null, null, null],

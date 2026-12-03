@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 
 import { canonicalPublicImagePath } from '../../publicAssetUrl'
 import { compressAvatarDataUrl, MAX_AVATAR_DATA_URL_LEN } from '../apps/wechat/avatarCompress'
+import { ElasticCapsuleSwitch } from './ElasticCapsuleSwitch'
 import { ImageCropperModal } from './ImageCropperModal'
 import { Pressable } from './Pressable'
 import type { PersonalCardStyle, Profile } from '../types'
@@ -451,19 +452,16 @@ export function PersonalCardEditModal({
                   开启后底边永远淡出无硬边；范围改渐变带高度，程度改带内过渡陡峭度
                 </p>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={styleDraft.fadeEnabled}
-                onClick={() => patchStyle({ fadeEnabled: !styleDraft.fadeEnabled })}
-                className="relative h-7 w-12 shrink-0 rounded-full transition-colors"
-                style={{ background: styleDraft.fadeEnabled ? '#111' : '#d4d4d8' }}
-              >
-                <span
-                  className="absolute top-0.5 size-6 rounded-full bg-white shadow transition-transform"
-                  style={{ left: styleDraft.fadeEnabled ? 22 : 2 }}
-                />
-              </button>
+              <ElasticCapsuleSwitch
+                checked={styleDraft.fadeEnabled}
+                onChange={(next) => patchStyle({ fadeEnabled: next })}
+                width={48}
+                height={28}
+                thumbSize={24}
+                thumbInset={2}
+                onColor="#111"
+                offColor="#d4d4d8"
+              />
             </div>
             <div
               className={`mt-3 space-y-3.5 ${styleDraft.fadeEnabled ? '' : 'pointer-events-none opacity-40'}`}

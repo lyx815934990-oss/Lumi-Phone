@@ -1,5 +1,16 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { BookOpen, BookmarkPlus, ChevronDown, Eye, Link2, RotateCcw, Trash2, X } from 'lucide-react'
+import {
+  BookOpen,
+  BookmarkPlus,
+  ChevronDown,
+  Download,
+  Eye,
+  Link2,
+  RotateCcw,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ApiConfig } from '../../api/types'
 import { generateWorldBookItemContent } from './ai'
@@ -33,6 +44,12 @@ import { ensureMeetVol10EpilogueIfNeeded, hasMeetCharacterWechatLinked } from '.
 import { hasMeetVol10GraduatedEpilogue } from '../../lumiMeet/meetNineDimensionWorldBooks'
 import { isMeetSyncedCharacter } from '../../lumiMeet/meetUserProfileSnapshot'
 import { personaDb } from './idb'
+import {
+  buildWorldBooksExportPayload,
+  downloadWorldBooksJsonFile,
+  parseWorldBooksImportJson,
+  remintWorldBookIds,
+} from './worldBookJsonIo'
 import {
   countWorldBookAfterMarkableAsInitial,
   countWorldBookAfterResettable,
@@ -79,6 +96,7 @@ export function WorldBooksEditor({
   const [archiveGuideOpen, setArchiveGuideOpen] = useState(false)
   const [alignUserBusy, setAlignUserBusy] = useState(false)
   const [alignUserToast, setAlignUserToast] = useState<string | null>(null)
+  const worldBookJsonInputRef = useRef<HTMLInputElement>(null)
   const meetVol10BackfillAttemptedRef = useRef(false)
 
   const [networkPeersForInsert, setNetworkPeersForInsert] = useState<
@@ -496,8 +514,56 @@ export function WorldBooksEditor({
   const outlineBtn =
     'inline-flex items-center gap-1.5 rounded-full border border-[#D2D0CB] bg-[#F8F7F4] px-3 py-1.5 text-[12px] font-medium text-[#5A6574] transition hover:border-[#8A909A] hover:bg-[#EDEBE7] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45'
 
+  const exportWorldBooksJson = useCallback(() => {
+    if (!worldBooks.length) {
+      setAlignUserToast('当前没有世界书可导出')
+      window.setTimeout(() => setAlignUserToast(null), 3200)
+      return
+    }
+    const charName = character.name?.trim() || character.wechatNickname?.trim() || '角色'
+    const payload = buildWorldBooksExportPayload(worldBooks, {
+      name: `${charName}·世界书`,
+      note: forPlayerIdentity ? '玩家身份世界书导出' : '人设世界书导出',
+    })
+    const safe = charName.replace(/[<>:"/\\|?*\x00-\x1f]+/g, '_').slice(0, 40)
+    downloadWorldBooksJsonFile(payload, `【Lumi】世界书-${safe}.json`)
+    setAlignUserToast(`已导出 ${worldBooks.length} 卷世界书`)
+    window.setTimeout(() => setAlignUserToast(null), 3600)
+  }, [character.name, character.wechatNickname, forPlayerIdentity, worldBooks])
+
+  const importWorldBooksJson = useCallback(
+    async (file: File) => {
+      try {
+        const text = await file.text()
+        const parsed = parseWorldBooksImportJson(text)
+        const minted = remintWorldBookIds(parsed.worldBooks)
+        setWorldBooks((prev) => [...minted, ...prev])
+        const itemCount = minted.reduce((n, b) => n + (b.items?.length ?? 0), 0)
+        setAlignUserToast(
+          `已导入「${parsed.label}」· ${minted.length} 卷 / ${itemCount} 条（${parsed.source}）`,
+        )
+        window.setTimeout(() => setAlignUserToast(null), 5200)
+      } catch (e) {
+        setAlignUserToast(e instanceof Error ? e.message : '导入失败')
+        window.setTimeout(() => setAlignUserToast(null), 4200)
+      }
+    },
+    [setWorldBooks],
+  )
+
   return (
     <div className="relative min-h-[min(100vh,860px)] pb-36" style={{ background: BG_PAGE }}>
+      <input
+        ref={worldBookJsonInputRef}
+        type="file"
+        accept=".json,application/json"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (f) void importWorldBooksJson(f)
+        }}
+      />
       <div className="px-5 pt-6 pb-4">
         <p
           className="font-medium uppercase"
@@ -550,6 +616,25 @@ export function WorldBooksEditor({
               >
                 <BookOpen className="size-3.5 shrink-0" strokeWidth={2} style={{ color: '#9A9A95' }} />
                 编辑说明
+              </button>
+              <button
+                type="button"
+                onClick={() => worldBookJsonInputRef.current?.click()}
+                className={outlineBtn}
+                title="导入 Lumi 世界书 JSON，或酒馆 entries 世界书"
+              >
+                <Upload className="size-3.5 shrink-0" strokeWidth={2} style={{ color: '#9A9A95' }} />
+                导入 JSON
+              </button>
+              <button
+                type="button"
+                onClick={exportWorldBooksJson}
+                disabled={!worldBooks.length}
+                className={outlineBtn}
+                title="导出当前全部世界书为 Lumi JSON"
+              >
+                <Download className="size-3.5 shrink-0" strokeWidth={2} style={{ color: '#9A9A95' }} />
+                导出 JSON
               </button>
             </div>
           </div>
@@ -745,7 +830,7 @@ export function WorldBooksEditor({
               尚无世界书卷轴
             </p>
             <p style={{ fontSize: 11, color: '#C2BEB6', marginTop: 6, lineHeight: 1.55 }}>
-              点击下方「缔造新世界」创建第一卷；也可在名册「新建角色人设 › 导入设定文档」带入 txt / docx
+              点击下方「缔造新世界」创建第一卷；上方「导入 JSON」可带入 Lumi / 酒馆世界书；名册新建也可导入 txt / docx
             </p>
           </div>
         ) : (

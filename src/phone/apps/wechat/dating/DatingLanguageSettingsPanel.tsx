@@ -9,6 +9,7 @@ import {
   WECHAT_CHAT_LANGUAGE_OPTIONS,
 } from '../wechatChatLanguage'
 import { summarizeDatingLanguageSettings } from './datingLanguagePrompt'
+import { WxSwitch } from '../../../components/WxSwitch'
 
 export type DatingLanguageSettingsValue = {
   plotOutputLanguage: string
@@ -22,24 +23,6 @@ export type DatingLanguageSettingsValue = {
 
 export type DatingLanguageSettingsPatch = Partial<DatingLanguageSettingsValue>
 
-function WxSwitch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      onClick={onToggle}
-      className="relative h-8 w-[52px] shrink-0 self-center rounded-full transition-colors duration-200"
-      style={{ backgroundColor: on ? '#000000' : '#cccccc' }}
-    >
-      <span
-        className="absolute top-1 h-6 w-6 rounded-full bg-white shadow-sm transition-[left] duration-200 ease-out"
-        style={{ left: on ? 26 : 4 }}
-        aria-hidden
-      />
-    </button>
-  )
-}
 
 function LangSelect({ value, onChange }: { value: string; onChange: (code: string) => void }) {
   return (

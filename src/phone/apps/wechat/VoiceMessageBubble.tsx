@@ -6,6 +6,7 @@ import type { WeChatBubbleTheme } from '../../types'
 import {
   ImessageVoiceBubbleFace,
   TalkmakerVoiceBubbleFace,
+  LineVoiceBubbleFace,
   MessengerVoiceBubbleShell,
   TelegramVoiceBubbleFace,
   isAltMessengerBubbleStyle,
@@ -20,8 +21,14 @@ import {
   wechatVoiceBubbleWidthPx,
 } from './wechatBubbleWechatUi'
 import { formatTalkmakerExternalTime, TalkmakerExternalTimestamp } from './wechatBubbleTalkmakerUi'
+import { formatLineExternalTime, LineExternalMeta } from './wechatBubbleLineUi'
 import { CssVoiceShell } from './cssSkinShells'
 import { bubbleSideFontFamilyCss } from './wechatBubbleSideFonts'
+import {
+  QQ_2008,
+  qq2008FontStyle,
+  qq2008RaisedBorder,
+} from './wechatBubbleQq2008Ui'
 
 export type VoiceMessageBubbleProps = {
   isUser: boolean
@@ -80,6 +87,21 @@ function messengerTranscriptUi(messengerStyle: MessengerBubbleStyle, isSelf: boo
       : {
           toggle: 'border-black/10 bg-white/70 text-gray-600',
           panel: 'border-black/10 bg-[#eef2f5] text-gray-900',
+          panelDivider: 'border-black/10',
+          firstChar: 'text-gray-900',
+        }
+  }
+  if (messengerStyle === 'line') {
+    return isSelf
+      ? {
+          toggle: 'border-white/30 bg-white/15 text-white/90',
+          panel: 'border-white/25 bg-[#05b34c] text-white',
+          panelDivider: 'border-white/20',
+          firstChar: 'text-white',
+        }
+      : {
+          toggle: 'border-black/10 bg-white/70 text-gray-600',
+          panel: 'border-black/10 bg-[#f3f4f6] text-gray-900',
           panelDivider: 'border-black/10',
           firstChar: 'text-gray-900',
         }
@@ -590,6 +612,10 @@ export function VoiceMessageBubble({
     messengerStyle === 'talkmaker' && typeof messageTimestampMs === 'number'
       ? formatTalkmakerExternalTime(messageTimestampMs)
       : null
+  const lineTimeLabel =
+    messengerStyle === 'line' && typeof messageTimestampMs === 'number'
+      ? formatLineExternalTime(messageTimestampMs)
+      : null
 
   const messengerRadiusPx =
     bubble && isAltMessengerBubbleStyle(messengerStyle)
@@ -643,6 +669,8 @@ export function VoiceMessageBubble({
               />
             ) : messengerStyle === 'talkmaker' ? (
               <TalkmakerVoiceBubbleFace duration={duration} isPlaying={isPlaying} />
+            ) : messengerStyle === 'line' ? (
+              <LineVoiceBubbleFace isSelf={isUser} duration={duration} isPlaying={isPlaying} />
             ) : (
               <TelegramVoiceBubbleFace
                 isSelf={isUser}
@@ -686,9 +714,145 @@ export function VoiceMessageBubble({
             {voiceBlock}
             {!isUser ? <TalkmakerExternalTimestamp timeLabel={talkmakerTimeLabel} /> : null}
           </div>
+        ) : lineTimeLabel ? (
+          <div className={`flex max-w-full items-end gap-1 ${isUser ? 'justify-end' : ''}`}>
+            {isUser ? (
+              <LineExternalMeta
+                timeLabel={lineTimeLabel}
+                isSelf
+                showReadReceipt={telegramShowReadChecks !== false}
+              />
+            ) : null}
+            {voiceBlock}
+            {!isUser ? <LineExternalMeta timeLabel={lineTimeLabel} isSelf={false} /> : null}
+          </div>
         ) : (
           voiceBlock
         )}
+      </div>
+    )
+  }
+
+  const isQq2008Voice =
+    bubble?.bubbleTailStyle === 'qq-2008' || bubble?.messengerBubbleStyle === 'qq-2008'
+
+  if (isQq2008Voice) {
+    const qqWaveActive = 'var(--wx-special-voice-wave-active-other, #1E90FF)'
+    const qqWaveIdle = 'var(--wx-special-voice-wave-idle, #9DBDD6)'
+    return (
+      <div
+        data-wx-msg-kind="voice"
+        data-wx-special-card
+        className="w-[min(220px,100%)]"
+        style={{ fontFamily: QQ_2008.font }}
+      >
+        <div
+          className="w-full px-2.5 py-2 text-left"
+          style={{
+            background: 'var(--wx-special-voice-bg-other, #F7FBFE)',
+            borderRadius: QQ_2008.radius,
+            ...qq2008RaisedBorder({ borderWidth: 1 }),
+          }}
+        >
+          <motion.button
+            type="button"
+            onClick={() => {
+              if (longPressTriggeredRef.current) {
+                longPressTriggeredRef.current = false
+                return
+              }
+              void togglePlay()
+            }}
+            onPointerDown={onBubblePointerDown}
+            onPointerMove={onBubblePointerMove}
+            onPointerUp={onBubblePointerEnd}
+            onPointerCancel={onBubblePointerEnd}
+            whileTap={{ scale: 0.99 }}
+            transition={SPRING}
+            className="flex w-full items-center gap-2 border-0 bg-transparent p-0 text-left"
+          >
+            <span
+              className="flex h-7 w-7 shrink-0 items-center justify-center"
+              style={{
+                background: 'var(--wx-special-voice-play-bg, #F3F3F3)',
+                color: QQ_2008.ink,
+                borderRadius: QQ_2008.radius,
+                ...qq2008RaisedBorder({ borderWidth: 1 }),
+              }}
+              aria-hidden
+            >
+              {isGeneratingAudio ? (
+                <span style={qq2008FontStyle({ fontSize: 10, color: QQ_2008.muted })}>...</span>
+              ) : isPlaying ? (
+                <Pause size={13} strokeWidth={2.4} />
+              ) : (
+                <Play size={13} strokeWidth={2.4} className="ml-[1px]" />
+              )}
+            </span>
+
+            <div className="flex min-w-0 flex-1 items-end gap-[2px]">
+              {waveBars.map((h, idx) => {
+                const passed = idx / waveBars.length <= progress
+                return (
+                  <motion.span
+                    key={idx}
+                    className="w-[2px]"
+                    style={{ borderRadius: 0 }}
+                    animate={{
+                      height: isPlaying ? [h, Math.max(6, h - 4), h] : Math.max(6, Math.round(h * 0.85)),
+                      backgroundColor: passed ? qqWaveActive : qqWaveIdle,
+                      opacity: passed ? 1 : 0.75,
+                    }}
+                    transition={{
+                      duration: isPlaying ? 0.9 : 0.2,
+                      repeat: isPlaying ? Infinity : 0,
+                      delay: isPlaying ? idx * 0.02 : 0,
+                      ease: 'easeInOut',
+                    }}
+                  />
+                )
+              })}
+            </div>
+
+            <span
+              className="shrink-0 tabular-nums"
+              style={qq2008FontStyle({
+                fontSize: 12,
+                fontWeight: 700,
+                color: 'var(--wx-special-voice-duration, #808080)',
+              })}
+            >
+              {Math.max(1, Math.round(duration))}''
+            </span>
+          </motion.button>
+
+          <button
+            type="button"
+            onClick={(e) => toggleTranscript(e)}
+            className="mt-1.5 px-1.5 py-0.5 active:translate-x-px active:translate-y-px"
+            style={{
+              ...qq2008FontStyle({
+                fontSize: 11,
+                color: 'var(--wx-special-voice-toggle-text, #0066CC)',
+              }),
+              background: 'var(--wx-special-voice-toggle-bg, #F3F3F3)',
+              borderRadius: QQ_2008.radius,
+              ...qq2008RaisedBorder({ borderWidth: 1 }),
+            }}
+          >
+            {isTranscribing ? '收起转写' : '转文字'}
+          </button>
+        </div>
+
+        <VoiceTranscriptExpandedPanel
+          open={isTranscribing}
+          firstChar={firstChar}
+          restText={restText}
+          panelClassName="border-[#9DBDD6] bg-[#F7FBFE] text-[#000]"
+          dividerClassName="border-[#9DBDD6]"
+          firstCharClassName="text-[#0066CC]"
+          bottomRadiusPx={QQ_2008.radius}
+        />
       </div>
     )
   }

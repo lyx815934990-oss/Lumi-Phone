@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, Reorder, useDragControls } from 'framer-motion'
-import { Activity, BellOff, MoreHorizontal, Plus } from 'lucide-react'
+import { BellOff, MoreHorizontal, Plus } from 'lucide-react'
 import {
   useCallback,
   useEffect,
@@ -162,6 +162,7 @@ import { pruneCharacterVoiceMappings } from '../voiceprint/characterVoiceMapStor
 import { applyWechatContactRemovalDataClear } from './wechatContactRemoval'
 import { resolveCharacterAvatarUrl, resolveWeChatContactAvatarUrl } from '../../utils/characterAvatarUrl'
 import { WeChatMessengerChatHeader } from './WeChatMessengerChatHeader'
+import { ChatHeaderMoreDots, ChatHeaderOverflowMenu } from './chatHeaderOverflowMenu'
 import { WeChatBlockedContactBadge } from './WeChatBlockedContactBadge'
 import { ChatHeader } from './chatRoom/ChatHeader'
 import { ChatPeerPresenceDot } from './chatRoom/ChatPeerPresenceDot'
@@ -179,17 +180,39 @@ import {
   isWechatClassicNightMode,
   isWeChatBubblePresetCssPackId,
   migrateMislabeledLumiDefaultBubble,
+  resolveDiscordPreset,
+  resolveDiscordThemePatch,
   resolveEffectiveChatInputBarForBubble,
   resolvePreviewWechatThemeForBubble,
   resolveTwitterXPreset,
   resolveTwitterXThemePatch,
   resolveWechatClassicPreset,
   resolveWechatClassicThemePatch,
+  roomBgPatchFromPreset,
 } from './wechatBubblePresets'
+import {
+  DISCORD_NIGHT_MARK,
+  DISCORD_PRESET_MARK,
+  discordSpecialSkinOverrides,
+  isDiscordNightMode,
+} from './wechatBubbleDiscordUi'
+import { LINE_CHAT_BG } from './wechatBubbleLineUi'
+import { isReceiptPresetActive, RECEIPT } from './wechatBubbleReceiptUi'
+import { isPixelPresetActive, PIXEL } from './wechatBubblePixelUi'
+import { isSeoulPresetActive, SEOUL } from './wechatBubbleSeoulUi'
+import { isMagazinePresetActive, MAGAZINE } from './wechatBubbleMagazineUi'
+import { isOtomePresetActive, otomeBgGradient } from './wechatBubbleOtomeUi'
+import { isY2kJellyPresetActive, y2kJellyBgGradient } from './wechatBubbleY2kJellyUi'
+import { dessertMenuBgLayers, isDessertMenuPresetActive } from './wechatBubbleDessertMenuUi'
+import { isSummerPoolPresetActive, summerPoolBgGradient } from './wechatBubbleSummerPoolUi'
+import { isMorandiFogPresetActive, morandiFogBgGradient } from './wechatBubbleMorandiFogUi'
+import { isVaporPresetActive, vaporBgGradient } from './wechatBubbleVaporUi'
+import { isNokiaLcdPresetActive, NOKIA_LCD, formatNokiaLcdTimeLabel } from './wechatBubbleNokiaLcdUi'
 import {
   twitterXSpecialSkinOverrides,
 } from './wechatBubbleTwitterUi'
 import { wechatClassicSpecialSkinOverrides } from './wechatBubbleWechatUi'
+import { resolveDecorativeChatSkinVars } from './resolveDecorativeChatSkinVars'
 import { buildWeChatChatSkinExport, buildWeChatChatSkinAiPrompt, WECHAT_CHAT_SKIN_EXPORT_UI_ENABLED } from './wechatChatSkinExport'
 import { WeChatChatSkinPreviewPanel } from './WeChatChatSkinPreviewPanel'
 import { WeChatBubbleSideFontField } from './WeChatBubbleSideFontField'
@@ -747,7 +770,7 @@ function Header({
   pendingQueueCount = 0,
   /** 为 true 时标题相对整条顶栏绝对居中（聊天页右侧多按钮时使用） */
   titleCenterAbsolute = false,
-  /** 私聊：返回键旁打开线上时间设置 */
+  /** 私聊：三点溢出菜单内打开剧情时间设置 */
   onOpenTimeSettings,
   /** 聊天室：标题区可选角色头像（外观工坊皮肤可显示） */
   titleAvatarUrl,
@@ -851,8 +874,9 @@ function Header({
     </div>
   )
 
-  const balancedSideSlot =
-    customRight || onOpenTimeSettings ? 'min-w-[76px]' : 'w-10'
+  const useChatOverflow =
+    rightMode === 'chat-room-settings' && Boolean(onOpenTimeSettings) && !customRight
+  const balancedSideSlot = customRight ? 'min-w-[76px]' : 'w-10'
   const btnColor = 'var(--wx-chat-header-btn, var(--wx-chat-header-text, var(--wx-text)))'
 
   return (
@@ -938,30 +962,6 @@ function Header({
             </svg>
           </Pressable>
         ) : null}
-        {showBack && onOpenTimeSettings ? (
-          <Pressable
-            data-wx-chat-header-btn="time"
-            onClick={onOpenTimeSettings}
-            className="flex h-9 w-9 items-center justify-center rounded-full"
-            style={{ color: btnColor }}
-            aria-label="线上时间设置"
-          >
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden
-            >
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 7v5l3 2" />
-            </svg>
-          </Pressable>
-        ) : null}
       </div>
 
       {titleCenterAbsolute ? null : center}
@@ -971,6 +971,33 @@ function Header({
           <>
             {customRight ? (
               <div className="relative z-[2] flex items-center justify-end">{customRight}</div>
+            ) : useChatOverflow ? (
+              <ChatHeaderOverflowMenu
+                tokens={{
+                  ink: 'var(--wx-text, #111827)',
+                  muted: 'var(--wx-text-muted, rgba(0,0,0,0.45))',
+                  soft: btnColor,
+                  surface: 'var(--wx-chat-header-bg, var(--wx-surface, #fff))',
+                  line: 'var(--wx-border, rgba(0,0,0,0.08))',
+                  popout: 'var(--wx-surface, #FFFFFF)',
+                  radius: 12,
+                  shadow: '0 8px 24px rgba(0,0,0,0.14)',
+                }}
+                onOpenSettings={onOpenTheme}
+                onOpenTimeSettings={onOpenTimeSettings}
+                renderTrigger={({ toggle }) => (
+                  <Pressable
+                    data-wx-chat-header-btn="more"
+                    type="button"
+                    onClick={toggle}
+                    className="relative z-[2] flex h-9 w-9 items-center justify-center rounded-full"
+                    style={{ color: btnColor }}
+                    aria-label="更多"
+                  >
+                    <ChatHeaderMoreDots color="currentColor" />
+                  </Pressable>
+                )}
+              />
             ) : (
               <Pressable
                 data-wx-chat-header-btn="more"
@@ -1176,6 +1203,7 @@ function ThemePanel({
         bubbleScope,
         bubbleRole,
         wechatBubbleByRole: wechatTheme.bubbleByRole,
+        chatRoomDefaultBg: wechatTheme.chatRoomDefaultBg,
         setWeChatTheme,
         updateChatTheme,
       })
@@ -1187,6 +1215,7 @@ function ThemePanel({
       setWeChatTheme,
       updateChatTheme,
       wechatTheme.bubbleByRole,
+      wechatTheme.chatRoomDefaultBg,
     ],
   )
 
@@ -1286,6 +1315,49 @@ function ThemePanel({
         })
         return
       }
+      // Discord：写入预设标记 + 浅/深聊天室底，保留夜间勾选状态
+      if (preset.id === 'discord-classic-dark') {
+        const night = isDiscordNightMode(wechatTheme)
+        const resolved = resolveDiscordPreset(night)
+        if (resolved.chatThemePatch) updateChatTheme(resolved.chatThemePatch)
+        const nextBubble: WeChatBubbleTheme = {
+          ...resolved.bubble,
+          selfFont: activeBubble.selfFont ?? null,
+          otherFont: activeBubble.otherFont ?? null,
+        }
+        const marks = {
+          [DISCORD_PRESET_MARK]: '1',
+          [DISCORD_NIGHT_MARK]: night ? '1' : '0',
+          ...discordSpecialSkinOverrides(night),
+        }
+        const themePatch = resolveDiscordThemePatch(night, wechatTheme.chatRoomDefaultBg)
+        if (bubbleScope === 'global') {
+          setWeChatTheme({
+            bubbleGlobal: nextBubble,
+            selfBubbleText: resolved.selfBubbleText,
+            otherBubbleText: resolved.otherBubbleText,
+            ...themePatch,
+            fontFamily: '',
+            numberFontFamily: '',
+            chatSkinOverrides: marks,
+            chatSkinScopedCss: '',
+            chatSkinEngine: 'structured',
+          })
+          return
+        }
+        setWeChatTheme({
+          bubbleByRole: { ...wechatTheme.bubbleByRole, [bubbleRole]: nextBubble },
+          selfBubbleText: resolved.selfBubbleText,
+          otherBubbleText: resolved.otherBubbleText,
+          ...themePatch,
+          fontFamily: '',
+          numberFontFamily: '',
+          chatSkinOverrides: marks,
+          chatSkinScopedCss: '',
+          chatSkinEngine: 'structured',
+        })
+        return
+      }
       if (preset.chatThemePatch) {
         if (preset.id === 'wechat-app-default') {
           updateChatTheme({
@@ -1306,17 +1378,28 @@ function ThemePanel({
         selfFont: activeBubble.selfFont ?? null,
         otherFont: activeBubble.otherFont ?? null,
       }
+      const roomBgPatch = roomBgPatchFromPreset(
+        preset.wechatThemePatch?.chatRoomDefaultBg ?? preset.chatRoomDefaultBg,
+        wechatTheme.chatRoomDefaultBg,
+      )
+      const rawPatch = preset.wechatThemePatch ?? {}
+      const {
+        chatRoomDefaultBg: _presetRoomBg,
+        chatSkinOverrides: _presetSkin,
+        ...themePatchSansRoom
+      } = rawPatch
+      // 写入模版自带标记（如杂志），并清掉微信/Twitter 等残留 mark
+      const presetSkinOverrides = { ...(rawPatch.chatSkinOverrides ?? {}) }
       if (bubbleScope === 'global') {
-        const rawPatch = preset.wechatThemePatch ?? {}
-        const { chatRoomDefaultBg: _ignoreRoomBg, ...themePatchSansRoom } = rawPatch
         setWeChatTheme({
           bubbleGlobal: nextBubble,
           selfBubbleText: preset.selfBubbleText,
           otherBubbleText: preset.otherBubbleText,
           ...themePatchSansRoom,
+          ...roomBgPatch,
           fontFamily: '',
           numberFontFamily: '',
-          chatSkinOverrides: {},
+          chatSkinOverrides: presetSkinOverrides,
           chatSkinScopedCss: '',
           chatSkinEngine: 'structured',
         })
@@ -1326,9 +1409,11 @@ function ThemePanel({
         bubbleByRole: { ...wechatTheme.bubbleByRole, [bubbleRole]: nextBubble },
         selfBubbleText: preset.selfBubbleText,
         otherBubbleText: preset.otherBubbleText,
+        ...themePatchSansRoom,
+        ...roomBgPatch,
         fontFamily: '',
         numberFontFamily: '',
-        chatSkinOverrides: {},
+        chatSkinOverrides: presetSkinOverrides,
         chatSkinScopedCss: '',
         chatSkinEngine: 'structured',
       })
@@ -1413,6 +1498,59 @@ function ThemePanel({
         ...wechatClassicSpecialSkinOverrides(night),
       }
       const themePatch = resolveWechatClassicThemePatch(night, wechatTheme.chatRoomDefaultBg)
+      if (bubbleScope === 'global') {
+        setWeChatTheme({
+          bubbleGlobal: nextBubble,
+          selfBubbleText: resolved.selfBubbleText,
+          otherBubbleText: resolved.otherBubbleText,
+          ...themePatch,
+          fontFamily: '',
+          numberFontFamily: '',
+          chatSkinOverrides: marks,
+          chatSkinScopedCss: '',
+          chatSkinEngine: 'structured',
+        })
+        return
+      }
+      setWeChatTheme({
+        bubbleByRole: { ...wechatTheme.bubbleByRole, [bubbleRole]: nextBubble },
+        selfBubbleText: resolved.selfBubbleText,
+        otherBubbleText: resolved.otherBubbleText,
+        ...themePatch,
+        fontFamily: '',
+        numberFontFamily: '',
+        chatSkinOverrides: marks,
+        chatSkinScopedCss: '',
+        chatSkinEngine: 'structured',
+      })
+    },
+    [
+      activeBubble.otherFont,
+      activeBubble.selfFont,
+      bubbleRole,
+      bubbleScope,
+      setWeChatTheme,
+      updateChatTheme,
+      wechatTheme.bubbleByRole,
+      wechatTheme.chatRoomDefaultBg,
+    ],
+  )
+
+  const setDiscordNightMode = useCallback(
+    (night: boolean) => {
+      const resolved = resolveDiscordPreset(night)
+      if (resolved.chatThemePatch) updateChatTheme(resolved.chatThemePatch)
+      const nextBubble: WeChatBubbleTheme = {
+        ...resolved.bubble,
+        selfFont: activeBubble.selfFont ?? null,
+        otherFont: activeBubble.otherFont ?? null,
+      }
+      const marks = {
+        [DISCORD_PRESET_MARK]: '1',
+        [DISCORD_NIGHT_MARK]: night ? '1' : '0',
+        ...discordSpecialSkinOverrides(night),
+      }
+      const themePatch = resolveDiscordThemePatch(night, wechatTheme.chatRoomDefaultBg)
       if (bubbleScope === 'global') {
         setWeChatTheme({
           bubbleGlobal: nextBubble,
@@ -2788,6 +2926,7 @@ function ThemePanel({
                         onApply={applyBubblePreset}
                         onTwitterNightChange={setTwitterXNightMode}
                         onWechatNightChange={setWechatClassicNightMode}
+                        onDiscordNightChange={setDiscordNightMode}
                       />
                     </div>
                     {(previewInputBar.layout ?? 'lumi') === 'wechat' ? (
@@ -3668,7 +3807,9 @@ function WeChatAppInner({ onBack }: Props) {
     updateMomentsCoverUrl,
     profile: wechatAccountProfile,
   } = useWechatStore()
-  const { state, wechatThemeStyle, removeWeChatPersonaContactsByCharacterIds } = useCustomization()
+  const { state, setWeChatTheme, wechatThemeStyle, removeWeChatPersonaContactsByCharacterIds } =
+    useCustomization()
+  const { updateChatTheme } = useChatTheme()
   const currentAccountMomentsCoverUrl = useMemo(() => {
     const acc = accounts.find((a) => a.accountId === currentAccountId)
     return acc?.momentsCoverUrl
@@ -3779,6 +3920,8 @@ function WeChatAppInner({ onBack }: Props) {
   const [chatMiniGameOverlayOpen, setChatMiniGameOverlayOpen] = useState(false)
   const [chatCoupleSpaceOpen, setChatCoupleSpaceOpen] = useState(false)
   const [chatVoiceCallOverlayOpen, setChatVoiceCallOverlayOpen] = useState(false)
+  /** LINE 顶栏通话 → ChatRoom 打开音视频 ActionSheet */
+  const [voiceCallOpenSignal, setVoiceCallOpenSignal] = useState(0)
   const [psycheRadarOpen, setPsycheRadarOpen] = useState(false)
   const [messagesPlusMenuOpen, setMessagesPlusMenuOpen] = useState(false)
   const [newGroupFromMessagesOpen, setNewGroupFromMessagesOpen] = useState(false)
@@ -4118,9 +4261,6 @@ function WeChatAppInner({ onBack }: Props) {
     }
   }, [state.wechatPersonaContacts, wxDockChat])
 
-  const chatHeaderShowPsycheRadar =
-    route.name === 'chat' && wxDockChat?.kind !== 'group' && wxDockChat?.kind !== 'self'
-
   useEffect(() => {
     const layer = wxDockChat
     if (!layer || layer.kind !== 'group') {
@@ -4198,6 +4338,109 @@ function WeChatAppInner({ onBack }: Props) {
     return key ? bubbleForRole(state.wechatTheme, key) : state.wechatTheme.bubbleGlobal
   }, [activeConversationCharacterId, state.wechatTheme])
 
+  /** 聊天顶栏三点菜单：日夜切换（写全局气泡主题；ThemePanel 内另有同名逻辑） */
+  const setTwitterXNightMode = useCallback(
+    (night: boolean) => {
+      const resolved = resolveTwitterXPreset(night)
+      if (resolved.chatThemePatch) updateChatTheme(resolved.chatThemePatch)
+      const nextBubble: WeChatBubbleTheme = {
+        ...resolved.bubble,
+        selfFont: chatActiveBubble.selfFont ?? null,
+        otherFont: chatActiveBubble.otherFont ?? null,
+      }
+      setWeChatTheme({
+        bubbleGlobal: nextBubble,
+        selfBubbleText: resolved.selfBubbleText,
+        otherBubbleText: resolved.otherBubbleText,
+        ...resolveTwitterXThemePatch(night, wechatTheme.chatRoomDefaultBg),
+        fontFamily: '',
+        numberFontFamily: '',
+        chatSkinOverrides: {
+          [TWITTER_X_PRESET_MARK]: '1',
+          [TWITTER_X_NIGHT_MARK]: night ? '1' : '0',
+          ...twitterXSpecialSkinOverrides(night),
+        },
+        chatSkinScopedCss: '',
+        chatSkinEngine: 'structured',
+      })
+    },
+    [
+      chatActiveBubble.otherFont,
+      chatActiveBubble.selfFont,
+      setWeChatTheme,
+      updateChatTheme,
+      wechatTheme.chatRoomDefaultBg,
+    ],
+  )
+
+  const setWechatClassicNightMode = useCallback(
+    (night: boolean) => {
+      const resolved = resolveWechatClassicPreset(night)
+      if (resolved.chatThemePatch) updateChatTheme(resolved.chatThemePatch)
+      const nextBubble: WeChatBubbleTheme = {
+        ...resolved.bubble,
+        selfFont: chatActiveBubble.selfFont ?? null,
+        otherFont: chatActiveBubble.otherFont ?? null,
+      }
+      setWeChatTheme({
+        bubbleGlobal: nextBubble,
+        selfBubbleText: resolved.selfBubbleText,
+        otherBubbleText: resolved.otherBubbleText,
+        ...resolveWechatClassicThemePatch(night, wechatTheme.chatRoomDefaultBg),
+        fontFamily: '',
+        numberFontFamily: '',
+        chatSkinOverrides: {
+          [WECHAT_CLASSIC_PRESET_MARK]: '1',
+          [WECHAT_CLASSIC_NIGHT_MARK]: night ? '1' : '0',
+          ...wechatClassicSpecialSkinOverrides(night),
+        },
+        chatSkinScopedCss: '',
+        chatSkinEngine: 'structured',
+      })
+    },
+    [
+      chatActiveBubble.otherFont,
+      chatActiveBubble.selfFont,
+      setWeChatTheme,
+      updateChatTheme,
+      wechatTheme.chatRoomDefaultBg,
+    ],
+  )
+
+  const setDiscordNightMode = useCallback(
+    (night: boolean) => {
+      const resolved = resolveDiscordPreset(night)
+      if (resolved.chatThemePatch) updateChatTheme(resolved.chatThemePatch)
+      const nextBubble: WeChatBubbleTheme = {
+        ...resolved.bubble,
+        selfFont: chatActiveBubble.selfFont ?? null,
+        otherFont: chatActiveBubble.otherFont ?? null,
+      }
+      setWeChatTheme({
+        bubbleGlobal: nextBubble,
+        selfBubbleText: resolved.selfBubbleText,
+        otherBubbleText: resolved.otherBubbleText,
+        ...resolveDiscordThemePatch(night, wechatTheme.chatRoomDefaultBg),
+        fontFamily: '',
+        numberFontFamily: '',
+        chatSkinOverrides: {
+          [DISCORD_PRESET_MARK]: '1',
+          [DISCORD_NIGHT_MARK]: night ? '1' : '0',
+          ...discordSpecialSkinOverrides(night),
+        },
+        chatSkinScopedCss: '',
+        chatSkinEngine: 'structured',
+      })
+    },
+    [
+      chatActiveBubble.otherFont,
+      chatActiveBubble.selfFont,
+      setWeChatTheme,
+      updateChatTheme,
+      wechatTheme.chatRoomDefaultBg,
+    ],
+  )
+
   const chatMessengerHeaderVariant =
     route.name === 'chat'
       ? isTwitterXPresetActive(state.wechatTheme)
@@ -4209,11 +4452,83 @@ function WeChatAppInner({ onBack }: Props) {
               ? 'telegram'
               : chatActiveBubble.bubbleTailStyle === 'talkmaker'
                 ? 'talkmaker'
-                : 'wechat'
+                : chatActiveBubble.bubbleTailStyle === 'line'
+                  ? 'line'
+                  : chatActiveBubble.bubbleTailStyle === 'magazine'
+                    ? 'magazine'
+                    : chatActiveBubble.bubbleTailStyle === 'pixel'
+                      ? 'pixel'
+                      : chatActiveBubble.bubbleTailStyle === 'receipt'
+                        ? 'receipt'
+                        : chatActiveBubble.bubbleTailStyle === 'seoul'
+                          ? 'seoul'
+                          : chatActiveBubble.bubbleTailStyle === 'otome'
+                            ? 'otome'
+                            : chatActiveBubble.bubbleTailStyle === 'y2k-jelly'
+                              ? 'y2k-jelly'
+                              : chatActiveBubble.bubbleTailStyle === 'pop-comic'
+                                ? 'pop-comic'
+                                : chatActiveBubble.bubbleTailStyle === 'dessert-menu'
+                                  ? 'dessert-menu'
+                                  : chatActiveBubble.bubbleTailStyle === 'summer-pool'
+                                    ? 'summer-pool'
+                                    : chatActiveBubble.bubbleTailStyle === 'morandi-fog'
+                                      ? 'morandi-fog'
+                                      : chatActiveBubble.bubbleTailStyle === 'sakura-story'
+                                        ? 'sakura-story'
+                                        : chatActiveBubble.bubbleTailStyle === 'pure-black'
+                                          ? 'pure-black'
+                                          : chatActiveBubble.bubbleTailStyle === 'discord'
+                                            ? 'discord'
+                            : chatActiveBubble.bubbleTailStyle === 'vapor'
+                              ? 'vapor'
+                              : chatActiveBubble.bubbleTailStyle === 'nokia-lcd'
+                                ? 'nokia-lcd'
+                                : chatActiveBubble.bubbleTailStyle === 'win-xp'
+                                  ? 'win-xp'
+                                  : chatActiveBubble.bubbleTailStyle === 'qq-2008'
+                                    ? 'qq-2008'
+                                  : 'wechat'
           : null
       : null
 
+  const magazineHeaderActive = chatMessengerHeaderVariant === 'magazine'
+  const pixelHeaderActive = chatMessengerHeaderVariant === 'pixel'
+  const receiptHeaderActive = chatMessengerHeaderVariant === 'receipt'
+  const seoulHeaderActive = chatMessengerHeaderVariant === 'seoul'
+  const otomeHeaderActive = chatMessengerHeaderVariant === 'otome'
+  const y2kJellyHeaderActive = chatMessengerHeaderVariant === 'y2k-jelly'
+  const popComicHeaderActive = chatMessengerHeaderVariant === 'pop-comic'
+  const dessertMenuHeaderActive = chatMessengerHeaderVariant === 'dessert-menu'
+  const summerPoolHeaderActive = chatMessengerHeaderVariant === 'summer-pool'
+  const morandiFogHeaderActive = chatMessengerHeaderVariant === 'morandi-fog'
+  const sakuraStoryHeaderActive = chatMessengerHeaderVariant === 'sakura-story'
+  const pureBlackHeaderActive = chatMessengerHeaderVariant === 'pure-black'
+  const vaporHeaderActive = chatMessengerHeaderVariant === 'vapor'
+  const nokiaLcdHeaderActive = chatMessengerHeaderVariant === 'nokia-lcd'
+  const winXpHeaderActive = chatMessengerHeaderVariant === 'win-xp'
+  const qq2008HeaderActive = chatMessengerHeaderVariant === 'qq-2008'
+
   const chatMessengerFontFamily = resolveChatDisplayFontFamily(chatActiveBubble) ?? undefined
+
+  /** 已套用 LINE 但主题仍停在默认近白渐变时，写回蓝灰底 */
+  useEffect(() => {
+    const isLine =
+      chatActiveBubble.bubbleTailStyle === 'line' ||
+      chatActiveBubble.messengerBubbleStyle === 'line'
+    if (!isLine) return
+    if (wechatTheme.chatSkinEngine === 'css') return
+    const bg = wechatTheme.chatRoomDefaultBg
+    if (bg?.mode === 'image') return
+    if (bg?.mode === 'solid' && bg.color?.toUpperCase() === LINE_CHAT_BG.toUpperCase()) return
+    setWeChatTheme({ chatRoomDefaultBg: { mode: 'solid', color: LINE_CHAT_BG } })
+  }, [
+    chatActiveBubble.bubbleTailStyle,
+    chatActiveBubble.messengerBubbleStyle,
+    wechatTheme.chatRoomDefaultBg,
+    wechatTheme.chatSkinEngine,
+    setWeChatTheme,
+  ])
 
   const activeChatForRoute = useMemo<WxActiveChat | null>(() => wxDockChat, [wxDockChat])
 
@@ -5420,6 +5735,13 @@ function WeChatAppInner({ onBack }: Props) {
 
   const wechatPageBackdropStyle = useMemo((): CSSProperties => {
     if (route.name === 'tabs') return fillToStyle(activeTabBgFill)
+    // LINE 聊天页：底层也铺蓝灰，避免 ChatRoom 未盖满时露白
+    if (route.name === 'chat' && chatMessengerHeaderVariant === 'line') {
+      return {
+        backgroundColor: LINE_CHAT_BG,
+        backgroundImage: 'none',
+      }
+    }
     return {
       backgroundColor: pageStyle?.pageBg || 'var(--wx-bg)',
       backgroundImage: pageStyle?.pageBgImageUrl?.trim()
@@ -5429,7 +5751,13 @@ function WeChatAppInner({ onBack }: Props) {
       backgroundRepeat: 'no-repeat',
       backgroundSize: 'cover',
     }
-  }, [route.name, activeTabBgFill, pageStyle?.pageBg, pageStyle?.pageBgImageUrl])
+  }, [
+    route.name,
+    activeTabBgFill,
+    pageStyle?.pageBg,
+    pageStyle?.pageBgImageUrl,
+    chatMessengerHeaderVariant,
+  ])
 
   useEffect(() => {
     if (!(route.name === 'tabs' && route.tab === 'profile')) {
@@ -6264,26 +6592,41 @@ function WeChatAppInner({ onBack }: Props) {
     ],
   )
 
-  /** 顶栏在 ChatRoom 皮肤作用域外：仅在聊天室（及同顶栏会话页）把 skin 挂到微信根，避免污染「信息」会话列表等 Tab */
+  /** 顶栏在 ChatRoom 皮肤作用域外：聊天室 + 红包/转账页把 skin 挂到微信根，避免污染「信息」会话列表等 Tab */
   const chatSkinRootOverrides = useMemo(() => {
     const overrides = wechatTheme.chatSkinOverrides
-    if (!overrides) return null
     const out: Record<string, string> = {}
-    for (const [cssVar, val] of Object.entries(overrides)) {
-      if (!cssVar.startsWith('--wx-chat-') && !cssVar.startsWith('--wx-special-')) continue
-      if (!val?.trim()) continue
-      out[cssVar] = val.trim()
+    if (overrides) {
+      for (const [cssVar, val] of Object.entries(overrides)) {
+        if (
+          !cssVar.startsWith('--wx-chat-') &&
+          !cssVar.startsWith('--wx-special-') &&
+          !cssVar.startsWith('--wx-pay-')
+        ) {
+          continue
+        }
+        if (!val?.trim()) continue
+        out[cssVar] = val.trim()
+      }
     }
+    // 装饰 / Messenger 主题现算支付皮（杂志等未必完整写入 chatSkinOverrides）
+    Object.assign(out, resolveDecorativeChatSkinVars(wechatTheme, chatActiveBubble))
     if (isWechatClassicNightMode(wechatTheme)) {
       out['--wx-chat-input-text-color'] = '#FFFFFF'
       out['--wx-chat-input-btn-color'] = '#FFFFFF'
       out['--wx-chat-input-placeholder'] = 'rgba(255,255,255,0.4)'
     }
     return Object.keys(out).length ? out : null
-  }, [wechatTheme])
+  }, [chatActiveBubble, wechatTheme])
 
-  const chatRoomSkinOnAppChrome = route.name === 'chat'
-  const liquidGlassChrome = chatRoomSkinOnAppChrome && isLiquidGlassMinimalPackActive(wechatTheme)
+  const chatRoomSkinOnAppChrome =
+    route.name === 'chat' ||
+    route.name === 'red-packet-send' ||
+    route.name === 'red-packet-detail' ||
+    route.name === 'red-packet-history' ||
+    route.name === 'lumi-transfer' ||
+    route.name === 'transfer-detail'
+  const liquidGlassChrome = route.name === 'chat' && isLiquidGlassMinimalPackActive(wechatTheme)
   const chatSkinScopedCssOnRoot = chatRoomSkinOnAppChrome
     ? wechatTheme.chatSkinScopedCss?.trim() || ''
     : ''
@@ -6433,6 +6776,18 @@ function WeChatAppInner({ onBack }: Props) {
           wechatNight={
             chatMessengerHeaderVariant === 'wechat' && isWechatClassicNightMode(state.wechatTheme)
           }
+          discordNight={
+            chatMessengerHeaderVariant === 'discord' && isDiscordNightMode(state.wechatTheme)
+          }
+          onDiscordNightChange={
+            chatMessengerHeaderVariant === 'discord' ? setDiscordNightMode : undefined
+          }
+          onTwitterNightChange={
+            chatMessengerHeaderVariant === 'twitter' ? setTwitterXNightMode : undefined
+          }
+          onWechatNightChange={
+            chatMessengerHeaderVariant === 'wechat' ? setWechatClassicNightMode : undefined
+          }
           twitterPresenceOn={
             chatMessengerHeaderVariant === 'twitter' ? showChatPresenceDot : false
           }
@@ -6458,12 +6813,92 @@ function WeChatAppInner({ onBack }: Props) {
               ? () => setChatTimeSettingsOpen(true)
               : undefined
           }
-          onOpenPsycheRadar={() => setPsycheRadarOpen(true)}
-          showPsycheRadar={chatHeaderShowPsycheRadar}
+          onOpenVoiceCall={
+            magazineHeaderActive ||
+            pixelHeaderActive ||
+            receiptHeaderActive ||
+            seoulHeaderActive ||
+            otomeHeaderActive ||
+            y2kJellyHeaderActive ||
+            popComicHeaderActive ||
+            dessertMenuHeaderActive ||
+            summerPoolHeaderActive ||
+            morandiFogHeaderActive ||
+            sakuraStoryHeaderActive ||
+            pureBlackHeaderActive ||
+            vaporHeaderActive ||
+            nokiaLcdHeaderActive ||
+            winXpHeaderActive
+              ? undefined
+              : route.name === 'chat' && wxDockChat?.kind !== 'group' && wxDockChat?.kind !== 'self'
+                ? () => setVoiceCallOpenSignal((n) => n + 1)
+                : undefined
+          }
+          magazinePulse={magazineHeaderActive || nokiaLcdHeaderActive ? 72 : undefined}
+          magazineMood={magazineHeaderActive ? '—' : undefined}
+          pixelMoodPct={pixelHeaderActive ? 72 : undefined}
+          pixelStaminaPct={pixelHeaderActive ? 58 : undefined}
+          receiptDateLine={
+            receiptHeaderActive
+              ? (() => {
+                  const d = new Date(getCurrentTimeMs())
+                  const p = (n: number) => String(n).padStart(2, '0')
+                  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+                })()
+              : undefined
+          }
+          receiptSubLine={receiptHeaderActive ? '营业中 · 会员日结' : undefined}
+          seoulSubLabel={seoulHeaderActive ? 'WITH YOU · EP.—' : undefined}
+          otomeSubLabel={otomeHeaderActive ? '在线·剧情中' : undefined}
+          y2kJellySubLabel={y2kJellyHeaderActive ? '♡ 心情：开心' : undefined}
+          popComicSubLabel={popComicHeaderActive ? 'THE NEXT DAY…' : undefined}
+          dessertMenuSubLabel={dessertMenuHeaderActive ? '今日推荐：草莓蛋糕' : undefined}
+          summerPoolSubLabel={summerPoolHeaderActive ? '夏天 · 泳池边' : undefined}
+          morandiFogSubLabel={morandiFogHeaderActive ? '雾感 · 在线' : undefined}
+          sakuraStorySubLabel={sakuraStoryHeaderActive ? '春日 · 樱花树下' : undefined}
+          pureBlackSubLabel={pureBlackHeaderActive ? 'ONLINE' : undefined}
+          vaporSubLabel={vaporHeaderActive ? 'ONLINE · VAPOR' : undefined}
+          nokiaLcdTimeLabel={
+            nokiaLcdHeaderActive ? formatNokiaLcdTimeLabel(new Date(getCurrentTimeMs())) : undefined
+          }
+          onTitleLongPress={
+            nokiaLcdHeaderActive
+              ? () => window.dispatchEvent(new Event('wx-nokia-lcd-t9-toggle'))
+              : undefined
+          }
           backBadgeCount={chatBackBadgeUnreadTotal}
-          showTyping={chatOtherTyping}
-          pendingCount={chatPendingQueueCount}
-          typingText={route.name === 'chat' && route.chat.kind === 'group' ? '成员正在输入…' : '对方正在输入…'}
+          showTyping={
+            // 特色主题与主流 messenger 的「正在输入」改走消息列表底指示，避免顶栏重复
+            chatMessengerHeaderVariant === 'twitter' ? chatOtherTyping : false
+          }
+          pendingCount={
+            chatMessengerHeaderVariant === 'twitter' ? chatPendingQueueCount : 0
+          }
+          typingText={
+            receiptHeaderActive
+              ? 'PRINTING...'
+              : seoulHeaderActive
+                ? 'typing…'
+                : otomeHeaderActive || y2kJellyHeaderActive
+                  ? '正在输入…'
+                  : popComicHeaderActive
+                    ? 'TYPING…'
+                  : dessertMenuHeaderActive ||
+                      summerPoolHeaderActive ||
+                      morandiFogHeaderActive ||
+                      sakuraStoryHeaderActive ||
+                      pureBlackHeaderActive
+                    ? '正在输入…'
+                  : vaporHeaderActive
+                    ? 'TYPING…'
+                    : winXpHeaderActive
+                      ? '对方正在输入…'
+                      : qq2008HeaderActive
+                        ? '对方正在输入…'
+                      : route.name === 'chat' && route.chat.kind === 'group'
+                        ? '成员正在输入…'
+                        : '对方正在输入…'
+          }
           onCenterClick={
             chatMessengerHeaderVariant === 'twitter'
               ? undefined
@@ -6585,32 +7020,6 @@ function WeChatAppInner({ onBack }: Props) {
               >
                 取消
               </Pressable>
-            ) : chatHeaderShowPsycheRadar ? (
-              <div className="flex items-center justify-end gap-0.5">
-                <Pressable
-                  type="button"
-                  data-wx-chat-header-btn="psyche"
-                  aria-label="体征与心理监测"
-                  onClick={() => setPsycheRadarOpen(true)}
-                  className="flex h-9 w-9 items-center justify-center rounded-full"
-                  style={{ color: 'var(--wx-chat-header-btn, var(--wx-chat-header-text, #111827))' }}
-                >
-                  <Activity size={20} strokeWidth={1.75} aria-hidden />
-                </Pressable>
-                <Pressable
-                  type="button"
-                  data-wx-chat-header-btn="more"
-                  aria-label="当前聊天设置"
-                  onClick={() => {
-                    setChatSettingsInitialTab('look')
-                    setChatSettingsOpen(true)
-                  }}
-                  className="flex h-9 w-9 items-center justify-center rounded-full"
-                  style={{ color: 'var(--wx-chat-header-btn, var(--wx-chat-header-text, #111827))' }}
-                >
-                  <MoreHorizontal size={22} strokeWidth={2} aria-hidden />
-                </Pressable>
-              </div>
             ) : route.name === 'tabs' && route.tab === 'messages' ? (
               <div className="relative flex justify-end">
                 <Pressable
@@ -6794,6 +7203,7 @@ function WeChatAppInner({ onBack }: Props) {
                 }}
                 onMultiSelectModeChange={setChatMultiSelectActive}
                 multiSelectExitSignal={chatMultiSelectExitSignal}
+                voiceCallOpenSignal={voiceCallOpenSignal}
                 onOpenChatHistoryViewer={(payload) => {
                   setChatHistoryViewerData(payload.data)
                   setChatHistoryViewerAvatars(payload.participantAvatars)
@@ -7057,7 +7467,7 @@ function WeChatAppInner({ onBack }: Props) {
                       route.chat.kind === 'persona' ? chatRouteIdentityId! : playerIdentityId!
                     const ts = getCurrentTimeMs()
                     const peerName = redPacketPeer?.remarkName?.trim() || '对方'
-                    const remark = payload.remark.trim() || 'Best Wishes'
+                    const remark = payload.remark.trim() || '恭喜发财'
                     const ok = walletSpend(payload.amountYuan, `发红包给${peerName} · ${remark}`)
                     if (!ok) throw new Error('余额不足，支付失败')
                     const conversationKey = await resolveWalletChatMessageStorageKey({
@@ -7905,7 +8315,48 @@ function WeChatAppInner({ onBack }: Props) {
               animate={{ x: 0 }}
               exit={disableTransitions ? { x: 0 } : { x: '100%' }}
               transition={disableTransitions ? { duration: 0 } : { duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-              className={`absolute inset-0 z-[220] flex flex-col ${route.chat.kind === 'group' ? 'bg-[#F3F4F6]' : 'bg-[#ededed]'}`}
+              className={`absolute inset-0 z-[220] flex flex-col ${
+                route.chat.kind === 'group'
+                  ? 'bg-[#F3F4F6]'
+                  : isReceiptPresetActive(wechatTheme) ||
+                      isPixelPresetActive(wechatTheme) ||
+                      isSeoulPresetActive(wechatTheme) ||
+                      isMagazinePresetActive(wechatTheme) ||
+                      isOtomePresetActive(wechatTheme) ||
+                      isY2kJellyPresetActive(wechatTheme) ||
+                      isDessertMenuPresetActive(wechatTheme) ||
+                      isSummerPoolPresetActive(wechatTheme) ||
+                      isMorandiFogPresetActive(wechatTheme) ||
+                      isVaporPresetActive(wechatTheme) ||
+                      isNokiaLcdPresetActive(wechatTheme)
+                    ? ''
+                    : 'bg-[#ededed]'
+              }`}
+              style={
+                route.chat.kind !== 'group' && isPixelPresetActive(wechatTheme)
+                  ? { backgroundColor: PIXEL.bg }
+                  : route.chat.kind !== 'group' && isReceiptPresetActive(wechatTheme)
+                    ? { backgroundColor: RECEIPT.bg }
+                    : route.chat.kind !== 'group' && isSeoulPresetActive(wechatTheme)
+                      ? { backgroundColor: SEOUL.bg }
+                      : route.chat.kind !== 'group' && isMagazinePresetActive(wechatTheme)
+                        ? { backgroundColor: MAGAZINE.page }
+                        : route.chat.kind !== 'group' && isOtomePresetActive(wechatTheme)
+                          ? { background: otomeBgGradient() }
+                          : route.chat.kind !== 'group' && isY2kJellyPresetActive(wechatTheme)
+                            ? { background: y2kJellyBgGradient() }
+                          : route.chat.kind !== 'group' && isDessertMenuPresetActive(wechatTheme)
+                            ? { background: dessertMenuBgLayers() }
+                          : route.chat.kind !== 'group' && isSummerPoolPresetActive(wechatTheme)
+                            ? { background: summerPoolBgGradient() }
+                            : route.chat.kind !== 'group' && isMorandiFogPresetActive(wechatTheme)
+                              ? { background: morandiFogBgGradient() }
+                          : route.chat.kind !== 'group' && isVaporPresetActive(wechatTheme)
+                            ? { background: vaporBgGradient() }
+                            : route.chat.kind !== 'group' && isNokiaLcdPresetActive(wechatTheme)
+                              ? { backgroundColor: NOKIA_LCD.bg }
+                              : undefined
+              }
             >
               {route.chat.kind === 'group' ? (
                 <GroupInfoScreen

@@ -12,7 +12,9 @@
     "split-glb": "node scripts/split-glb.mjs",
     "deploy:cf": "node scripts/deploy-cloudflare-pages.mjs",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "lumi:convert": "node --max-old-space-size=4096 scripts/convert-lumi-json-to-v3-zip.mjs",
+    "lumi:convert:slim": "node --max-old-space-size=4096 scripts/convert-lumi-json-to-v3-zip.mjs --slim"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -25,6 +27,7 @@
     "@react-three/fiber": "^9.7.0",
     "axios": "^1.15.2",
     "canvas-confetti": "^1.9.4",
+    "fflate": "^0.8.3",
     "framer-motion": "^12.38.0",
     "lucide-react": "^1.7.0",
     "mammoth": "^1.13.0",

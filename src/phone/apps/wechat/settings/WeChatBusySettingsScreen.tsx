@@ -3,21 +3,8 @@ import { Pressable } from '../../../components/Pressable'
 import { InlineDropdown } from '../newFriendsPersona/InlineDropdown'
 import { personaDb } from '../newFriendsPersona/idb'
 import type { CharacterBusySettingsRow, WeChatGlobalSettingsRow } from '../newFriendsPersona/types'
+import { WxSwitch } from '../../../components/WxSwitch'
 
-function WxSwitch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      onClick={onToggle}
-      className="relative h-8 w-[52px] shrink-0 rounded-full transition-colors duration-200"
-      style={{ backgroundColor: on ? '#000000' : '#cccccc' }}
-    >
-      <span className="absolute top-1 h-6 w-6 rounded-full bg-white shadow-sm transition-[left] duration-200 ease-out" style={{ left: on ? 26 : 4 }} />
-    </button>
-  )
-}
 
 function Card({ children }: { children: ReactNode }) {
   return <div className="w-full rounded-[12px] bg-white px-4 py-4 shadow-[0_1px_3px_rgba(0,0,0,0.06)]">{children}</div>

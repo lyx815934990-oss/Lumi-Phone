@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Check, Sparkles } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 
+import { ElasticCapsuleSwitch } from '../../components/ElasticCapsuleSwitch'
 import { Pressable } from '../../components/Pressable'
 import { PulseNumericText } from './components/PulseNum'
 import { PULSE_COLORS, PULSE_SHEET_SPRING } from './constants'
@@ -392,23 +393,18 @@ export function TrendingGenerateSheet({
                           : '关闭且不选参考角色时，将按泛化舆论生成'}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={includePlayerIdentity}
-                    aria-label="纳入用户身份设定"
+                  <ElasticCapsuleSwitch
+                    checked={includePlayerIdentity}
+                    onChange={setIncludePlayerIdentity}
                     disabled={loading}
-                    onClick={() => setIncludePlayerIdentity((v) => !v)}
-                    className={`relative h-6 w-11 shrink-0 overflow-hidden rounded-full p-0.5 transition-colors disabled:opacity-40 ${
-                      includePlayerIdentity ? 'bg-[#E5989B]' : 'bg-black/15'
-                    }`}
-                  >
-                    <span
-                      className={`block size-5 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out ${
-                        includePlayerIdentity ? 'translate-x-5' : 'translate-x-0'
-                      }`}
-                    />
-                  </button>
+                    aria-label="纳入用户身份设定"
+                    width={44}
+                    height={24}
+                    thumbSize={20}
+                    thumbInset={2}
+                    onColor="#E5989B"
+                    offColor="rgba(0,0,0,0.15)"
+                  />
                 </div>
               </div>
 
@@ -453,23 +449,18 @@ export function TrendingGenerateSheet({
                         : '关闭时不读取广场动态；勾选后可分别调条数'}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={refPulsePostsEnabled}
-                    aria-label="参考已发布微博"
+                  <ElasticCapsuleSwitch
+                    checked={refPulsePostsEnabled}
+                    onChange={setRefPulsePostsEnabled}
                     disabled={loading}
-                    onClick={() => setRefPulsePostsEnabled((v) => !v)}
-                    className={`relative h-6 w-11 shrink-0 overflow-hidden rounded-full p-0.5 transition-colors disabled:opacity-40 ${
-                      refPulsePostsEnabled ? 'bg-[#E5989B]' : 'bg-black/15'
-                    }`}
-                  >
-                    <span
-                      className={`block size-5 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out ${
-                        refPulsePostsEnabled ? 'translate-x-5' : 'translate-x-0'
-                      }`}
-                    />
-                  </button>
+                    aria-label="参考已发布微博"
+                    width={44}
+                    height={24}
+                    thumbSize={20}
+                    thumbInset={2}
+                    onColor="#E5989B"
+                    offColor="rgba(0,0,0,0.15)"
+                  />
                 </div>
               </div>
 

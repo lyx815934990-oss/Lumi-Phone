@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 
+import { ElasticCapsuleSwitch } from '../../../components/ElasticCapsuleSwitch'
 import type { CoupleMemoryShareModule } from './coupleSpaceTypes'
 import {
   emptyCoupleMemoryShareState,
@@ -60,15 +61,16 @@ function ModuleSwitch({
   onChange: (v: boolean) => void
 }) {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      className={`cs-mem-switch ${on ? 'cs-mem-switch--on' : ''}`}
-      onClick={() => onChange(!on)}
-    >
-      <span className="cs-mem-switch__knob" />
-    </button>
+    <ElasticCapsuleSwitch
+      checked={on}
+      onChange={onChange}
+      width={48}
+      height={28}
+      thumbSize={22}
+      thumbInset={3}
+      onColor="#d99c90"
+      offColor="#e5d6cf"
+    />
   )
 }
 

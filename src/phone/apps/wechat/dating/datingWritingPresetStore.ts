@@ -259,6 +259,107 @@ export function deleteDatingCustomWritingPreset(id: string): void {
   persist({ activeId, presets })
 }
 
+export const DATING_WRITING_PRESET_EXPORT_KIND = 'lumi-dating-writing-preset'
+
+/** 导出全部自定义写作预设（可再导入） */
+export function exportDatingWritingPresetsJson(): string {
+  const s = ensureCache()
+  return JSON.stringify(
+    {
+      version: 1,
+      kind: DATING_WRITING_PRESET_EXPORT_KIND,
+      exportedAt: Date.now(),
+      activeId: s.activeId,
+      presets: cloneState(s).presets,
+    },
+    null,
+    2,
+  )
+}
+
+/**
+ * 导入线下写作预设 JSON。
+ * 支持：单预设对象 / `{ presets: [...] }` / `{ kind: 'lumi-dating-writing-preset', presets }`
+ */
+export function importDatingWritingPresetsJson(
+  raw: string,
+  mode: 'merge' | 'replace' = 'merge',
+): { ok: true; imported: number } | { ok: false; error: string } {
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    if (!parsed || typeof parsed !== 'object') {
+      return { ok: false, error: '文件格式无效' }
+    }
+    const o = parsed as Record<string, unknown>
+    if (
+      o.kind != null &&
+      o.kind !== DATING_WRITING_PRESET_EXPORT_KIND &&
+      o.kind !== 'lumi-dating-writing-preset-v1'
+    ) {
+      return { ok: false, error: '不是 Lumi 线下写作预设文件' }
+    }
+
+    const listRaw = Array.isArray(o.presets)
+      ? o.presets
+      : Array.isArray(parsed)
+        ? parsed
+        : o.id && o.entries
+          ? [o]
+          : null
+    if (!listRaw) return { ok: false, error: '未找到 presets 列表' }
+
+    const incoming: DatingCustomWritingPreset[] = []
+    for (const row of listRaw) {
+      const rowObj = row && typeof row === 'object' ? (row as Record<string, unknown>) : null
+      if (!rowObj) continue
+      // merge 时换新 id，避免与本地撞车；条目 id 一并换新，防止多预设共用同一条目 id
+      const nextId =
+        mode === 'replace'
+          ? String(rowObj.id ?? '').trim() || uid('dwp')
+          : uid('dwp')
+      const entriesRaw = Array.isArray(rowObj.entries) ? rowObj.entries : []
+      const remappedEntries = entriesRaw.map((e) => {
+        if (!e || typeof e !== 'object') return e
+        return { ...(e as object), id: uid('dwe') }
+      })
+      const p = normalizePreset({
+        ...rowObj,
+        id: nextId,
+        entries: remappedEntries,
+      })
+      if (p) incoming.push(p)
+    }
+    if (!incoming.length) return { ok: false, error: '没有可导入的预设' }
+
+    const s = ensureCache()
+    let presets: DatingCustomWritingPreset[]
+    if (mode === 'replace') {
+      presets = incoming.slice(0, MAX_PRESETS)
+    } else {
+      presets = [...s.presets]
+      for (const p of incoming) {
+        if (presets.length >= MAX_PRESETS) break
+        presets.push(p)
+      }
+    }
+
+    const preferActive = String(o.activateId ?? o.activeId ?? '').trim()
+    const activeId =
+      preferActive && presets.some((p) => p.id === preferActive)
+        ? preferActive
+        : mode === 'replace'
+          ? presets[0]?.id ?? DATING_WRITING_SYSTEM_PRESET_ID
+          : incoming[0]?.id && presets.some((p) => p.id === incoming[0]!.id)
+            ? incoming[0]!.id
+            : s.activeId
+
+    persist({ activeId, presets })
+    return { ok: true, imported: incoming.length }
+  } catch {
+    return { ok: false, error: 'JSON 解析失败' }
+  }
+}
+
 /** @deprecated 系统默认固定全开；保留空实现以免旧调用报错 */
 export function getDatingWritingPresetTogglesSnapshot(): Record<string, boolean> {
   return {}

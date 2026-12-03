@@ -673,13 +673,31 @@ function normalizeWeChatTheme(parsed: unknown): WeChatTheme {
   const normalizeBubble = (b: unknown, fallback: WeChatBubbleTheme): WeChatBubbleTheme => {
     if (!b || typeof b !== 'object') return fallback
     const r = b as Partial<WeChatBubbleTheme>
-    let selfRadius = clamp(r.selfBubbleRadiusPx, 4, 28, fallback.selfBubbleRadiusPx)
-    let otherRadius = clamp(r.otherBubbleRadiusPx, 4, 28, fallback.otherBubbleRadiusPx)
+    let selfRadius = clamp(r.selfBubbleRadiusPx, 0, 28, fallback.selfBubbleRadiusPx)
+    let otherRadius = clamp(r.otherBubbleRadiusPx, 0, 28, fallback.otherBubbleRadiusPx)
     const tailStyle =
       r.bubbleTailStyle === 'imessage' ||
       r.bubbleTailStyle === 'telegram' ||
       r.bubbleTailStyle === 'wechat' ||
-      r.bubbleTailStyle === 'talkmaker'
+      r.bubbleTailStyle === 'talkmaker' ||
+      r.bubbleTailStyle === 'line' ||
+      r.bubbleTailStyle === 'magazine' ||
+      r.bubbleTailStyle === 'pixel' ||
+      r.bubbleTailStyle === 'receipt' ||
+      r.bubbleTailStyle === 'seoul' ||
+      r.bubbleTailStyle === 'otome' ||
+      r.bubbleTailStyle === 'vapor' ||
+      r.bubbleTailStyle === 'nokia-lcd' ||
+      r.bubbleTailStyle === 'win-xp' ||
+      r.bubbleTailStyle === 'qq-2008' ||
+      r.bubbleTailStyle === 'y2k-jelly' ||
+      r.bubbleTailStyle === 'pop-comic' ||
+      r.bubbleTailStyle === 'dessert-menu' ||
+      r.bubbleTailStyle === 'summer-pool' ||
+      r.bubbleTailStyle === 'morandi-fog' ||
+      r.bubbleTailStyle === 'sakura-story' ||
+      r.bubbleTailStyle === 'pure-black' ||
+      r.bubbleTailStyle === 'discord'
         ? r.bubbleTailStyle
         : fallback.bubbleTailStyle
     // 微信 App 经典圆角 8 → 4（更矩形）；仅迁移旧默认
@@ -714,12 +732,12 @@ function normalizeWeChatTheme(parsed: unknown): WeChatTheme {
           ? { otherAvatarRadiusPx: fallback.otherAvatarRadiusPx }
           : {}),
       ...(typeof r.selfAvatarSizePx === 'number' && Number.isFinite(r.selfAvatarSizePx)
-        ? { selfAvatarSizePx: clamp(r.selfAvatarSizePx, 28, 64, fallback.selfAvatarSizePx ?? 40) }
+        ? { selfAvatarSizePx: clamp(r.selfAvatarSizePx, 28, 64, fallback.selfAvatarSizePx ?? 48) }
         : fallback.selfAvatarSizePx !== undefined
           ? { selfAvatarSizePx: fallback.selfAvatarSizePx }
           : {}),
       ...(typeof r.otherAvatarSizePx === 'number' && Number.isFinite(r.otherAvatarSizePx)
-        ? { otherAvatarSizePx: clamp(r.otherAvatarSizePx, 28, 64, fallback.otherAvatarSizePx ?? 40) }
+        ? { otherAvatarSizePx: clamp(r.otherAvatarSizePx, 28, 64, fallback.otherAvatarSizePx ?? 48) }
         : fallback.otherAvatarSizePx !== undefined
           ? { otherAvatarSizePx: fallback.otherAvatarSizePx }
           : {}),
@@ -783,6 +801,33 @@ function normalizeWeChatTheme(parsed: unknown): WeChatTheme {
       ...(typeof r.glassBubbleStyleSelf === 'boolean' ? { glassBubbleStyleSelf: r.glassBubbleStyleSelf } : {}),
       ...(typeof r.glassBubbleStyleOther === 'boolean' ? { glassBubbleStyleOther: r.glassBubbleStyleOther } : {}),
       bubbleTailStyle: tailStyle,
+      ...(r.messengerBubbleStyle === 'lumi' ||
+      r.messengerBubbleStyle === 'wechat' ||
+      r.messengerBubbleStyle === 'imessage' ||
+      r.messengerBubbleStyle === 'telegram' ||
+      r.messengerBubbleStyle === 'talkmaker' ||
+      r.messengerBubbleStyle === 'line' ||
+      r.messengerBubbleStyle === 'magazine' ||
+      r.messengerBubbleStyle === 'pixel' ||
+      r.messengerBubbleStyle === 'receipt' ||
+      r.messengerBubbleStyle === 'seoul' ||
+      r.messengerBubbleStyle === 'otome' ||
+      r.messengerBubbleStyle === 'vapor' ||
+      r.messengerBubbleStyle === 'nokia-lcd' ||
+      r.messengerBubbleStyle === 'win-xp' ||
+      r.messengerBubbleStyle === 'qq-2008' ||
+      r.messengerBubbleStyle === 'y2k-jelly' ||
+      r.messengerBubbleStyle === 'pop-comic' ||
+      r.messengerBubbleStyle === 'dessert-menu' ||
+      r.messengerBubbleStyle === 'summer-pool' ||
+      r.messengerBubbleStyle === 'morandi-fog' ||
+      r.messengerBubbleStyle === 'sakura-story' ||
+      r.messengerBubbleStyle === 'pure-black' ||
+      r.messengerBubbleStyle === 'discord'
+        ? { messengerBubbleStyle: r.messengerBubbleStyle }
+        : fallback.messengerBubbleStyle
+          ? { messengerBubbleStyle: fallback.messengerBubbleStyle }
+          : {}),
       mergeConsecutiveAvatarGroup: bool(r.mergeConsecutiveAvatarGroup, fallback.mergeConsecutiveAvatarGroup),
       ...(r.avatarClusterSelf === 'every' ||
       r.avatarClusterSelf === 'first' ||
@@ -804,12 +849,13 @@ function normalizeWeChatTheme(parsed: unknown): WeChatTheme {
     const out: Record<string, string> = {}
     for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
       const key = String(k ?? '').trim()
-      // 聊天皮变量 + 特殊消息 + 模版标记（推特/微信夜间等）+ 时间戳色
+      // 聊天皮变量 + 特殊消息 + 模版标记（推特/微信夜间/各气泡皮 preset 等）+ 时间戳色
       if (
         !key.startsWith('--wx-chat-') &&
         !key.startsWith('--wx-special-') &&
         !key.startsWith('--wx-twitter-') &&
         !key.startsWith('--wx-wechat-classic-') &&
+        !key.endsWith('-preset') &&
         key !== '--wx-timestamp-text'
       ) {
         continue

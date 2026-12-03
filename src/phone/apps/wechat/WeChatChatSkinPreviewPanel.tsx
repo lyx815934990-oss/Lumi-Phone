@@ -60,7 +60,7 @@ function previewBubbleTail(
   if (tailStyle === 'imessage') {
     return groupPosition === 'last' || groupPosition === 'only'
   }
-  if (tailStyle === 'telegram' || tailStyle === 'talkmaker') {
+  if (tailStyle === 'telegram' || tailStyle === 'talkmaker' || tailStyle === 'line') {
     return groupPosition === 'first' || groupPosition === 'only'
   }
   // 微信 App / 外观工坊几何尖角：按 showBubbleTail，不绑头像

@@ -301,7 +301,14 @@ function getAllFromStore(store: IDBObjectStore): Promise<unknown[]> {
   })
 }
 
-const IDB_RESTORE_BATCH = 450
+/** 单事务写入条数；过大易在手机上 OOM，过小则导入过慢 */
+const IDB_RESTORE_BATCH = 80
+
+function yieldToMain(): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, 0)
+  })
+}
 
 /** 导出归档用：拉取微信库全部 object store 记录（体积大时 JSON 会很大） */
 export async function dumpWeChatPersonaIndexedDbSnapshot(): Promise<{
@@ -339,6 +346,59 @@ export async function dumpWeChatPersonaIndexedDbSnapshot(): Promise<{
   }
 }
 
+async function openPersonaDbForRestore(): Promise<IDBDatabase> {
+  const db = await openPersonaDbReadonly()
+  if (!db) {
+    throw new Error('未检测到微信人设数据库。请先在本机打开过一次「微信」，再导入含 IndexedDB 的归档。')
+  }
+  if (![...db.objectStoreNames].length) {
+    db.close()
+    throw new Error('微信人设数据库为空结构，无法导入。请先在本机打开过一次「微信」。')
+  }
+  return db
+}
+
+/** 清空单个 store 后按批写入；rows 可为数组或异步逐行来源（v3 NDJSON） */
+export async function restoreWeChatPersonaStoreRows(
+  db: IDBDatabase,
+  storeName: string,
+  rows: AsyncIterable<unknown> | Iterable<unknown>,
+): Promise<number> {
+  if (!db.objectStoreNames.contains(storeName)) return 0
+
+  const clearTx = db.transaction(storeName, 'readwrite')
+  clearTx.objectStore(storeName).clear()
+  await txDone(clearTx)
+
+  let written = 0
+  let batch: unknown[] = []
+
+  const flush = async () => {
+    if (!batch.length) return
+    const putTx = db.transaction(storeName, 'readwrite')
+    const st = putTx.objectStore(storeName)
+    for (const row of batch) {
+      try {
+        st.put(row as object)
+        written += 1
+      } catch {
+        /* 单条损坏则跳过 */
+      }
+    }
+    await txDone(putTx)
+    batch = []
+    await yieldToMain()
+  }
+
+  for await (const row of rows as AsyncIterable<unknown>) {
+    if (row === null || row === undefined) continue
+    batch.push(row)
+    if (batch.length >= IDB_RESTORE_BATCH) await flush()
+  }
+  await flush()
+  return written
+}
+
 /**
  * 自归档恢复微信库：按当前库中已有 object store 清空并重写。
  * 若本机从未创建过该库，会抛错（需先打开过一次微信）。
@@ -348,40 +408,45 @@ export async function restoreWeChatPersonaIndexedDbSnapshot(
 ): Promise<void> {
   if (!stores || typeof stores !== 'object') return
 
-  const db = await openPersonaDbReadonly()
-  if (!db) {
-    throw new Error('未检测到微信人设数据库。请先在本机打开过一次「微信」，再导入含 IndexedDB 的归档。')
-  }
-
+  const db = await openPersonaDbForRestore()
   try {
-    const existingStores = [...db.objectStoreNames]
-    if (!existingStores.length) {
-      throw new Error('微信人设数据库为空结构，无法导入。请先在本机打开过一次「微信」。')
-    }
-
-    for (const sn of existingStores) {
+    for (const sn of [...db.objectStoreNames]) {
       const rows = stores[sn]
-      const clearTx = db.transaction(sn, 'readwrite')
-      clearTx.objectStore(sn).clear()
-      await txDone(clearTx)
-
-      if (!Array.isArray(rows) || rows.length === 0) continue
-
-      for (let i = 0; i < rows.length; i += IDB_RESTORE_BATCH) {
-        const chunk = rows.slice(i, i + IDB_RESTORE_BATCH)
-        const putTx = db.transaction(sn, 'readwrite')
-        const st = putTx.objectStore(sn)
-        for (const row of chunk) {
-          try {
-            st.put(row as object)
-          } catch {
-            /* 单条损坏则跳过，避免整包失败 */
-          }
-        }
-        await txDone(putTx)
+      if (!Array.isArray(rows) || rows.length === 0) {
+        const clearTx = db.transaction(sn, 'readwrite')
+        clearTx.objectStore(sn).clear()
+        await txDone(clearTx)
+        continue
       }
+      await restoreWeChatPersonaStoreRows(db, sn, rows)
     }
   } finally {
     db.close()
   }
+}
+
+/**
+ * v3：按 store 名拉取行迭代器并恢复。缺失的 store 也会被清空（与旧 JSON 导入一致）。
+ */
+export async function restoreWeChatPersonaIndexedDbFromStoreIterators(
+  getRows: (storeName: string) => AsyncIterable<unknown> | Iterable<unknown> | null | undefined,
+): Promise<boolean> {
+  const db = await openPersonaDbForRestore()
+  let any = false
+  try {
+    for (const sn of [...db.objectStoreNames]) {
+      const rows = getRows(sn)
+      if (!rows) {
+        const clearTx = db.transaction(sn, 'readwrite')
+        clearTx.objectStore(sn).clear()
+        await txDone(clearTx)
+        continue
+      }
+      const n = await restoreWeChatPersonaStoreRows(db, sn, rows)
+      if (n > 0) any = true
+    }
+  } finally {
+    db.close()
+  }
+  return any
 }

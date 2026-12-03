@@ -15,6 +15,7 @@ import {
   ImessageLocationCard,
   TelegramLocationBubble,
   TalkmakerLocationCard,
+  LineLocationCard,
   resolveMessengerBubbleStyle,
 } from '../wechatMessengerSpecialBubbles'
 import { formatTelegramBubbleTime } from '../wechatBubbleTelegramUi'
@@ -22,6 +23,7 @@ import {
   formatTalkmakerExternalTime,
   TalkmakerExternalTimestamp,
 } from '../wechatBubbleTalkmakerUi'
+import { formatLineExternalTime, LineExternalMeta } from '../wechatBubbleLineUi'
 
 type Props = {
   id: string
@@ -80,6 +82,10 @@ export function LocationChatRow({
     messengerStyle === 'talkmaker' && typeof messageTimestampMs === 'number'
       ? formatTalkmakerExternalTime(messageTimestampMs)
       : null
+  const lineTimeLabel =
+    messengerStyle === 'line' && typeof messageTimestampMs === 'number'
+      ? formatLineExternalTime(messageTimestampMs)
+      : null
   const cardInner =
     messengerStyle === 'imessage' ? (
       <ImessageLocationCard
@@ -102,6 +108,8 @@ export function LocationChatRow({
       />
     ) : messengerStyle === 'talkmaker' ? (
       <TalkmakerLocationCard data={data} isSelf={isSelf} showTail={showBubbleTail} />
+    ) : messengerStyle === 'line' ? (
+      <LineLocationCard data={data} isSelf={isSelf} showTail={showBubbleTail} />
     ) : (
       <LocationMessageCard
         data={data}
@@ -115,6 +123,18 @@ export function LocationChatRow({
         {isSelf ? <TalkmakerExternalTimestamp timeLabel={talkmakerTimeLabel} /> : null}
         {cardInner}
         {!isSelf ? <TalkmakerExternalTimestamp timeLabel={talkmakerTimeLabel} /> : null}
+      </div>
+    ) : lineTimeLabel ? (
+      <div className={`flex items-end gap-1 ${isSelf ? 'justify-end' : ''}`}>
+        {isSelf ? (
+          <LineExternalMeta
+            timeLabel={lineTimeLabel}
+            isSelf
+            showReadReceipt={telegramShowReadChecks !== false}
+          />
+        ) : null}
+        {cardInner}
+        {!isSelf ? <LineExternalMeta timeLabel={lineTimeLabel} isSelf={false} /> : null}
       </div>
     ) : (
       cardInner
@@ -152,7 +172,7 @@ export function LocationChatRow({
   )
 
   if (isSelf) {
-    if (messengerStyle === 'talkmaker') {
+    if (messengerStyle === 'talkmaker' || messengerStyle === 'line') {
       return (
         <div className={rowWidthClass} data-wx-msg-id={id}>
           <div

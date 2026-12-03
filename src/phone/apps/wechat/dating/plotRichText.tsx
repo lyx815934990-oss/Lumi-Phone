@@ -419,7 +419,7 @@ export function PlotRichParagraph({
 }: {
   content: string
   className?: string
-  /** 为 true 时不解析对白标记、不套底纹框，引号按原文显示（平行/IF 面板） */
+  /** 为 true 时不解析对白标记、不套底纹框，引号按原文显示 */
   plainDialogue?: boolean
   /** 有译文时对白可点，上方悬浮气泡 */
   dialogueTranslations?: PlotDialogueTranslation[]
