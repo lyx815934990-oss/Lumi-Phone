@@ -20650,7 +20650,9 @@ export function ChatRoomInner({
             className={
               liquidGlassChrome
                 ? 'pointer-events-none absolute inset-x-0 z-20 w-full max-w-full'
-                : 'relative z-10 w-full max-w-full shrink-0 border-t'
+                : wechatComposer || qq2008Active
+                  ? 'relative z-10 w-full max-w-full shrink-0'
+                  : 'relative z-10 w-full max-w-full shrink-0 border-t'
             }
             style={
               liquidGlassChrome
@@ -20684,13 +20686,15 @@ export function ChatRoomInner({
                     backgroundRepeat: 'no-repeat',
                     backdropFilter: imessageComposer ? 'blur(20px)' : undefined,
                     WebkitBackdropFilter: imessageComposer ? 'blur(20px)' : undefined,
-                    borderTopColor: imessageComposer
-                      ? 'rgba(0, 0, 0, 0.08)'
-                      : telegramComposer
-                        ? 'transparent'
-                        : talkmakerComposer
-                          ? '#E5E5E5'
-                          : 'var(--wx-chat-input-bar-border, #e5e5e5)',
+                    borderTopColor: wechatComposer || qq2008Active
+                      ? 'transparent'
+                      : imessageComposer
+                        ? 'rgba(0, 0, 0, 0.08)'
+                        : telegramComposer
+                          ? 'transparent'
+                          : talkmakerComposer
+                            ? '#E5E5E5'
+                            : 'var(--wx-chat-input-bar-border, #e5e5e5)',
                     boxShadow: telegramComposer ? '0 -1px 4px rgba(0, 0, 0, 0.06)' : undefined,
                     paddingLeft: qq2008Active || talkmakerComposer ? 0 : wechatComposer ? 10 : 12,
                     paddingRight: qq2008Active || talkmakerComposer ? 0 : wechatComposer ? 10 : 12,
@@ -20700,7 +20704,8 @@ export function ChatRoomInner({
                       : wechatComposer
                         ? 'max(18px, calc(env(safe-area-inset-bottom, 0px) + 10px))'
                         : 'max(12px, env(safe-area-inset-bottom, 0px))',
-                    borderTop: qq2008Active ? 'none' : undefined,
+                    /** 微信经典输入栏去掉顶部分隔线，避免灰底上出现一截黑边 */
+                    borderTop: wechatComposer || qq2008Active ? 'none' : undefined,
                     transition: 'none',
                   }
             }

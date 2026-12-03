@@ -44,6 +44,8 @@ export function wechatClassicSpecialSkinOverrides(night: boolean): Record<string
     '--wx-chat-input-shell-bg': shell,
     '--wx-chat-input-shell-radius': '6px',
     '--wx-chat-input-shell-border': shellBorder,
+    /** 输入栏顶部分隔线关闭（避免聊天区与底栏之间出现黑边） */
+    '--wx-chat-input-bar-border': 'transparent',
     '--wx-chat-input-btn-color': text,
     '--wx-chat-input-text-color': text,
     '--wx-chat-input-placeholder': night ? 'rgba(255,255,255,0.4)' : '#8e8e93',
