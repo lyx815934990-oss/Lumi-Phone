@@ -66,7 +66,7 @@ export const EVOLUTION_LOG: VersionRecord[] = [
       {
         title: '人设 · 世界书可导入导出',
         body:
-          '在人设编辑的世界书档案室，可以把当前全部内容导出成文件备份；也可以把别人的世界书文件导入进来，追加到现有内容后面，不会覆盖你原来写好的部分。',
+          '在人设编辑的世界书档案室，可以把当前全部内容导出为 Lumi 世界书文件备份；也可以导入同格式的 Lumi 世界书包，追加到现有内容后面，不会覆盖你原来写好的部分。暂不支持其它来源的 JSON。',
       },
       {
         title: '数据中心 · 备份改成更稳的新格式',
@@ -251,10 +251,10 @@ export const EVOLUTION_LOG: VersionRecord[] = [
             entryPath: '人设编辑 › 世界书档案室 › 导入 JSON / 导出 JSON',
             items: [
               d(
-                '导出：把当前角色（或玩家身份）下全部世界书内容打成一份文件，方便备份、换机或分享设定。',
+                '导出：把当前角色（或玩家身份）下全部世界书内容打成 Lumi 世界书文件，方便备份、换机或分享设定。',
               ),
               d(
-                '导入：支持本应用导出的世界书包，以及常见世界书条目格式。导入后会追加到现有内容前面，不覆盖你原来写好的部分。',
+                '导入：目前仅支持 Lumi 内置格式的世界书包（本应用导出的那种）。导入后会追加到现有内容前面，不覆盖你原来写好的部分；暂不支持其它 JSON / 酒馆等格式。',
               ),
               d(
                 '常驻与关键词：没有关键词、需要一直生效的条目会放到固定侧；带关键词的条目放到尾声侧，仍可在档案室里开关与改名。',
@@ -356,7 +356,7 @@ export const EVOLUTION_LOG: VersionRecord[] = [
           },
           {
             moduleName: '外观 · LINE 气泡主题',
-            entryPath: '微信 › 外观 / 聊天设置 › 气泡 › 模版 › LINE',
+            entryPath: '微信 › 我 › 外观与主题 › 聊天气泡 › 模版 › LINE',
             items: [
               d(
                 '一键套用：接近 LINE 的气泡样式——绿色己方、白色对方、顶角小尾巴，外置时间与己方「已读」。',
@@ -377,7 +377,7 @@ export const EVOLUTION_LOG: VersionRecord[] = [
           },
           {
             moduleName: '外观 · 杂志风聊天主题',
-            entryPath: '微信 › 外观 / 聊天设置 › 气泡 › 模版 › 杂志风',
+            entryPath: '微信 › 我 › 外观与主题 › 聊天气泡 › 模版 › 杂志风',
             items: [
               d(
                 '一键套用：纯白纸面、黑白灰加砖红强调；几乎没有气泡底色与阴影，靠字号、字重与留白分层。',
@@ -395,7 +395,7 @@ export const EVOLUTION_LOG: VersionRecord[] = [
           },
           {
             moduleName: '外观 · 复古像素掌机主题',
-            entryPath: '微信 › 外观 / 聊天设置 › 气泡 › 模版 › 复古像素',
+            entryPath: '微信 › 我 › 外观与主题 › 聊天气泡 › 模版 › 复古像素',
             items: [
               d(
                 '一键套用：深蓝绿底 + 像素网格与像素字体；薄荷绿 / 像素黄硬边对话框，没有阴影与毛玻璃。',
@@ -416,7 +416,7 @@ export const EVOLUTION_LOG: VersionRecord[] = [
           },
           {
             moduleName: '外观 · 便利店小票主题',
-            entryPath: '微信 › 外观 / 聊天设置 › 气泡 › 模版 › 便利店小票',
+            entryPath: '微信 › 我 › 外观与主题 › 聊天气泡 › 模版 › 便利店小票',
             items: [
               d(
                 '一键套用：米黄纸面 + 等宽字体；没有彩色气泡底，靠虚线、点线与字重分层，像一张小票。',
@@ -437,7 +437,7 @@ export const EVOLUTION_LOG: VersionRecord[] = [
           },
           {
             moduleName: '外观 · 首尔极简主题',
-            entryPath: '微信 › 外观 / 聊天设置 › 气泡 › 模版 › 首尔极简',
+            entryPath: '微信 › 我 › 外观与主题 › 聊天气泡 › 模版 › 首尔极简',
             items: [
               d(
                 '一键套用：米白底、暖灰黑正文、焦糖棕强调；圆角克制，几乎无阴影，层级靠细线与留白。',
@@ -455,7 +455,7 @@ export const EVOLUTION_LOG: VersionRecord[] = [
           },
           {
             moduleName: '外观 · 甜点店菜单主题',
-            entryPath: '微信 › 外观 / 聊天设置 › 气泡 › 模版 › 甜点店菜单',
+            entryPath: '微信 › 我 › 外观与主题 › 聊天气泡 › 模版 › 甜点店菜单',
             items: [
               d(
                 '一键套用：奶油色细格纹桌布、草莓与巧克力配色、抹茶点缀；圆角柔和，轻描边轻阴影。',
@@ -473,7 +473,7 @@ export const EVOLUTION_LOG: VersionRecord[] = [
           },
           {
             moduleName: '外观 · 波普漫画风主题',
-            entryPath: '微信 › 外观 / 聊天设置 › 气泡 › 模版 › 波普漫画风',
+            entryPath: '微信 › 我 › 外观与主题 › 聊天气泡 › 模版 › 波普漫画风',
             items: [
               d(
                 '一键套用：明黄网点纸、硬黑描边与硬阴影；按压缩短、漫画感强。',
@@ -491,7 +491,7 @@ export const EVOLUTION_LOG: VersionRecord[] = [
           },
           {
             moduleName: '外观 · Discord 经典主题',
-            entryPath: '微信 › 外观 / 聊天设置 › 气泡 › 模版 › Discord',
+            entryPath: '微信 › 我 › 外观与主题 › 聊天气泡 › 模版 › Discord',
             items: [
               d(
                 '一键套用：紫蓝配色、接近频道列表的消息流、频道感顶栏；可勾选夜间模式（未勾选为日间）。',
