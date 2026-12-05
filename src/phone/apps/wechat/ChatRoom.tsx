@@ -6619,6 +6619,8 @@ export function ChatRoomInner({
   const [discordReactTargetId, setDiscordReactTargetId] = useState<string | null>(null)
   const [discordReactAnchorRect, setDiscordReactAnchorRect] = useState<DOMRect | null>(null)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
+  /** 删除确认用：避免 pointerdown 关面板时把 actionMessageId 清掉导致确认后删不掉 */
+  const pendingDeleteMessageIdRef = useRef<string | null>(null)
   const [voiceResynthesizeConfirmId, setVoiceResynthesizeConfirmId] = useState<string | null>(null)
   const [voiceResynthesizing, setVoiceResynthesizing] = useState(false)
   const aiCallingRef = useRef(false)
@@ -6634,7 +6636,8 @@ export function ChatRoomInner({
     setActionMessageText('')
     setActionMessageCanRecall(false)
     setActionMessageModeratorRecall(false)
-    setConfirmDeleteOpen(false)
+    // 不在这里清 confirmDeleteOpen / pendingDelete：点「删除」时 pointerdown 会先关面板，
+    // 若一并清掉，click 打开的确认框会拿不到 mid，表现为删不掉。
   }, [])
 
   const discordActive = !cssSkinEngine && (bubbleTailStyle === 'discord' || isDiscordPresetActive(wechatTheme))
@@ -7546,6 +7549,7 @@ export function ChatRoomInner({
       setActionMessageCanRecall(canRecallSelf || canModeratorRecall)
       setActionAnchor({ rect: params.anchorRect, preferBelow })
       setActionPanelOpen(true)
+      pendingDeleteMessageIdRef.current = null
       setConfirmDeleteOpen(false)
     },
     [extractMessages, roomType, groupLive],
@@ -8369,7 +8373,8 @@ export function ChatRoomInner({
       }
 
       if (id === 'delete') {
-        // 先收起长按面板（portal 到 body，会盖住壳内确认框），保留 messageId 供确认删除
+        // 先收起长按面板（portal 到 body，会盖住壳内确认框）；id 写入 ref，避免关面板竞态清掉 state
+        pendingDeleteMessageIdRef.current = mid
         setActionPanelOpen(false)
         setActionAnchor(null)
         setConfirmDeleteOpen(true)
@@ -8692,6 +8697,8 @@ export function ChatRoomInner({
 
   useEffect(() => {
     const onDismiss = () => {
+      pendingDeleteMessageIdRef.current = null
+      setConfirmDeleteOpen(false)
       closeActionPanel()
       setMessageEditModal(null)
       setMessageEditDraft('')
@@ -8703,7 +8710,14 @@ export function ChatRoomInner({
 
   useEffect(() => {
     if (!actionPanelOpen) return
-    const onDown = () => {
+    const onDown = (e: PointerEvent) => {
+      const t = e.target
+      if (
+        t instanceof Element &&
+        (t.closest('[data-wx-message-action-panel]') || t.closest('[data-wx-confirm-dialog]'))
+      ) {
+        return
+      }
       closeActionPanel()
     }
     const onKey = (e: KeyboardEvent) => {
@@ -22176,6 +22190,7 @@ export function ChatRoomInner({
         cancelText="取消"
         confirmText="删除"
         onCancel={() => {
+          pendingDeleteMessageIdRef.current = null
           setConfirmDeleteOpen(false)
           setActionMessageId(null)
           setActionMessageText('')
@@ -22183,7 +22198,9 @@ export function ChatRoomInner({
           setActionMessageModeratorRecall(false)
         }}
         onConfirm={() => {
-          const mid = actionMessageId?.trim() || ''
+          const mid =
+            pendingDeleteMessageIdRef.current?.trim() || actionMessageId?.trim() || ''
+          pendingDeleteMessageIdRef.current = null
           if (!mid) {
             setConfirmDeleteOpen(false)
             setActionMessageId(null)
@@ -22201,7 +22218,10 @@ export function ChatRoomInner({
               return next
             })
             setConfirmDeleteOpen(false)
-            closeActionPanel()
+            setActionMessageId(null)
+            setActionMessageText('')
+            setActionMessageCanRecall(false)
+            setActionMessageModeratorRecall(false)
           })()
         }}
       />

@@ -797,6 +797,7 @@ export function WeChatMessageActionPanel({
           <motion.div
             key="wx-action-panel"
             ref={panelRef}
+            data-wx-message-action-panel=""
             data-wx-action-chrome={chrome}
             className={skin.panelClass}
             initial={{ opacity: 0, scale: 0.86, y: preferBelow ? -8 : 8 }}

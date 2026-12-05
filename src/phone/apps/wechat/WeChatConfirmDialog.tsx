@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { createPortal } from 'react-dom'
 
 import { Pressable } from '../../components/Pressable'
 
@@ -23,10 +24,13 @@ export function WeChatConfirmDialog({
   const descId = useId()
   if (!open) return null
 
-  return (
+  // Portal 到 body：避免被手机壳 transform / 长按面板盖住，确认删除点了没反应
+  return createPortal(
     <div
       className="fixed inset-0 z-[1210] flex items-center justify-center bg-black/50 px-4"
       role="presentation"
+      data-wx-confirm-dialog=""
+      onPointerDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onCancel()
       }}
@@ -64,7 +68,8 @@ export function WeChatConfirmDialog({
           </Pressable>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
