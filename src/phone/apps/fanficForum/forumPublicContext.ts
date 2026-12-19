@@ -7,8 +7,8 @@ import type { Character } from '../wechat/newFriendsPersona/types'
 import { buildCharacterCard, buildWorldBookText } from '../wechat/wechatChatAi'
 import { resolvePrivateChatNetworkRootId } from '../wechat/privateChatNetworkNpcPronoun'
 
-/** 同人注入世界书上限：保留职业/性格锚点，避免拖垮上下文 */
-const FORUM_WORLD_BOOK_MAX = 1600
+/** @deprecated 同人注入默认不截断世界书；保留 Infinity 供旧调用兼容 */
+const FORUM_WORLD_BOOK_MAX = Number.POSITIVE_INFINITY
 
 export type ForumPublicContext = {
   /** 约会角色 id（本命同人套用文风设定） */
@@ -34,32 +34,36 @@ export type ForumPublicContext = {
   digest: string
 }
 
-function clip(s: string, max: number): string {
+function clip(s: string, max: number = Number.POSITIVE_INFINITY): string {
   const t = s.replace(/\s+/g, ' ').trim()
-  if (t.length <= max) return t
+  if (!Number.isFinite(max) || max <= 0 || t.length <= max) return t
   return `${t.slice(0, max - 1)}…`
 }
 
-function clipMultiline(s: string, max: number): string {
+function clipMultiline(s: string, max: number = Number.POSITIVE_INFINITY): string {
   const t = s.replace(/\r\n/g, '\n').trim()
-  if (t.length <= max) return t
+  if (!Number.isFinite(max) || max <= 0 || t.length <= max) return t
   return `${t.slice(0, max - 1)}…`
 }
 
 /**
- * 与约会/私聊同款名片 + 截断世界书，保证职业/气质锚点进同人提示词。
+ * 与约会/私聊同款名片 + 世界书，保证职业/气质锚点进同人提示词（默认不截断）。
  */
 function forumPersonaCard(ch: Character | null | undefined, voice: 'character_card' | 'player_identity'): string {
   if (!ch) return ''
-  const card = buildCharacterCard(ch, { bioMaxChars: 520 }).trim()
-  const wb = buildWorldBookText(ch, FORUM_WORLD_BOOK_MAX, { voice }).trim()
+  const card = buildCharacterCard(ch).trim()
+  const wb = buildWorldBookText(
+    ch,
+    Number.isFinite(FORUM_WORLD_BOOK_MAX) ? FORUM_WORLD_BOOK_MAX : undefined,
+    { voice },
+  ).trim()
   if (!card && !wb) return ''
   if (!wb) return card
   const wbLabel =
     voice === 'player_identity'
       ? '【玩家世界书·气质与设定锚点｜同人须对齐】'
       : '【角色世界书·气质与设定锚点｜同人须对齐】'
-  return `${card}\n\n${wbLabel}\n${clipMultiline(wb, FORUM_WORLD_BOOK_MAX)}`
+  return `${card}\n\n${wbLabel}\n${clipMultiline(wb)}`
 }
 
 /**
@@ -160,7 +164,7 @@ export async function buildForumPublicContext(params: {
   if (includeRecentPlot && cid) {
     try {
       const block = await loadStoryTimelinePromptBlock(cid, { recentSummaryRowCount: 8 })
-      recentPlotSnippet = clipMultiline(block, 1800)
+      recentPlotSnippet = clipMultiline(block)
     } catch {
       recentPlotSnippet = ''
     }
@@ -177,17 +181,16 @@ export async function buildForumPublicContext(params: {
         rootId,
         focusCharacterId: cid,
         mainToNpcOnly: false,
-        maxChars: 2200,
       })
       if (relBlock.trim()) {
-        chunks.push(clipMultiline(relBlock.trim(), 2200))
+        chunks.push(clipMultiline(relBlock.trim()))
       }
 
       const npcs = (await personaDb.listNpcsFor(rootId)) as Character[]
       const npcCards: string[] = []
       for (const n of npcs.slice(0, 10)) {
         if (n.id === cid) continue
-        const card = buildCharacterCard(n, { bioMaxChars: 180 }).trim()
+        const card = buildCharacterCard(n).trim()
         if (!card) continue
         const nm = (n.name || n.wechatNickname || '').trim() || '未命名'
         npcCards.push(`· NPC「${nm}」\n${card}`)
@@ -199,7 +202,7 @@ export async function buildForumPublicContext(params: {
         )
       }
 
-      networkCastSnippet = clipMultiline(chunks.join('\n\n'), 3200)
+      networkCastSnippet = clipMultiline(chunks.join('\n\n'))
     } catch {
       networkCastSnippet = ''
     }

@@ -576,9 +576,6 @@ export function PulseProfile({
                   const cid = parsePulsePovId(seed.povId)?.rawId || ''
                   if (!cid) return ''
                   const { personaSummary } = await loadPulseCharacterPersonaContext(cid, {
-                    bioMaxChars: 900,
-                    worldBookMaxChars: 700,
-                    worldBackgroundMaxChars: 400,
                     includeBoundPlayerIdentity: false,
                   })
                   const block = personaSummary.trim()

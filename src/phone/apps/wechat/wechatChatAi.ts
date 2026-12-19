@@ -687,8 +687,8 @@ export function buildPhysiquePromptSectionForCharacter(character: Character | nu
   return parts.length ? parts.join('；') : ''
 }
 
-const CHARACTER_CARD_BIO_DEFAULT_MAX = 1200
-const CHARACTER_CARD_MOTTO_MAX = 160
+const CHARACTER_CARD_BIO_DEFAULT_MAX = Number.POSITIVE_INFINITY
+const CHARACTER_CARD_MOTTO_MAX = Number.POSITIVE_INFINITY
 
 export type BuildCharacterCardOptions = {
   /** 简介截断上限；默认 1200 字 */
@@ -704,8 +704,8 @@ export type BuildCharacterCardOptions = {
 
 function clipCharacterCardField(raw: string, max: number): string {
   const t = raw.trim()
-  if (t.length <= max) return t
-  return `${t.slice(0, max)}…`
+  if (!Number.isFinite(max) || max <= 0 || t.length <= max) return t
+  return `${t.slice(0, Math.floor(max))}…`
 }
 
 /** 人设编辑页「基础信息 + 简介」栏位，供线上/线下 AI 回复 prompt 注入 */
@@ -716,7 +716,11 @@ export function buildCharacterCard(
   if (!character) return ''
   const c = character
   const ov = opts?.lifeOverlay
-  const bioMax = Math.max(80, opts?.bioMaxChars ?? CHARACTER_CARD_BIO_DEFAULT_MAX)
+  const rawBioMax = opts?.bioMaxChars ?? CHARACTER_CARD_BIO_DEFAULT_MAX
+  const bioMax =
+    typeof rawBioMax === 'number' && Number.isFinite(rawBioMax) && rawBioMax > 0
+      ? Math.max(80, Math.floor(rawBioMax))
+      : Number.POSITIVE_INFINITY
   const displayName = ov?.name?.trim() || c.name || '未命名'
   const displayAge = typeof ov?.age === 'number' && Number.isFinite(ov.age) ? ov.age : c.age
   const displayGender = ov?.gender || c.gender
@@ -4664,7 +4668,6 @@ export async function requestUnifiedMemorySummary(params: {
   const onlineBlock = formatUnifiedMemoryOnlineBlock(params.onlineTranscript, '对方')
   let offlineBlock = String(params.offlineTextBlock || '').trim()
   if (!offlineBlock) offlineBlock = '（无）'
-  if (offlineBlock.length > 8000) offlineBlock = `${offlineBlock.slice(0, 8000)}\n\n（以下线下摘录因长度已截断）`
   const messages: OpenAiCompatibleMessage[] = [
     { role: 'system', content: UNIFIED_MEMORY_SUMMARY_SYSTEM },
     {
@@ -4830,10 +4833,8 @@ export function buildDatingCombinedMemoryUserAppendix(params: {
   const onlineBlock = formatUnifiedMemoryOnlineBlock(params.onlineTranscript, params.peerLabel.trim() || '对方')
   let off = String(params.offlinePriorBlock || '').trim()
   if (!off) off = '（无）'
-  if (off.length > 7500) off = `${off.slice(0, 7500)}\n\n（以下因长度已截断）`
   let npc = String(params.npcLinkedExcerptsBlock || '').trim()
   if (!npc) npc = '（无）'
-  if (npc.length > 11000) npc = `${npc.slice(0, 11000)}\n\n（人脉 NPC 摘录因长度已截断）`
   const peerId = String(params.datingPeerCharacterId || '').trim() || '（当前视角）'
   const roster = String(params.eligibleLinkedNpcRoster || '').trim() || '（当前无可关联角色）'
   const epilogueBlock = String(params.epilogueSnapshotBlock || '').trim()
@@ -5035,11 +5036,7 @@ export async function requestStoryTimelineSummaryOnly(params: {
   }
   let material = String(params.materialBlock || '').trim()
   if (!material) material = '（无）'
-  if (material.length > 9000) material = `${material.slice(0, 9000)}\n\n（材料因长度已截断）`
   let latestRound = String(params.latestRoundBody || '').trim()
-  if (latestRound.length > 6000) {
-    latestRound = `${latestRound.slice(0, 6000)}\n\n（本轮正文因长度已截断）`
-  }
   const latestBlock = latestRound
     ? `【本轮剧情正文（优先据此写 TIMELINE；道具/动机融进「事件」；勿写待办或服装/物品/伏笔分区）】\n${latestRound}\n\n`
     : ''
@@ -5123,17 +5120,12 @@ export async function requestDatingLinkedMemoryFallbackSummary(params: {
   }
   let offlineBlock = String(params.offlineTextBlock || '').trim()
   if (!offlineBlock) offlineBlock = '（无）'
-  if (offlineBlock.length > 8000) offlineBlock = `${offlineBlock.slice(0, 8000)}\n\n（以下线下摘录因长度已截断）`
   let npcBlock = String(params.npcLinkedExcerptsBlock || '').trim()
   if (!npcBlock) npcBlock = '（无）'
-  if (npcBlock.length > 12000) npcBlock = `${npcBlock.slice(0, 12000)}\n\n（人脉 NPC 摘录因长度已截断）`
   const peerId = String(params.datingPeerCharacterId || '').trim() || '（当前视角）'
   const roster = String(params.eligibleLinkedNpcRoster || '').trim() || '（当前无可关联角色）'
   const genderAppendix = await buildMemorySummaryPeerGenderAppendix(params.peerCharacterId)
   let latestRound = String(params.latestAiPlotBody || '').trim()
-  if (latestRound.length > 6000) {
-    latestRound = `${latestRound.slice(0, 6000)}\n\n（本轮正文因长度已截断）`
-  }
   const latestRoundBlock = latestRound
     ? `【本轮刚生成的约会剧情正文（优先据此写 linked）】\n${latestRound}\n\n`
     : ''
@@ -5192,10 +5184,8 @@ export async function requestUnifiedMemorySummaryWithLinked(params: {
       : '（无）'
   let offlineBlock = String(params.offlineTextBlock || '').trim()
   if (!offlineBlock) offlineBlock = '（无）'
-  if (offlineBlock.length > 8000) offlineBlock = `${offlineBlock.slice(0, 8000)}\n\n（以下线下摘录因长度已截断）`
   let npcBlock = String(params.npcLinkedExcerptsBlock || '').trim()
   if (!npcBlock) npcBlock = '（无）'
-  if (npcBlock.length > 12000) npcBlock = `${npcBlock.slice(0, 12000)}\n\n（人脉 NPC 摘录因长度已截断）`
   const hadOnline = params.onlineTranscript.some((t) => String(t.text || '').trim().length > 3)
   const hadMeet = (params.meetTranscript ?? []).some((t) => String(t.text || '').trim().length > 3)
   const hadOffline = offlineBlock !== '（无）'
@@ -5294,7 +5284,6 @@ export async function requestGroupChatMemorySummary(params: {
   const onlineBlock = formatUnifiedMemoryOnlineBlock(params.onlineTranscript, '群成员')
   let archive = String(params.groupArchiveBlock || '').trim()
   if (!archive) archive = '（无）'
-  if (archive.length > 6000) archive = `${archive.slice(0, 6000)}\n\n（群档案因长度已截断）`
   const idRoster = formatGroupMemberIdRosterForMemoryPrompt(params.group ?? null)
   const messages: OpenAiCompatibleMessage[] = [
     { role: 'system', content: GROUP_CHAT_MEMORY_SUMMARY_SYSTEM },
@@ -5398,7 +5387,7 @@ export async function resolveScheduleAiPersonaContext(params: {
   }
 
   try {
-    const wb = buildWorldBookText(character, 2800).trim()
+    const wb = buildWorldBookText(character).trim()
     if (wb) parts.push(`【世界书｜生活与身份事实】\n${wb}`)
   } catch {
     /* ignore */
@@ -5407,7 +5396,7 @@ export async function resolveScheduleAiPersonaContext(params: {
   try {
     const mem = (await personaDb.formatCharacterMemoriesForPrompt(cid)).trim()
     if (mem) {
-      parts.push(`【长期记忆摘录｜作息/约定锚点】\n${mem.slice(0, 1600)}`)
+      parts.push(`【长期记忆摘录｜作息/约定锚点】\n${mem}`)
     }
   } catch {
     /* ignore */
@@ -5441,7 +5430,7 @@ export async function resolveScheduleAiPersonaContext(params: {
   }
 
   const rich = parts.join('\n\n').trim()
-  if (rich) return rich.slice(0, 9000)
+  if (rich) return rich
   return fallback
 }
 
@@ -5453,11 +5442,11 @@ function buildScheduleWeekAiUserMessage(params: {
   const req = String(params.userRequirement ?? '').trim()
   const parts: string[] = []
   if (persona) {
-    parts.push(`【人设与上下文｜最高事实依据】\n${persona.slice(0, 9000)}`)
+    parts.push(`【人设与上下文｜最高事实依据】\n${persona}`)
   }
   if (req) {
     parts.push(
-      `【用户补充要求｜在不违背人设身份前提下优先】\n${req.slice(0, 2000)}\n` +
+      `【用户补充要求｜在不违背人设身份前提下优先】\n${req}\n` +
         `请按人设职业与生活节奏编排整周日程；禁止在非学生人设上编造校园考试/自习。`,
     )
   } else if (persona) {
@@ -5591,11 +5580,11 @@ function buildScheduleCalendarAiUserMessage(params: {
       `【重要事件数量】必须正好输出 ${params.eventCount} 条（不多不少）`,
   )
   if (persona) {
-    parts.push(`【人设与上下文｜最高事实依据】\n${persona.slice(0, 9000)}`)
+    parts.push(`【人设与上下文｜最高事实依据】\n${persona}`)
   }
   if (req) {
     parts.push(
-      `【用户补充要求｜在不违背人设身份前提下优先】\n${req.slice(0, 2000)}\n` +
+      `【用户补充要求｜在不违背人设身份前提下优先】\n${req}\n` +
         `请在吻合人设与跨度/条数硬约束的前提下编排；禁止在非学生人设上编造期中/期末/考试。`,
     )
   } else if (persona) {
@@ -5728,7 +5717,7 @@ function buildDanmakuPersonaBriefLines(c: Character | null, role: 'peer' | 'play
       ? '（当前会话未绑定聊天角色档案；若对话里出现具体人名、关系，以对话内容为准。）'
       : '（未绑定玩家身份档案。）'
   }
-  return buildCharacterCard(c, { bioMaxChars: 200 })
+  return buildCharacterCard(c)
 }
 
 /**
@@ -5745,7 +5734,7 @@ function buildDanmakuIdentityContext(params: {
   let peerBlock = buildDanmakuPersonaBriefLines(params.character, 'peer')
   const wbg = params.worldBackgroundPrompt?.trim()
   if (wbg) {
-    const clip = wbg.length > 900 ? `${wbg.slice(0, 900)}…` : wbg
+    const clip = wbg
     peerBlock += `\n---\n【世界背景（节选，供理解角色处境）】\n${clip}`
   }
 
@@ -6131,12 +6120,12 @@ export function buildWeChatGroupMultiSpeakerSystem(params: {
     .join('\n')
   const cards = params.members
     .map((m) => {
-      const wb = (m.worldBook || '').trim().slice(0, 4500)
-      const mem = (m.memoryNotes || '').trim().slice(0, 2800)
-      const wbg = (m.worldBackground || '').trim().slice(0, 900)
-      const relRom = (m.relationshipRomanceProfile || '').trim().slice(0, 4200)
-      const digest = (m.privateChatDigest || '').trim().slice(0, 4500)
-      const unsPrivM = (m.unsummarizedPrivateNotes || '').trim().slice(0, 2200)
+      const wb = (m.worldBook || '').trim()
+      const mem = (m.memoryNotes || '').trim()
+      const wbg = (m.worldBackground || '').trim()
+      const relRom = (m.relationshipRomanceProfile || '').trim()
+      const digest = (m.privateChatDigest || '').trim()
+      const unsPrivM = (m.unsummarizedPrivateNotes || '').trim()
       const sched =
         m.schedule || (m.scheduleEntries && m.scheduleEntries.length)
           ? formatScheduleNowPromptBlock({
@@ -6182,10 +6171,10 @@ export function buildWeChatGroupMultiSpeakerSystem(params: {
     '【记忆与摘录隔离（硬性）】以下各 ### 小节标题中的「角色 ID」与子内容一一绑定；该小节内的【长期记忆摘录】【私聊近况】【尚未总结】【日程安排】**仅**能给行首 `<<SPEAKER:该角色ID>>` 的台词作依据。**禁止**把 A 小节内的记忆、私聊事实或日程写进 B 角色的气泡（B≠A）；**禁止**张冠李戴、串用他人记忆。\n\n'
   const core = `【当前微信群】名称：${params.groupName}\n群会话 ID：${params.groupId}${auditBlock}${shieldAnnexBlock}\n\n【群成员 ID 列表（SPEAKER 只能从这些 ID 里选）】\n${list}\n\n${WECHAT_GROUP_MULTI_SPEAKER_LUMI_RULES}${multiIdBlock}${strangerBlock}\n\n---\n【各成员人设与记忆摘录】\n${memoryIsolation}${cards}\n`
   const groupUnsum = params.groupUnsummarizedNotes?.trim()
-    ? `\n\n---\n【本群尚未写入长期记忆的群聊片段（本地游标之后）】\n${params.groupUnsummarizedNotes.trim().slice(0, 8000)}\n`
+    ? `\n\n---\n【本群尚未写入长期记忆的群聊片段（本地游标之后）】\n${params.groupUnsummarizedNotes.trim()}\n`
     : ''
   const offline = params.offlinePlotsCombined?.trim()
-    ? `\n\n---\n【线下剧情摘录（多成员合并；与会话相关者自辨）】\n${params.offlinePlotsCombined.trim().slice(0, 12000)}\n`
+    ? `\n\n---\n【线下剧情摘录（多成员合并；与会话相关者自辨）】\n${params.offlinePlotsCombined.trim()}\n`
     : ''
   const bias = params.replyBias?.trim() ? `\n\n---\n【本轮回复偏向】\n${params.replyBias.trim()}\n` : ''
   const playerScheduleEntriesResolved = resolveCharacterScheduleEntries({

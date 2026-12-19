@@ -2448,10 +2448,11 @@ export const STORY_TIMELINE_VECTOR_RECALL_CANON_RULES =
 export const STORY_TIMELINE_HISTORICAL_ROW_TEMPORAL_RULES =
   `【历史摘要·时效铁律】「语义召回」「近端摘要」各行均保留注入；须对照各行【时效·已发生】横幅与【本轮锚点】理解：**当前剧情「现在」以【当前状态】锚点为准**。若某行【本轮锚点】公历日**早于**当前剧情日（非同一日），该行内容为**已发生往事**——提及须用过去时/回溯语气（如「昨日…」「五个月前…」），**禁止**把其中的「下周五 / 即将 / 提醒考核」等**当时面向未来的措辞**当作本轮尚未到来的安排。**未收动机伏笔仅以【当前状态】为准**（各行【伏笔】已剥离）。`.trim()
 
-/** 约会 prompt 裁剪：保留语义召回段，避免 head 截断丢掉向量命中 */
+/** 约会 prompt 裁剪：保留语义召回段，避免 head 截断丢掉向量命中；非有限 cap = 不截断 */
 export function clipStoryTimelinePromptBlock(raw: string, cap: number): string {
   const t = String(raw ?? '').trim()
-  if (!t || t.length <= cap) return t
+  if (!t) return t
+  if (!Number.isFinite(cap) || cap <= 0 || t.length <= cap) return t
 
   const marker = '【语义召回·历史剧情摘要'
   const vectorIdx = t.indexOf(marker)

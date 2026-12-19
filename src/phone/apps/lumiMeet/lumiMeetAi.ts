@@ -329,7 +329,7 @@ export async function aiGenerateEncounterNpc(params: {
     `【取向叙事】comp.psyche.orientationOrigin 须单独成段，写清取向认同的由来（可与顶层 orientation 简短标签呼应）；允许生来稳定、亦允许经历过错位再澄清；禁止与 orientation 矛盾。`,
     `【匹配裁判】【mutualSpark】标记段须写 true 或 false（小写布尔，不要引号）：在已写好人设的前提下，若用户凭上述资料向你生成的 NPC 表达心动，NPC 是否愿意正向接住、形成双向心动的起手。须与人设一致；缺该标记或无法解析视为生成失败。`,
     params.dualPersonaDirective?.trim()
-      ? `\n【用户侧双面档案 · 捏人参考】\n${params.dualPersonaDirective.trim().slice(0, 1400)}`
+      ? `\n【用户侧双面档案 · 捏人参考】\n${params.dualPersonaDirective.trim()}`
       : '',
   ].join('\n')
 
@@ -510,7 +510,7 @@ ${MBTI_OUTPUT_BAN_SHORT}
 人设与九维侧写（须遵守，禁止 OOC 成万能舔狗）：
 ${personaBlock}
 
-${params.dualPersonaDirective?.trim() ? `${params.dualPersonaDirective.trim().slice(0, 1600)}\n\n` : ''}${MEET_CHAT_COT_APPENDIX}
+${params.dualPersonaDirective?.trim() ? `${params.dualPersonaDirective.trim()}\n\n` : ''}${MEET_CHAT_COT_APPENDIX}
 
 thinking 内第 2 点可改为：当前会话为空、用户尚未发言，开场如何自然不尴尬。
 **禁止**开场白里出现完整微信号串、「加我微信」等联系方式硬塞——刚匹配、用户尚未发言，**任何**交出联系方式都不符合成年人的分寸；先聊人、聊气氛，交换方式留到后续好感与 App 仪式。`
@@ -520,7 +520,7 @@ thinking 内第 2 点可改为：当前会话为空、用户尚未发言，开�
 用户展示昵称：${up.displayName || '未填'}
 意向：${up.intent}
 取向：${up.orientation}
-简介摘抄：${up.bio.slice(0, 280)}
+简介摘抄：${up.bio}
 
 （会话记录为空：请只输出你的开场白气泡。）`
 
@@ -554,11 +554,11 @@ export async function aiJudgeMutualSpark(params: {
     return false
   }
   const sys = `你是交友匹配裁判。根据 NPC 人设与用户公开资料，判断 NPC 是否也会对用户产生好感（心动）。只输出 JSON：{"spark":true} 或 {"spark":false}，不要解释。`
-  const user = `NPC ${params.npcNickname} 人设：${params.npcPersona.slice(0, 600)}
+  const user = `NPC ${params.npcNickname} 人设：${params.npcPersona}
 用户昵称：${resolveMeetPublicDisplayName(params.userProfile)}
 用户意向：${params.userProfile.intent}
 用户取向：${params.userProfile.orientation}
-自我介绍：${params.userProfile.bio.slice(0, 600)}`
+自我介绍：${params.userProfile.bio}`
   try {
     const raw = await openAiCompatibleChat(cfg, [
       { role: 'system', content: sys },
@@ -636,7 +636,7 @@ export async function aiMeetChatReply(params: {
 ${MBTI_OUTPUT_BAN_SHORT}
 ${personaBlock}
 
-${params.dualPersonaDirective?.trim() ? `${params.dualPersonaDirective.trim().slice(0, 1800)}\n\n` : ''}${MEET_CHAT_COT_APPENDIX}
+${params.dualPersonaDirective?.trim() ? `${params.dualPersonaDirective.trim()}\n\n` : ''}${MEET_CHAT_COT_APPENDIX}
 
 ${MEET_EVALUATION_APPENDIX}
 
@@ -646,7 +646,7 @@ ${truthMirrorPolicy}
 
 ${MEET_IMAGE_VISION_APPENDIX}`
   const user = `${buildMeetSessionIntentContext(params.userProfile)}
-用户资料：${resolveMeetPublicDisplayName(params.userProfile)}｜${params.userProfile.intent}｜${params.userProfile.bio.slice(0, 200)}
+用户资料：${resolveMeetPublicDisplayName(params.userProfile)}｜${params.userProfile.intent}｜${params.userProfile.bio}
 ${resonanceLine}
 最近对话（由旧到新；含口语气泡与【缔结契约/交换真心话/盲盒】等系统叙述，须通读后再接话，勿无视上文）：
 ${promptCtx.join('\n') || '（尚无记录。）'}
@@ -752,7 +752,7 @@ export async function aiMeetEncounterEpilogueLore(params: {
 
   const user = `【摘录仅供你理解语境；成稿勿复述长句】
 【用户侧公开资料】展示昵称：${resolveMeetPublicDisplayName(params.userProfile)}；意向：${params.userProfile.intent}；取向：${params.userProfile.orientation}
-简介摘抄：${params.userProfile.bio.slice(0, 240)}
+简介摘抄：${params.userProfile.bio}
 
 【临时会话摘录】由旧到新：
 ${hasTranscript ? transcriptText : '（无有效对话摘录。）'}
@@ -872,7 +872,7 @@ export async function aiMeetTruthMirrorCharAnswer(params: {
 须严格遵守人设（含表里反差、阴暗面与克制感的伪装），表达可冷酷、深情、戏谑或偏执，须合法、尊重边界，拒绝操控与越界恐怖化描写。
 ${MBTI_OUTPUT_BAN_SHORT}
 ${personaBlock}
-${params.dualPersonaDirective?.trim() ? params.dualPersonaDirective.trim().slice(0, 1600) : ''}
+${params.dualPersonaDirective?.trim() ? params.dualPersonaDirective.trim() : ''}
 
 ${MEET_RELATIONSHIP_CONDUCT_APPENDIX}
 
@@ -943,7 +943,7 @@ export async function aiMeetContractCovenantReply(params: {
 须严格遵守人设（含表里反差、防备心、社交距离与占有欲等），表达须合法、尊重边界，禁止操控、威胁或违法暗示。
 ${MBTI_OUTPUT_BAN_SHORT}
 ${personaBlock}
-${params.dualPersonaDirective?.trim() ? params.dualPersonaDirective.trim().slice(0, 1600) : ''}
+${params.dualPersonaDirective?.trim() ? params.dualPersonaDirective.trim() : ''}
 
 ${MEET_RELATIONSHIP_CONDUCT_APPENDIX}
 

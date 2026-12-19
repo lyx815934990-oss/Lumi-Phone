@@ -7,9 +7,6 @@ import { buildPrivateChatNetworkNpcPronounBlock } from '../privateChatNetworkNpc
 import { resolveOfflineDatingArchiveContext } from './offlineDatingArchiveResolve'
 import { buildCharacterCard, buildWorldBookText } from '../wechatChatAi'
 
-/** 人脉全员完整档案 + 关系边的总预算（约会参考资料内单独一块） */
-const NETWORK_BLOCK_MAX_CHARS = 96_000
-const RELATIONSHIPS_MAX_CHARS = 14_000
 const MAX_PEER_PROFILES = 32
 
 type PeerRoleLabel = '人脉子角色' | '已绑定主角'
@@ -20,39 +17,26 @@ function peerRoleLabel(ch: Character, rootId: string): PeerRoleLabel {
   return '已绑定主角'
 }
 
-function allocatePeerCaps(peerCount: number): { bioMax: number; wbMax: number; wbgMax: number } {
-  const relReserve = RELATIONSHIPS_MAX_CHARS
-  const headerReserve = 2400
-  const rosterBudget = Math.max(8000, NETWORK_BLOCK_MAX_CHARS - relReserve - headerReserve)
-  const perPeer = peerCount > 0 ? Math.floor(rosterBudget / peerCount) : rosterBudget
-  return {
-    bioMax: Math.min(8000, Math.max(600, Math.floor(perPeer * 0.28))),
-    wbMax: Math.min(6000, Math.max(1600, Math.floor(perPeer * 0.58))),
-    wbgMax: Math.min(5000, Math.max(400, Math.floor(perPeer * 0.12))),
-  }
-}
-
 async function formatFullPeerProfileForDatingPrompt(
   ch: Character,
   roleLabel: PeerRoleLabel,
-  caps: { bioMax: number; wbMax: number; wbgMax: number },
 ): Promise<string> {
   const name = (ch.name || ch.wechatNickname || '').trim() || '未命名'
   const chunks: string[] = []
   chunks.push(`### ${name}（${roleLabel}；正文勿输出人设 id）`)
-  chunks.push(`【角色档案】\n${buildCharacterCard(ch, { bioMaxChars: caps.bioMax })}`)
+  chunks.push(`【角色档案】\n${buildCharacterCard(ch)}`)
 
   if (ch.worldBackgroundEnabled !== false && ch.worldBackgroundId?.trim()) {
     try {
       const wbg = await personaDb.getWorldBackground(ch.worldBackgroundId.trim())
-      const block = formatWorldBackgroundForPrompt(wbg).trim().slice(0, caps.wbgMax)
+      const block = formatWorldBackgroundForPrompt(wbg).trim()
       if (block) chunks.push(`【世界背景】\n${block}`)
     } catch {
       /* 无世界背景仍继续拼世界书 */
     }
   }
 
-  const wb = buildWorldBookText(ch, caps.wbMax).trim()
+  const wb = buildWorldBookText(ch).trim()
   if (wb) chunks.push(`【世界书】\n${wb}`)
 
   return chunks.join('\n\n')
@@ -61,6 +45,7 @@ async function formatFullPeerProfileForDatingPrompt(
 /**
  * 组装「约会对象人脉圈」完整人设 + 关系边，供线下剧情 AI 写配角时不 OOC。
  * 含绑定 NPC 与「管理关系」里的主角型人脉；当前约会对象本人已在别处注入，此处不重复。
+ * 不做字数/token 截断（Lumi 只限轮数）。
  */
 export async function loadDatingNpcNetworkPromptBlock(params: {
   mainCharacterId: string
@@ -86,7 +71,7 @@ export async function loadDatingNpcNetworkPromptBlock(params: {
       rootId,
       focusCharacterId: perspectiveId,
       mainToNpcOnly: false,
-      maxChars: RELATIONSHIPS_MAX_CHARS,
+      maxChars: Number.POSITIVE_INFINITY,
     })
 
     const mainRow = await personaDb.getCharacter(perspectiveId).catch(() => null)
@@ -103,11 +88,10 @@ export async function loadDatingNpcNetworkPromptBlock(params: {
       ? peers.filter((c) => !presentSet.has(c.id.trim()))
       : peers
 
-    const caps = allocatePeerCaps(Math.max(1, presentPeers.length))
     const profileSections: string[] = []
     for (const ch of presentPeers) {
       profileSections.push(
-        await formatFullPeerProfileForDatingPrompt(ch, peerRoleLabel(ch, rootId), caps),
+        await formatFullPeerProfileForDatingPrompt(ch, peerRoleLabel(ch, rootId)),
       )
     }
 
@@ -135,7 +119,7 @@ export async function loadDatingNpcNetworkPromptBlock(params: {
     if (relBlock.trim()) bodyParts.push(relBlock.trim())
     if (pronounBlock.trim()) bodyParts.push(pronounBlock.trim())
 
-    return bodyParts.join('\n\n').slice(0, NETWORK_BLOCK_MAX_CHARS)
+    return bodyParts.join('\n\n')
   } catch {
     return ''
   }

@@ -314,7 +314,7 @@ export async function generatePhoneDatasetWithAi(params: {
   const offlineDatingPlotsContext = cid
     ? await loadOfflineDatingPlotsPromptBlock(cid, character?.name ?? null)
     : ''
-  const offlinePlotsBrief = offlineDatingPlotsContext.trim().slice(0, 6000)
+  const offlinePlotsBrief = offlineDatingPlotsContext.trim()
 
   const baseSystem = buildSystemContent({
     character,

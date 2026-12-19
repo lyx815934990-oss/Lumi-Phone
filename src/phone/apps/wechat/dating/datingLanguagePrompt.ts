@@ -717,7 +717,7 @@ export function inferDatingRelationHintForTranslation(params: {
 }): string {
   const name = String(params.characterName ?? '').trim() || '约会对象'
   const player = String(params.playerName ?? '').trim() || '玩家'
-  const blob = `${params.characterIdentity ?? ''}\n${params.characterPrompt ?? ''}`.slice(0, 2400)
+  const blob = `${params.characterIdentity ?? ''}\n${params.characterPrompt ?? ''}`
   const bits: string[] = []
   if (/学长|学姐|学弟|学妹|先輩|後輩|せんぱい|こうはい|社团|部活|同校|校园|班级|同学|学生/.test(blob)) {
     bits.push(

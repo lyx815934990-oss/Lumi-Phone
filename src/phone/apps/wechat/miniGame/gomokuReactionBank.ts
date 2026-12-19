@@ -356,7 +356,7 @@ export async function pregenerateGomokuSessionSetup(params: {
     longTermMemoryText = longTermMemoryText ?? ctx.longTermMemoryText
   }
 
-  const persona = buildCharacterCard(character, { bioMaxChars: 320 })
+  const persona = buildCharacterCard(character)
   const situationList = PREGEN_KEYS.map((k) => `- ${k}: ${KEY_LABELS[k]}`).join('\n')
   const contextBlock = chatContext?.trim()
     ? `【近期私聊上下文（判断关系、是否放水/加难、用户是否连输需情绪价值）】\n${chatContext.trim().slice(0, 2400)}`

@@ -59,7 +59,7 @@ function saveEntryEdit(
       ? {
           ...e,
           title: patch.title.trim().slice(0, 64) || e.title,
-          content: patch.content.slice(0, 100_000),
+          content: patch.content,
           tags: [...(e.tags ?? [])],
         }
       : { ...e, tags: [...(e.tags ?? [])] },

@@ -3334,7 +3334,7 @@ function PersonaEditPage({
         initialMode={scheduleEditorFocus?.mode}
         focusCalendarDay={scheduleEditorFocus?.calendarDay}
         storyNowLabel={scheduleStoryNowLabel}
-        personaContext={data ? buildCharacterCard(data, { bioMaxChars: 900 }) : null}
+        personaContext={data ? buildCharacterCard(data) : null}
         characterId={data?.id?.trim() || null}
         onClose={() => {
           setScheduleOpen(false)

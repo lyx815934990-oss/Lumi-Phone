@@ -67,12 +67,15 @@ export async function formatUnsummarizedMeetChatBlock(params: {
   if (!lines.length) return ''
 
   let body = lines.join('\n')
-  const charCap = Math.max(400, Math.min(UNSUMMARIZED_MEET_CHAR_HARD_MAX, Math.floor(params.maxChars ?? 3200)))
-  if (body.length > charCap) {
-    const parts = body.split('\n')
-    while (parts.join('\n').length > charCap && parts.length > 4) parts.shift()
-    body = parts.join('\n')
-    if (body.length > charCap) body = `${body.slice(-charCap)}\n…（更早未总结遇见片段已截断）`
+  const requestedRaw = params.maxChars
+  if (typeof requestedRaw === 'number' && Number.isFinite(requestedRaw) && requestedRaw > 0) {
+    const charCap = Math.max(400, Math.min(UNSUMMARIZED_MEET_CHAR_HARD_MAX, Math.floor(requestedRaw)))
+    if (body.length > charCap) {
+      const parts = body.split('\n')
+      while (parts.join('\n').length > charCap && parts.length > 4) parts.shift()
+      body = parts.join('\n')
+      if (body.length > charCap) body = `${body.slice(-charCap)}\n…（更早未总结遇见片段已截断）`
+    }
   }
   return `${body}\n（↑ 尚未经自动总结写入长期记忆的「遇见」临时会话片段；与微信私聊未总结摘录一并参与后续合并总结。）`
 }

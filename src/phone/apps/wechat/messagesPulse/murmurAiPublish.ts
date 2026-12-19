@@ -83,7 +83,7 @@ async function gatherRecentPlotContext(characterId: string, characterName?: stri
   const chunks: string[] = []
   try {
     const latest = await gatherLatestRoundBodyForEpilogue(characterId)
-    if (latest.trim()) chunks.push(`【近轮对话/尾声摘录】\n${latest.trim().slice(0, 1600)}`)
+    if (latest.trim()) chunks.push(`【近轮对话/尾声摘录】\n${latest.trim()}`)
   } catch {
     /* ignore */
   }
@@ -97,7 +97,7 @@ async function gatherRecentPlotContext(characterId: string, characterName?: stri
       const t = String(m.content ?? '').trim()
       if (!t) continue
       const who = m.type === 'character' ? '角色' : m.type === 'player' ? '用户' : '系统'
-      lines.push(`${who}：${t.slice(0, 140)}`)
+      lines.push(`${who}：${t}`)
     }
     if (lines.length) chunks.push(`【线上私聊近况】\n${lines.join('\n')}`)
   } catch {
@@ -105,12 +105,12 @@ async function gatherRecentPlotContext(characterId: string, characterName?: stri
   }
   try {
     const offline = await loadOfflineDatingPlotsPromptBlock(characterId, characterName ?? null)
-    const clipped = offline.trim().slice(0, 2200)
-    if (clipped) chunks.push(clipped)
+    const block = offline.trim()
+    if (block) chunks.push(block)
   } catch {
     /* ignore */
   }
-  return chunks.join('\n\n').slice(0, 4200)
+  return chunks.join('\n\n')
 }
 
 function buildMurmurPublishSystemPrompt(mode: MurmurPublishSettings['mode']): string {
@@ -279,7 +279,7 @@ export async function publishCharacterMurmurFromAi(params: {
                 '【用户点名须发布 · 最高优先】',
                 '用户明确要求角色立刻发一条碎碎念/随手记。你必须「发布：是」，正文贴合用户要求与人设口吻（≤28 字）。',
                 params.userRequestText?.trim()
-                  ? `用户原话：\n${params.userRequestText.trim().slice(0, 400)}`
+                  ? `用户原话：\n${params.userRequestText.trim()}`
                   : '',
               ]
                 .filter(Boolean)

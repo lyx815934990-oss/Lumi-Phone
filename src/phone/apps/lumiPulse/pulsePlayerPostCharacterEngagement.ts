@@ -321,9 +321,6 @@ async function runPlayerPostCharacterEngagement(
       audience.map(async (characterId) => {
         const pov = toCharPovId(characterId)
         const { character, personaSummary } = await loadPulseCharacterPersonaContext(characterId, {
-          bioMaxChars: 900,
-          worldBookMaxChars: 900,
-          worldBackgroundMaxChars: 500,
           includeBoundPlayerIdentity: true,
         })
         const weibo = statsMap[pov]?.weiboNickname?.trim()

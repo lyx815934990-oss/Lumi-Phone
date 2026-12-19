@@ -8,9 +8,10 @@ import {
   buildWorldBookTextForPrompt,
 } from '../wechat/wechatChatAi'
 
-const DEFAULT_BIO_MAX = 2400
-const DEFAULT_WB_MAX = 3200
-const DEFAULT_WBG_MAX = 2800
+/** 默认不截断人设/世界书/世界背景注入 */
+const DEFAULT_BIO_MAX = Number.POSITIVE_INFINITY
+const DEFAULT_WB_MAX = Number.POSITIVE_INFINITY
+const DEFAULT_WBG_MAX = Number.POSITIVE_INFINITY
 
 export type PulsePersonaLoadCaps = {
   bioMaxChars?: number
@@ -18,6 +19,19 @@ export type PulsePersonaLoadCaps = {
   worldBackgroundMaxChars?: number
   /** 是否注入与该角色绑定的用户身份；默认 true */
   includeBoundPlayerIdentity?: boolean
+}
+
+function resolveInjectCap(raw: number | undefined, fallback: number): number {
+  const n = raw ?? fallback
+  if (!Number.isFinite(n) || n <= 0) return Number.POSITIVE_INFINITY
+  return Math.floor(n)
+}
+
+function maybeClipInject(raw: string, maxChars: number): string {
+  const t = String(raw ?? '').trim()
+  if (!t) return ''
+  if (!Number.isFinite(maxChars) || maxChars <= 0 || t.length <= maxChars) return t
+  return t.slice(0, maxChars)
 }
 
 /**
@@ -37,9 +51,9 @@ export async function loadPulseCharacterPersonaContext(
   const character = await personaDb.getCharacter(cid)
   if (!character) return { character: null, personaSummary: '' }
 
-  const bioMax = Math.max(200, caps?.bioMaxChars ?? DEFAULT_BIO_MAX)
-  const wbMax = Math.max(400, caps?.worldBookMaxChars ?? DEFAULT_WB_MAX)
-  const wbgMax = Math.max(200, caps?.worldBackgroundMaxChars ?? DEFAULT_WBG_MAX)
+  const bioMax = resolveInjectCap(caps?.bioMaxChars, DEFAULT_BIO_MAX)
+  const wbMax = resolveInjectCap(caps?.worldBookMaxChars, DEFAULT_WB_MAX)
+  const wbgMax = resolveInjectCap(caps?.worldBackgroundMaxChars, DEFAULT_WBG_MAX)
 
   const name = (character.name || character.wechatNickname || '').trim() || '未命名'
   const chunks: string[] = []
@@ -49,14 +63,19 @@ export async function loadPulseCharacterPersonaContext(
   if (character.worldBackgroundEnabled !== false && character.worldBackgroundId?.trim()) {
     try {
       const wb = await personaDb.getWorldBackground(character.worldBackgroundId.trim())
-      const block = formatWorldBackgroundForPrompt(wb).trim().slice(0, wbgMax)
+      const block = maybeClipInject(formatWorldBackgroundForPrompt(wb), wbgMax)
       if (block) chunks.push(`【世界背景】\n${block}`)
     } catch {
       /* 无世界背景仍继续拼世界书 */
     }
   }
 
-  const worldBook = (await buildWorldBookTextForPrompt(character, wbMax)).trim()
+  const worldBook = (
+    await buildWorldBookTextForPrompt(
+      character,
+      Number.isFinite(wbMax) ? wbMax : undefined,
+    )
+  ).trim()
   if (worldBook) chunks.push(`【世界书】\n${worldBook}`)
 
   if (caps?.includeBoundPlayerIdentity !== false) {
@@ -93,9 +112,9 @@ export async function loadPulsePlayerIdentityPersonaContext(
   const player = await personaDb.getPlayerIdentity(pid)
   if (!player) return ''
 
-  const bioMax = Math.max(200, caps?.bioMaxChars ?? DEFAULT_BIO_MAX)
-  const wbMax = Math.max(400, caps?.worldBookMaxChars ?? DEFAULT_WB_MAX)
-  const wbgMax = Math.max(200, caps?.worldBackgroundMaxChars ?? DEFAULT_WBG_MAX)
+  const bioMax = resolveInjectCap(caps?.bioMaxChars, DEFAULT_BIO_MAX)
+  const wbMax = resolveInjectCap(caps?.worldBookMaxChars, DEFAULT_WB_MAX)
+  const wbgMax = resolveInjectCap(caps?.worldBackgroundMaxChars, DEFAULT_WBG_MAX)
 
   const name = (player.name || player.wechatNickname || '').trim() || '用户'
   const chunks: string[] = []
@@ -109,14 +128,19 @@ export async function loadPulsePlayerIdentityPersonaContext(
   if (player.worldBackgroundEnabled !== false && player.worldBackgroundId?.trim()) {
     try {
       const wb = await personaDb.getWorldBackground(player.worldBackgroundId.trim())
-      const block = formatWorldBackgroundForPrompt(wb).trim().slice(0, wbgMax)
+      const block = maybeClipInject(formatWorldBackgroundForPrompt(wb), wbgMax)
       if (block) chunks.push(`【世界背景】\n${block}`)
     } catch {
       /* 无世界背景仍继续拼世界书 */
     }
   }
 
-  const worldBook = (await buildWorldBookTextForPrompt(player, wbMax)).trim()
+  const worldBook = (
+    await buildWorldBookTextForPrompt(
+      player,
+      Number.isFinite(wbMax) ? wbMax : undefined,
+    )
+  ).trim()
   if (worldBook) chunks.push(`【用户身份世界书】\n${worldBook}`)
 
   const fullBlock = buildWeChatPlayerIdentityPromptBlock(player).trim()
@@ -124,5 +148,5 @@ export async function loadPulsePlayerIdentityPersonaContext(
     chunks.push(fullBlock)
   }
 
-  return chunks.join('\n\n').slice(0, 8_000)
+  return chunks.join('\n\n')
 }

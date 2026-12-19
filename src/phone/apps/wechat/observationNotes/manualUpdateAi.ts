@@ -41,12 +41,14 @@ export type ObservationNotesManualUpdateResult =
   | { status: 'failed'; reason: string; doc?: ObservationNotesDoc }
 
 const MANUAL_RECENT_ROUNDS = MEMORY_RECENT_AI_ROUNDS_REFERENCE
-const MANUAL_BLOCK_CHAR_CAP = 8000
+/** @deprecated 近端注入默认不截断；保留 Infinity 供旧调用兼容 */
+const MANUAL_BLOCK_CHAR_CAP = Number.POSITIVE_INFINITY
 
 function clip(s: string, cap: number): string {
   const t = String(s ?? '').trim()
   if (!t) return ''
-  return t.length <= cap ? t : `${t.slice(0, cap)}\n…（已截断）`
+  if (!Number.isFinite(cap) || cap <= 0 || t.length <= cap) return t
+  return `${t.slice(0, cap)}\n…（已截断）`
 }
 
 function stripLeadingBracketTitle(raw: string): string {

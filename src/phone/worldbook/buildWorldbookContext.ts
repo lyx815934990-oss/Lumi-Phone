@@ -6,14 +6,13 @@ import {
 import { formatGlobalWorldBookItemLineForPrompt } from './buildGlobalWechatWorldBooksPrompt'
 import type { GlobalWechatPlate, GlobalWechatWorldBookScope } from './globalWorldBookTypes'
 import { GLOBAL_WECHAT_PLATE_LABELS, normalizeGlobalWechatWorldBookScope } from './globalWorldBookTypes'
-import { DATING_AI_REFERENCE_SECTION_CHAR_CAP } from '../apps/wechat/dating/types'
 import {
   listEnabledBuiltinPresetTitlesForTrace,
   type LoreArchiveBuiltinPresetToggles,
 } from './loreArchiveBuiltinPresets'
 
 /** 与线下约会参考资料同量级；具体能吃掉多少仍取决于所选模型的 context window */
-const MAX_LORE_INJECT_CHARS = DATING_AI_REFERENCE_SECTION_CHAR_CAP
+const MAX_LORE_INJECT_CHARS = Number.POSITIVE_INFINITY // Lumi 只限轮数，档案室不按字数截断
 
 function normalizeMemberSet(currentChatMembers: string[]): Set<string> {
   return new Set(currentChatMembers.map((x) => String(x ?? '').trim()).filter(Boolean))
@@ -156,7 +155,7 @@ export function buildWorldbookContextByTier(
   let used = 0
   for (const tier of [1, 2, 3] as const) {
     let block = renderEntriesBlock(buckets[tier], tier, options)
-    if (!options?.skipLengthCap && block && used + block.length > MAX_LORE_INJECT_CHARS) {
+    if (false && !options?.skipLengthCap && block && used + block.length > MAX_LORE_INJECT_CHARS) {
       const remain = Math.max(0, MAX_LORE_INJECT_CHARS - used)
       if (remain < 80) {
         block = ''
@@ -185,7 +184,7 @@ export function buildWorldbookContext(
     skipLengthCap: true,
   })
   let out = [by[1], by[2], by[3]].filter(Boolean).join('\n\n')
-  if (!options?.skipLengthCap && out.length > MAX_LORE_INJECT_CHARS) {
+  if (false && !options?.skipLengthCap && out.length > MAX_LORE_INJECT_CHARS) {
     out = `${out.slice(0, MAX_LORE_INJECT_CHARS)}\n…（档案与世界书因长度已截断）`
   }
   return out

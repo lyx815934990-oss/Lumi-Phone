@@ -22,8 +22,7 @@ import { parseStoryAnchorLabelToMs } from './time/applyOnlineChatTimeFusion'
 import {
   clampDatingMaxContextTokens,
   datingContextCharBudgetsFromTokens,
-  DATING_AI_DEFAULT_CONTEXT_TOKENS,
-} from './dating/types'
+  } from './dating/types'
 
 /** 线上固定注入「最近私聊轮次」：默认最近 N 轮对方回复（含其间用户消息）；总结游标推过后仍注入 */
 export const MEMORY_RECENT_PRIVATE_CHAT_INJECT_AI_ROUNDS = 10
@@ -32,7 +31,7 @@ export const MEMORY_RECENT_PRIVATE_CHAT_INJECT_AI_ROUNDS = 10
 export const MEMORY_RECENT_PRIVATE_CHAT_INJECT_AI_ROUNDS_MAX = 16
 
 /** 未设置「线上近端 Token」时，固定近端块沿用的汉字软上限 */
-export const MEMORY_RECENT_PRIVATE_CHAT_INJECT_DEFAULT_CHAR_CAP = 14_000
+export const MEMORY_RECENT_PRIVATE_CHAT_INJECT_DEFAULT_CHAR_CAP = Number.POSITIVE_INFINITY
 
 /** 线上近端主模式：上下文原文（按 Token）↔ 近端 X 轮（互斥） */
 export type RecentPrivateInjectMode = 'full_text' | 'near_rounds'
@@ -100,17 +99,12 @@ export function resolveRecentPrivateInjectEffectiveRounds(
  * - `near_rounds`：不设 token/字数上限（只按轮数取原文；返回硬顶供调用方识别「不裁」）
  */
 export function resolveRecentPrivateInjectEffectiveMaxChars(
-  settings?: {
+  _settings?: {
     recentPrivateInjectMode?: string | null
     recentPrivateInjectMaxContextTokens?: number | null
   } | null,
 ): number {
-  if (resolveRecentPrivateInjectMode(settings) === 'full_text') {
-    const tokens =
-      resolveRecentPrivateInjectMaxContextTokens(settings) ?? DATING_AI_DEFAULT_CONTEXT_TOKENS
-    return privateInjectCharCapFromMaxContextTokens(tokens)
-  }
-  return UNSUMMARIZED_BLOCK_CHAR_HARD_MAX
+  return Number.POSITIVE_INFINITY
 }
 
 /** @deprecated 请用 {@link resolveRecentPrivateInjectEffectiveMaxChars}；保留兼容旧调用 */
@@ -248,7 +242,7 @@ export async function buildMergedPrivateOnlineUnionBlock(params: {
       Math.min(
         UNSUMMARIZED_BLOCK_CHAR_HARD_MAX,
         Math.max(
-          Math.floor(params.maxChars ?? 14_000),
+          Math.floor(params.maxChars ?? MEMORY_UNSUMMARIZED_BLOCK_CHAR_CAP),
           lastPlayerChars >= 600 ? lastPlayerChars + 2000 : 0,
         ),
       ),
@@ -316,6 +310,7 @@ export function isDatingUnsummarizedPrivateNearTerm(params: {
 
 function clipUnsummarizedLinesPreferRecent(lines: string[], charCap: number): string {
   if (!lines.length) return ''
+  if (!Number.isFinite(charCap) || charCap <= 0) return lines.join('\n')
   const cap = Math.max(400, Math.floor(charCap))
   let parts = [...lines]
   while (parts.join('\n').length > cap && parts.length > 4) parts.shift()
@@ -325,7 +320,7 @@ function clipUnsummarizedLinesPreferRecent(lines: string[], charCap: number): st
 }
 
 /** 未总结聊天摘录单块汉字硬顶（默认入参仍较小；约会等可传入更大 maxChars） */
-const UNSUMMARIZED_BLOCK_CHAR_HARD_MAX = 500_000
+const UNSUMMARIZED_BLOCK_CHAR_HARD_MAX = Number.POSITIVE_INFINITY
 
 /** 与自动总结 gather / 模型输入共用：单次最多纳入的游标后消息条数 */
 export const MEMORY_UNSUMMARIZED_GATHER_MESSAGE_LIMIT = 500
@@ -357,7 +352,7 @@ export async function listSummarizedPrivateChatContextLines(
   return out
 }
 /** 与自动总结模型输入、私聊 prompt「尚未总结」块共用（超出时优先保留更早未总结段，下次总结继续） */
-export const MEMORY_UNSUMMARIZED_BLOCK_CHAR_CAP = 12_000
+export const MEMORY_UNSUMMARIZED_BLOCK_CHAR_CAP = Number.POSITIVE_INFINITY
 
 /** 合并多段文本供「关键词长期记忆」命中；规范空白并小写拉丁字母。 */
 export function buildMemoryRelevanceHaystack(parts: Array<string | undefined | null>): string {
@@ -1097,7 +1092,7 @@ export async function formatRecentPrivateChatReferenceByCharacter(params: {
   }
   if (!lines.length) return ''
   let body = lines.join('\n')
-  const charCap = Math.max(400, Math.min(UNSUMMARIZED_BLOCK_CHAR_HARD_MAX, Math.floor(params.maxChars ?? 3200)))
+  const charCap = Math.max(400, Math.min(UNSUMMARIZED_BLOCK_CHAR_HARD_MAX, Math.floor(params.maxChars ?? MEMORY_UNSUMMARIZED_BLOCK_CHAR_CAP)))
   if (body.length > charCap) {
     const parts = body.split('\n')
     while (parts.join('\n').length > charCap && parts.length > 4) parts.shift()
@@ -1140,7 +1135,7 @@ export async function formatUnsummarizedCurrentGroupChatBlock(params: {
   }
   if (!lines.length) return ''
   let body = lines.join('\n')
-  const charCap = Math.max(400, Math.min(UNSUMMARIZED_BLOCK_CHAR_HARD_MAX, Math.floor(params.maxChars ?? 3600)))
+  const charCap = Math.max(400, Math.min(UNSUMMARIZED_BLOCK_CHAR_HARD_MAX, Math.floor(params.maxChars ?? MEMORY_UNSUMMARIZED_BLOCK_CHAR_CAP)))
   if (body.length > charCap) {
     const parts = body.split('\n')
     while (parts.join('\n').length > charCap && parts.length > 4) parts.shift()
@@ -1186,7 +1181,7 @@ export async function buildNpcGroupChatsUnsummarizedDigestForPrivatePrompt(param
 
   const groupById = new Map(relevant.map((g) => [g.id.trim(), g]))
   const perLim = Math.max(8, Math.min(120, Math.floor(params.maxMessagesPerGroup ?? 60)))
-  const charCapTotal = Math.max(800, Math.min(UNSUMMARIZED_BLOCK_CHAR_HARD_MAX, Math.floor(params.charCap ?? 4200)))
+  const charCapTotal = Math.max(800, Math.min(UNSUMMARIZED_BLOCK_CHAR_HARD_MAX, Math.floor(params.charCap ?? MEMORY_UNSUMMARIZED_BLOCK_CHAR_CAP)))
   const includeTs = params.includeMessageTimestamps === true
   const groupLineOpts = { includeTimestamp: includeTs }
   const defaultGroupFooter =
@@ -1307,7 +1302,7 @@ export async function buildNpcGroupChatsUnsummarizedDigestForPrivatePrompt(param
   if (!lines.length) return ''
 
   let body = lines.join('\n')
-  const charCap = Math.max(800, Math.min(UNSUMMARIZED_BLOCK_CHAR_HARD_MAX, Math.floor(params.charCap ?? 4200)))
+  const charCap = Math.max(800, Math.min(UNSUMMARIZED_BLOCK_CHAR_HARD_MAX, Math.floor(params.charCap ?? MEMORY_UNSUMMARIZED_BLOCK_CHAR_CAP)))
   if (body.length > charCap) {
     const parts = body.split('\n')
     while (parts.join('\n').length > charCap && parts.length > 8) parts.shift()
@@ -1376,7 +1371,7 @@ export async function formatUnsummarizedPrivateDigestForGroupMember(params: {
   if (!lines.length) return ''
 
   let body = lines.join('\n')
-  const baseCap = Math.max(400, Math.min(UNSUMMARIZED_BLOCK_CHAR_HARD_MAX, Math.floor(params.charCap ?? 2800)))
+  const baseCap = Math.max(400, Math.min(UNSUMMARIZED_BLOCK_CHAR_HARD_MAX, Math.floor(params.charCap ?? MEMORY_UNSUMMARIZED_BLOCK_CHAR_CAP)))
   const charCap = boost ? Math.min(UNSUMMARIZED_BLOCK_CHAR_HARD_MAX, Math.floor(baseCap * 1.45)) : baseCap
   if (body.length > charCap) {
     const parts = body.split('\n')

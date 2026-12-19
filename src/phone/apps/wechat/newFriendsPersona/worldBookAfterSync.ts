@@ -30,11 +30,6 @@ import { buildEpilogueExtensionArchiveToneRules, sanitizeEpilogueExtensionNewCon
 
 export type WorldBookAfterSyncSource = 'auto_summary' | 'per_round'
 
-const RECENT_TRANSCRIPT_MAX_CHARS = 6000
-const LATEST_REPLY_MAX_CHARS = 2500
-const SUMMARY_CONTEXT_MAX_CHARS = 10000
-const PER_ROUND_BODY_MAX_CHARS = 4500
-
 function formatEpilogueRowsForPrompt(characters: Character[]): string {
   const blocks: string[] = []
   for (const ch of characters) {
@@ -141,11 +136,8 @@ export async function requestWorldBookAfterPerRoundPatches(params: {
     throw new Error('未配置自动总结 / 尾声判断 API（记忆配置页）')
   }
 
-  let latest = String(params.latestRoundBody ?? '').trim()
+  const latest = String(params.latestRoundBody ?? '').trim()
   if (!latest || latest.length < 8) return []
-  if (latest.length > PER_ROUND_BODY_MAX_CHARS) {
-    latest = `${latest.slice(0, PER_ROUND_BODY_MAX_CHARS)}\n\n（以下因长度已截断）`
-  }
 
   const epilogueBlock = formatEpilogueRowsForPrompt([ch])
   if (!epilogueBlock.trim()) return []
@@ -365,18 +357,9 @@ export async function requestWorldBookAfterSyncPatches(params: {
   const cfg = resolveAutoSummaryApiConfigFromSettings(settings, params.apiConfig)
   if (!cfg?.apiUrl?.trim() || !cfg.apiKey?.trim() || !cfg.modelId?.trim()) return []
 
-  let recent = String(params.recentTranscript ?? '').trim()
-  if (recent.length > RECENT_TRANSCRIPT_MAX_CHARS) {
-    recent = `…${recent.slice(-RECENT_TRANSCRIPT_MAX_CHARS)}`
-  }
-  let latest = String(params.latestReply ?? '').trim()
-  if (latest.length > LATEST_REPLY_MAX_CHARS) {
-    latest = `${latest.slice(0, LATEST_REPLY_MAX_CHARS)}\n\n（以下因长度已截断）`
-  }
-  let summaryBlock = String(params.summaryMaterialsBlock ?? '').trim()
-  if (summaryBlock.length > SUMMARY_CONTEXT_MAX_CHARS) {
-    summaryBlock = `${summaryBlock.slice(0, SUMMARY_CONTEXT_MAX_CHARS)}\n\n（以下因长度已截断）`
-  }
+  const recent = String(params.recentTranscript ?? '').trim()
+  const latest = String(params.latestReply ?? '').trim()
+  const summaryBlock = String(params.summaryMaterialsBlock ?? '').trim()
 
   const epilogueBlock = formatEpilogueRowsForPrompt(chars)
   if (!epilogueBlock.trim()) return []

@@ -38,7 +38,7 @@ export async function fetchGameReaction(params: {
 
   const gameName = getGameDisplayName(gameType)
   const eventLabel = EVENT_LABELS[eventType]
-  const persona = buildCharacterCard(character, { bioMaxChars: 280 })
+  const persona = buildCharacterCard(character)
 
   const stageBlock =
     relationshipStage && RELATIONSHIP_STAGE_MODULES[relationshipStage]

@@ -3,9 +3,7 @@ import { formatTimelineEventDate, timelineSortKey } from './types'
 import { WB_DIMENSION_SECTIONS } from './worldBackgroundDimensions'
 import { findTerrainLabel } from './worldMapCatalog'
 
-const MAX_PROMPT_CHARS = 6200
-
-/** 将世界背景压成系统提示用文本；供聊天、世界书、人脉等 AI 引用 */
+/** 将世界背景压成系统提示用文本；供聊天、世界书、人脉等 AI 引用（不做字数截断） */
 export function formatWorldBackgroundForPrompt(w: WorldBackground | null | undefined): string {
   if (!w) return ''
   const s = w.settings
@@ -63,7 +61,5 @@ export function formatWorldBackgroundForPrompt(w: WorldBackground | null | undef
     }
   }
 
-  const raw = lines.join('\n')
-  if (raw.length <= MAX_PROMPT_CHARS) return raw
-  return `${raw.slice(0, MAX_PROMPT_CHARS)}…\n（世界背景已截断）`
+  return lines.join('\n')
 }

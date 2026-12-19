@@ -401,7 +401,7 @@ export function vnRollbackJumpStorageKey(characterId: string): string {
   return `wechat-dating-vn-rollback-jump:${String(characterId || '').trim()}`
 }
 /** 单条剧情写入 prompt 的正文上限（去思维链后；末条 AI 另有防洗稿短截） */
-const DATING_AI_HISTORY_PER_PLOT_CAP = 12_000
+const DATING_AI_HISTORY_PER_PLOT_CAP = Number.POSITIVE_INFINITY
 /** 分支续写上下文（尾部剧情摘录） */
 const DATING_AI_BRANCH_TAIL_MAX = 40_000
 
@@ -539,7 +539,8 @@ function formatRecentPlotsForPrompt(
   maxTotalChars: number,
   opts?: { maxAiRounds?: number; currentLens?: DatingNarrativeLensCurrent },
 ): string {
-  if (!history.length || maxTotalChars <= 0) return ''
+  if (!history.length) return ''
+  const uncapped = !Number.isFinite(maxTotalChars) || maxTotalChars <= 0
 
   let slice = history
   const maxAi = opts?.maxAiRounds
@@ -620,6 +621,8 @@ function formatRecentPlotsForPrompt(
     lines.push(`${prefix}${label}：${body}`)
   }
 
+  if (uncapped) return lines.join('\n')
+
   const marker = '…【上下文过长：以下保留最近剧情末尾，更早部分已省略】\n'
   let start = lines.length
   let used = 0
@@ -652,6 +655,7 @@ function formatRecentPlotsForPrompt(
 function clipDatingReferenceTail(raw: string, cap: number, label: string): string {
   const t = String(raw ?? '').trim()
   if (!t) return ''
+  if (!Number.isFinite(cap) || cap <= 0) return t
   if (t.length <= cap) return t
   const marker = `…【${label}：过长已保留末尾最近内容】\n`
   const budget = Math.max(0, cap - marker.length)
@@ -662,15 +666,16 @@ function clipDatingReferenceTail(raw: string, cap: number, label: string): strin
 function clipDatingReferenceHead(raw: string, cap: number, label: string): string {
   const t = String(raw ?? '').trim()
   if (!t) return ''
+  if (!Number.isFinite(cap) || cap <= 0) return t
   if (t.length <= cap) return t
-  return `${t.slice(0, cap)}\n…【${label}：过长已截断】`
+  return `${t.slice(0, Math.floor(cap))}\n…【${label}：过长已截断】`
 }
 
 function plotsToDanmakuTranscript(plots: PlotItem[], characterRealName: string): ChatTranscriptTurn[] {
   return plots.map((p) => ({
     id: p.id,
     from: p.type === 'player' ? 'self' : 'other',
-    text: stripPlotBodyForPrompt(p).slice(0, 8000),
+    text: stripPlotBodyForPrompt(p),
     speakerLabel: p.type === 'player' ? undefined : characterRealName,
   }))
 }
@@ -1449,7 +1454,7 @@ function buildSlimDatingPlotChatMessages(params: {
       `${params.userDemand}\n` +
       `（若输入要求换日/跳时/换场，正文须落到该目的地；时间材料仅作出发参考。）\n\n` +
       `---\n\n` +
-      `角色：${params.character.realName}；设定摘要=${params.character.prompt.slice(0, 900)}\n\n` +
+      `角色：${params.character.realName}；设定摘要=${params.character.prompt}\n\n` +
       `最近剧情（节选，按时间序，**末尾最新优先**；**只取事实，禁止模仿旧稿写法**）：\n${historyTail || '（无）'}\n\n` +
       `【精简续写·方向】须围绕文首用户输入；最近剧情末尾只供事实承接，不得压过用户输入。禁止拾取主客体相反的对称旧梗；禁止顺着旧稿八股文风续写。\n\n` +
       `请围绕文首用户输入直接续写剧情，不得偏离。${slimExtrasTail}`,
@@ -2407,7 +2412,7 @@ function buildPlayerIdentityPromptBlock(
     injectCaps?.lifeOverlay?.identity?.trim() || identity.identity?.trim()
   const head = name ? `称呼参考（供对白称呼，非旁白代词硬性规定）：${name}；` : ''
   const occ = role ? `职业/身份：${role}；` : ''
-  const bioCap = injectCaps?.bioMaxChars ?? 2000
+  const bioCap = injectCaps?.bioMaxChars ?? Number.POSITIVE_INFINITY
   const detailCard = `\n【用户身份档案·细节】\n${buildCharacterCard(identity, {
     bioMaxChars: bioCap,
     lifeOverlay: injectCaps?.lifeOverlay,
@@ -2567,7 +2572,7 @@ ${body}`
     characterPersonaBrief: [
       character.realName ? `姓名：${character.realName}` : '',
       (character.identityTags ?? []).length ? `标签：${character.identityTags.join('、')}` : '',
-      String(character.prompt || '').trim().slice(0, 1100),
+      String(character.prompt || '').trim(),
     ]
       .filter(Boolean)
       .join('\n'),
@@ -2990,9 +2995,9 @@ ${vnVoiceParamsRule ? `${vnVoiceParamsRule}\n` : ''}${vnSpriteLookRule ? `${vnSp
   /** 微信原文摘录仅「未总结」块；用于强提醒触发，避免与长期记忆块重复要求 */
   const wechatUnsummarizedRefLen = unsPrivClipped.length + unsGrpClipped.length
   const historyClipped = historyBlock || ''
-  /** 身份卡/人设世界书：不再按千字级硬砍；仍设软顶以防极端条目撑爆请求体 */
-  const promptWbCap = Math.min(refCap, Math.max(8000, 320 + Math.round(targetChars * 6)))
-  const promptBioCap = Math.min(refCap, Math.max(4000, 220 + Math.round(targetChars * 3)))
+  /** 身份卡/人设世界书：不做字数截断（Lumi 只限轮数） */
+  const promptWbCap = Number.POSITIVE_INFINITY
+  const promptBioCap = Number.POSITIVE_INFINITY
   let identityBlock = buildPlayerIdentityPromptBlock(playerIdentity ?? null, character.realName, {
     worldBookMaxChars: promptWbCap,
     bioMaxChars: promptBioCap,
@@ -3157,8 +3162,6 @@ ${vnVoiceParamsRule ? `${vnVoiceParamsRule}\n` : ''}${vnSpriteLookRule ? `${vnSp
       ? `【侧幕知情·本轮】本轮全文属信息差切片：仅玩家与在场 NPC 可知；${character.realName} **不在知情名单**（除非本轮写出明确传递路径）。思维链【知情边界卡】须写明：${character.realName}=不知本侧幕；在场名单=知情名单。\n`
       : `【侧幕/不在场·知情铁律·最高优先级】「最近剧情」里标【侧幕旁白】的条目：细节已对 ${character.realName} **脱敏**，${character.realName} **默认不知情**。**不在场＝不知道**：看不见、听不见、不能感应、不能开天眼、不能突然叫出侧幕里才出现的人名/约定。当面续写时**禁止**其无因复述、点破、精准追问侧幕细节，或表现出「当时就知道」；除非本轮/前文已有合法知情路径（玩家亲口告知、当面目击、可信转述、消息被其看到等，须能对上）。时间轴摘要「在场」列出谁，就只有谁知情——未在场者禁止全知。上帝视角（玩家不在场、对**玩家**保密）≠ 侧幕（主角色不在场、对 **${character.realName}** 保密）——勿混用知情对象。\n`
     : `【侧幕对照·本轮上帝】本轮是上帝切片（对**玩家**保密）。若历史含【侧幕旁白】：那些段对 ${character.realName} 仍默认保密，勿在本轮屏外旁白里写成 ${character.realName}「其实一直知道玩家与他人独处细节」却无传递路径。\n`
-  const charWbCap = Math.min(refCap, Math.max(8000, 380 + Math.round(targetChars * 6)))
-  const charWbgCap = Math.min(refCap, Math.max(4000, 260 + Math.round(targetChars * 3)))
   const mainCharRow = await personaDb.getCharacter(character.id).catch(() => null)
   const lifeCharForClock =
     mainCharRow ??
@@ -3245,10 +3248,10 @@ ${vnVoiceParamsRule ? `${vnVoiceParamsRule}\n` : ''}${vnSpriteLookRule ? `${vnSp
   try {
     const row = mainCharRow
     if (row && !mainCharacterOffstage) {
-      datingCharWb = buildWorldBookText(row, charWbCap).trim()
+      datingCharWb = buildWorldBookText(row).trim()
       if (row.worldBackgroundEnabled !== false && row.worldBackgroundId?.trim()) {
         const wbg = await personaDb.getWorldBackground(row.worldBackgroundId.trim())
-        datingCharWorldBg = formatWorldBackgroundForPrompt(wbg).trim().slice(0, charWbgCap)
+        datingCharWorldBg = formatWorldBackgroundForPrompt(wbg).trim()
       }
     }
   } catch {
@@ -5396,7 +5399,7 @@ export function DatingProvider({ children }: { children: ReactNode }) {
               speakerPersonaBrief: [
                 char.realName ? `姓名：${char.realName}` : '',
                 (char.identityTags ?? []).length ? `标签：${char.identityTags.join('、')}` : '',
-                String(char.prompt || '').trim().slice(0, 1100),
+                String(char.prompt || '').trim(),
               ]
                 .filter(Boolean)
                 .join('\n'),
@@ -6088,7 +6091,7 @@ export function DatingProvider({ children }: { children: ReactNode }) {
         speakerPersonaBrief: [
           char.realName ? `姓名：${char.realName}` : '',
           (char.identityTags ?? []).length ? `标签：${char.identityTags.join('、')}` : '',
-          String(char.prompt || '').trim().slice(0, 1100),
+          String(char.prompt || '').trim(),
         ]
           .filter(Boolean)
           .join('\n'),
@@ -6451,7 +6454,7 @@ export function DatingProvider({ children }: { children: ReactNode }) {
             speakerPersonaBrief: [
               char.realName ? `姓名：${char.realName}` : '',
               (char.identityTags ?? []).length ? `标签：${char.identityTags.join('、')}` : '',
-              String(char.prompt || '').trim().slice(0, 1100),
+              String(char.prompt || '').trim(),
             ]
               .filter(Boolean)
               .join('\n'),

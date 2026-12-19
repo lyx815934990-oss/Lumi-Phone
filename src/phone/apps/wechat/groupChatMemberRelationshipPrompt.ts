@@ -5,11 +5,12 @@ import { personaDb } from './newFriendsPersona/idb'
 const ROMANCE_OR_TENSION_HINT =
   /恋爱|暧昧|好感|喜欢|爱意|心动|情侣|恋人|地下|秘密关系|吃醋|独占|宣示|表白|约会|接吻|牵手|修罗|争风|阴阳|占有欲|暗恋|告白|亲密|夜里|单独见面|别理他|别理她|滚远|我的(人|男朋友|女朋友|老婆|老公)/iu
 
-function clip(s: string, max: number): string {
+/** 关系/记忆注入：默认不截断；仅显式有限 max 时截断 */
+function clip(s: string, max: number = Number.POSITIVE_INFINITY): string {
   const t = String(s ?? '')
     .replace(/\s+/g, ' ')
     .trim()
-  if (t.length <= max) return t
+  if (!Number.isFinite(max) || max <= 0 || t.length <= max) return t
   return `${t.slice(0, max)}…`
 }
 
@@ -27,12 +28,12 @@ function edgesIdentityNpc(rels: Relationship[], identityId: string, npcId: strin
 
 function formatEdge(r: Relationship, pid: string): string {
   if (r.fromCharacterId === pid && r.toCharacterId !== pid) {
-    return `- 「${r.relation.trim() || '关系'}」｜玩家身份视角：${clip(r.fromPerspective, 260)}｜该角色视角：${clip(r.toPerspective, 260)}`
+    return `- 「${r.relation.trim() || '关系'}」｜玩家身份视角：${clip(r.fromPerspective)}｜该角色视角：${clip(r.toPerspective)}`
   }
   if (r.fromCharacterId !== pid && r.toCharacterId === pid) {
-    return `- 「${r.relation.trim() || '关系'}」｜该角色视角：${clip(r.fromPerspective, 260)}｜玩家身份视角：${clip(r.toPerspective, 260)}`
+    return `- 「${r.relation.trim() || '关系'}」｜该角色视角：${clip(r.fromPerspective)}｜玩家身份视角：${clip(r.toPerspective)}`
   }
-  return `- 「${r.relation.trim() || '关系'}」｜${clip(r.fromPerspective, 200)}／${clip(r.toPerspective, 200)}`
+  return `- 「${r.relation.trim() || '关系'}」｜${clip(r.fromPerspective)}／${clip(r.toPerspective)}`
 }
 
 /**
@@ -130,7 +131,7 @@ export async function buildNpcRelationshipRomanceProfileForGroupPrompt(params: {
   if (hints.length) {
     chunks.push('【长期记忆中·偏亲密/吃醋/关系张力的条目（摘要用；勿在群里逐字背书）】')
     hints.forEach((m, i) => {
-      chunks.push(`${i + 1}. ${clip(m.content, 200)}`)
+      chunks.push(`${i + 1}. ${clip(m.content)}`)
     })
   }
 
@@ -139,7 +140,9 @@ export async function buildNpcRelationshipRomanceProfileForGroupPrompt(params: {
   )
 
   let body = chunks.join('\n')
-  const cap = Math.max(1200, Math.min(8000, Math.floor(params.maxTotalChars ?? 4200)))
-  if (body.length > cap) body = `${body.slice(0, cap)}…（关系摘录过长已截断）`
+  const rawCap = params.maxTotalChars
+  if (typeof rawCap === 'number' && Number.isFinite(rawCap) && rawCap > 0 && body.length > rawCap) {
+    body = `${body.slice(0, Math.floor(rawCap))}…（关系摘录过长已截断）`
+  }
   return body
 }

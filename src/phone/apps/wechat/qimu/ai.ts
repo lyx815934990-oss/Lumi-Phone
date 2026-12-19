@@ -9,7 +9,7 @@ export async function loadPartnerPersonaBrief(characterId: string): Promise<stri
   try {
     const ch = await personaDb.getCharacter(characterId)
     if (!ch) return ''
-    return buildCharacterCard(ch, { bioMaxChars: 900 }).trim()
+    return buildCharacterCard(ch).trim()
   } catch {
     return ''
   }

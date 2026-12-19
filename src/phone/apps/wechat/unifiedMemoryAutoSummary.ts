@@ -121,10 +121,7 @@ import { loadMeetPersisted } from '../lumiMeet/meetPersistLoad'
 import { meetMessagesToAiTranscript } from '../lumiMeet/meetEncounterTranscript'
 import type { MeetChatMessage } from '../lumiMeet/meetTypes'
 import { isMeetImportedWeChatMessageId } from '../lumiMeet/meetMemoryConstants'
-import {
-  MEMORY_UNSUMMARIZED_BLOCK_CHAR_CAP,
-  MEMORY_UNSUMMARIZED_GATHER_MESSAGE_LIMIT,
-} from './wechatMemoryPromptBlocks'
+import { MEMORY_UNSUMMARIZED_GATHER_MESSAGE_LIMIT } from './wechatMemoryPromptBlocks'
 import { discoverOtherAccountPrivateConversationKeys } from './wechatCrossAccountChatDigest'
 import { loadAccountsBundle } from './wechatAccountPersistence'
 
@@ -249,24 +246,18 @@ export type UnifiedMemoryGatherResult = {
 
 async function buildSummarizedOnlineBatchFromChunk(
   chunkMessages: WeChatChatMessage[],
-  charCap = MEMORY_UNSUMMARIZED_BLOCK_CHAR_CAP,
 ): Promise<{
   onlineTranscript: ChatTranscriptTurn[]
   summarizedMessages: WeChatChatMessage[]
   onlineCursorAdvancesByConversationKey: Record<string, number>
 }> {
+  // 游标后本批消息全文注入；不做字数压缩（由总结间隔轮数决定范围）
   const onlineTranscript: ChatTranscriptTurn[] = []
   const summarizedMessages: WeChatChatMessage[] = []
-  let bodyLen = 0
   for (const m of chunkMessages) {
     if (isMeetImportedWeChatMessageId(m.id)) continue
     const text = await formatWeChatMessageTextForMemorySummary(m)
     if (!text?.trim()) continue
-    const who = m.type === 'player' ? '我' : '对方'
-    const line = `${who}：${text.trim()}`
-    const addLen = (onlineTranscript.length ? 1 : 0) + line.length
-    if (bodyLen + addLen > charCap && onlineTranscript.length > 0) break
-    bodyLen += addLen
     onlineTranscript.push({
       id: m.id,
       from: m.type === 'player' ? 'self' : 'other',
@@ -288,27 +279,20 @@ async function buildSummarizedOnlineBatchFromChunk(
 
 function buildSummarizedMeetBatch(
   meetMessagesPrior: MeetChatMessage[],
-  charCap = MEMORY_UNSUMMARIZED_BLOCK_CHAR_CAP,
 ): { meetTranscript: ChatTranscriptTurn[]; meetMessagesSummarized: MeetChatMessage[] } {
+  // 游标后遇见消息全文注入；不做字数压缩
   const meetTranscript: ChatTranscriptTurn[] = []
   const meetMessagesSummarized: MeetChatMessage[] = []
-  let bodyLen = 0
   for (const m of meetMessagesPrior) {
     const rows = meetMessagesToAiTranscript([m])
     let includedThisMessage = false
     for (const row of rows) {
       const text = String(row.content || '').trim()
       if (!text || text.length <= 2) continue
-      const who = row.role === 'user' ? '我' : '对方'
-      const line = `${who}：${text}`
-      const addLen = (meetTranscript.length ? 1 : 0) + line.length
-      if (bodyLen + addLen > charCap && meetTranscript.length > 0) break
-      bodyLen += addLen
       meetTranscript.push({ from: row.role === 'user' ? 'self' : 'other', text })
       includedThisMessage = true
     }
     if (includedThisMessage) meetMessagesSummarized.push(m)
-    if (bodyLen >= charCap && meetTranscript.length > 0) break
   }
   return { meetTranscript, meetMessagesSummarized }
 }
@@ -491,7 +475,7 @@ export async function gatherUnifiedMemoryInputsForDatingTurn(params: {
               collectCharacterMentionSearchTokens(archCtx.perspective),
             )
         : undefined,
-    maxChars: 7500,
+    maxChars: Number.POSITIVE_INFINITY,
   }
   const offlineBlock = buildOfflinePlotsFullText(plotBuildCommon)
 
@@ -1567,10 +1551,9 @@ export async function runUnifiedAutoMemorySummaryAfterThreshold(params: {
       const mainRow = await personaDb.getCharacter(cid)
       const peerName = params.characterRealName.trim() || '对方'
       const recentTranscript = gather.onlineTranscript
-        .slice(-12)
         .map((t) => {
           const who = t.from === 'self' ? '我' : peerName
-          const body = String(t.text ?? '').trim().slice(0, 800)
+          const body = String(t.text ?? '').trim()
           return body ? `${who}：${body}` : ''
         })
         .filter(Boolean)
@@ -1584,7 +1567,6 @@ export async function runUnifiedAutoMemorySummaryAfterThreshold(params: {
             gather.npcLinked.block?.trim() ? `【人脉】\n${gather.npcLinked.block.trim()}` : '',
             gather.hadMeet && gather.meetTranscript.length
               ? `【遇见】\n${gather.meetTranscript
-                  .slice(-8)
                   .map((t) => {
                     const who = t.from === 'self' ? '我' : peerName
                     return `${who}：${String(t.text ?? '').trim()}`

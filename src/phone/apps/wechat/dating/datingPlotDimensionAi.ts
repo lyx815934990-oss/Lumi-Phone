@@ -32,6 +32,7 @@ import { buildDatingStyleSystemAppend } from './datingStylePrompt'
 import { buildOfflineDatingSlimMustInjectBody } from './offlineDatingMustInjectPrompts'
 import { getActiveCustomWritingInjectBody } from './datingWritingPresetStore'
 import { resolveOfflineReplyStyleAppendix } from '../../thinkingChain/cotAssemble'
+import { expandCotInjectMacros } from '../../thinkingChain/cotMacroExpand'
 import { DATING_MIMIC_USER_SPEAKING_STYLE_APPENDIX } from '../wechatMimicUserSpeakingStyle'
 import { loadMimicUserSpeakingStyleEnabled } from '../mimicUserSpeakingStyleSettings'
 import { OFFLINE_DATING_RICH_INNER_OS_APPENDIX } from './offlineDatingRichInnerOsAppendix'
@@ -113,7 +114,7 @@ export async function loadDatingPlotDimensionLifeContext(params: {
 
   const profileCore = mainCharRow
     ? buildCharacterCard(mainCharRow, {
-        bioMaxChars: 900,
+        bioMaxChars: Number.POSITIVE_INFINITY,
         lifeOverlay: lifePair.characterOverlay,
       })
     : [
@@ -122,7 +123,7 @@ export async function loadDatingPlotDimensionLifeContext(params: {
           ? `年龄：${lifePair.characterOverlay.age}`
           : `年龄：${params.character.age}`,
         `标签：${params.character.identityTags.join('、') || '无'}`,
-        `设定摘要：${params.character.prompt.slice(0, 900)}`,
+        `设定摘要：${params.character.prompt}`,
       ]
         .filter(Boolean)
         .join('\n')
@@ -387,8 +388,10 @@ ${guideHardRules}`
       : ''
 
   /** IF：文心/默认写作已在 ifInject；平行：仍用主线旁支 slim 包 */
-  const customWritingPrompt = getActiveCustomWritingInjectBody()
-  const usingCustomWriting = typeof customWritingPrompt === 'string'
+  const customWritingRaw = getActiveCustomWritingInjectBody()
+  const customWritingPrompt =
+    typeof customWritingRaw === 'string' ? expandCotInjectMacros(customWritingRaw) : null
+  const usingCustomWriting = typeof customWritingRaw === 'string'
   const ifImmersionAppendix = `【IF 番外·沉浸写作规范】
 你要交付的是一篇**可读完的完整番外**，不是摘要、不是大纲、不是半截草稿。
 - **沉浸**：始终留在故事里。用可见动作、对白、神态与短内心推进；禁止跳出来说「这是 IF / 番外 / 假设分支」。
@@ -590,7 +593,7 @@ export function buildDimensionLanguageSettingsFromArchive(params: {
   const personaBrief = [
     character.realName ? `姓名：${character.realName}` : '',
     (character.identityTags ?? []).length ? `标签：${character.identityTags.join('、')}` : '',
-    String(character.prompt || '').trim().slice(0, 1100),
+    String(character.prompt || '').trim(),
   ]
     .filter(Boolean)
     .join('\n')
@@ -709,7 +712,6 @@ function stripHtmlToPlainTextForRepair(html: string): string {
     .replace(/&amp;/gi, '&')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, 2200)
 }
 
 /**
@@ -1287,7 +1289,7 @@ export async function generateDatingPlotDimensionAi(params: {
     const profileBlock =
       ifInjectContext?.characterPersonaBlock?.trim() ||
       lifeContext?.characterProfileBlock?.trim() ||
-      `角色：${character.realName}\n标签：${character.identityTags.join('、') || '无'}\n人设摘要：${character.prompt.slice(0, 900)}`
+      `角色：${character.realName}\n标签：${character.identityTags.join('、') || '无'}\n人设摘要：${character.prompt}`
     const lifeExtra = ifInjectContext
       ? ''
       : [lifeContext?.characterLifeBlock, lifeContext?.playerLifeBlock]
@@ -1410,7 +1412,7 @@ export async function generateDatingPlotDimensionAi(params: {
     : ''
   const profileBlock =
     lifeContext?.characterProfileBlock?.trim() ||
-    `角色：${character.realName}\n标签：${character.identityTags.join('、') || '无'}\n人设摘要：${character.prompt.slice(0, 900)}`
+    `角色：${character.realName}\n标签：${character.identityTags.join('、') || '无'}\n人设摘要：${character.prompt}`
 
   const guideHardRulesUser =
     standaloneSideStory && hasGuide
@@ -1504,14 +1506,14 @@ export async function generateDatingPlotDimensionAi(params: {
   const anchorBlock = unrelatedToMain
     ? `【主线锚点】本番外与正文无关：**不提供**锚点正文。禁止自行搬用主线正在进行的场景与冲突。\n\n`
     : standaloneSideStory
-      ? `【锚点剧情正文（仅供人设口吻与已定关系事实；禁止接着本段当场戏往下写）】\n${anchorPlotBody.slice(0, 2800)}\n\n`
+      ? `【锚点剧情正文（仅供人设口吻与已定关系事实；禁止接着本段当场戏往下写）】\n${anchorPlotBody}\n\n`
       : `【锚点剧情正文（本${PLOT_DIMENSION_LABELS[kind]}的参照节点；句式与对白口吻须对齐）】\n${anchorPlotBody.slice(0, kind === 'if' ? 2400 : 4200)}\n\n`
   // IF 有写作引导时默认不塞近端摘录（番外不需要主线近文喂肥上下文）
   // IF：近端剧情改由面板可选勾选注入；不再自动塞摘录
   const tailBlock =
     unrelatedToMain || kind === 'if'
       ? ''
-      : `【近端剧情摘录（仅供承接语气与文风，勿整段复述）】\n${tailContext.slice(0, 2400)}\n\n`
+      : `【近端剧情摘录（仅供承接语气与文风，勿整段复述）】\n${tailContext}\n\n`
   const closeHint =
     kind === 'if'
       ? `现在开始${consolePromptsOn ? '直接输出' : '按线下预设格式输出'}完整番外正文。目标约 ${target} 字；一次写到自然收束；禁止半截停笔、禁止未完待续。`

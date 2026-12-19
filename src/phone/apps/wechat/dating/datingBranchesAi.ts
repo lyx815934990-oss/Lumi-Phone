@@ -244,9 +244,9 @@ ${STYLE_ORDER.map((s) => `「${s}」`).join('、')}
   const system = expandCharUserPlaceholders(systemRaw, cuNames)
 
   const userRaw =
-    `角色：${character.realName}\n标签：${character.identityTags.join('、') || '无'}\n人设摘要：${character.prompt.slice(0, 800)}\n\n` +
-    `【最近剧情摘录】\n${tailContext.slice(0, 2200)}\n\n` +
-    `【当前段剧情正文（分支锚点）】\n${latestAiPlotBody.slice(0, 3200)}\n\n` +
+    `角色：${character.realName}\n标签：${character.identityTags.join('、') || '无'}\n人设摘要：${character.prompt}\n\n` +
+    `【最近剧情摘录】\n${tailContext}\n\n` +
+    `【当前段剧情正文（分支锚点）】\n${latestAiPlotBody}\n\n` +
     `${cardRule}\n` +
     `「card」须像真人当场会做的事或一闪念：**禁止**反常识的生理-建筑级夸张（如心跳声大得要掀天花板、呼吸震碎玻璃、血液打雷等）；紧张或心动用具体小动作即可。\n` +
     `四条 card 中至少两条须出现「」对白（但禁止内心OS），避免四条全是干巴巴无对白的纯叙述。\n` +

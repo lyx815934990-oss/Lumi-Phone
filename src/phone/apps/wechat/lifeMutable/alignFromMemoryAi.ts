@@ -70,12 +70,14 @@ export type LifeAlignProgressStage =
 const ALIGN_TIMEOUT_MS = 90_000
 const ALIGN_PAIR_TIMEOUT_MS = 120_000
 const ALIGN_RECENT_ROUNDS = MEMORY_RECENT_AI_ROUNDS_REFERENCE
-const ALIGN_BLOCK_CHAR_CAP = 8000
+/** @deprecated 人设/近端注入默认不截断；保留 Infinity 供旧调用兼容 */
+const ALIGN_BLOCK_CHAR_CAP = Number.POSITIVE_INFINITY
 
 function clip(s: string, cap: number): string {
   const t = String(s ?? '').trim()
   if (!t) return ''
-  return t.length <= cap ? t : `${t.slice(0, cap)}\n…（已截断）`
+  if (!Number.isFinite(cap) || cap <= 0 || t.length <= cap) return t
+  return `${t.slice(0, cap)}\n…（已截断）`
 }
 
 /** 用户在对齐弹窗填写的额外要求（截断后注入提示词） */
@@ -576,9 +578,9 @@ export async function runLifeAlignFromMemory(params: {
     })
 
     const [charWorldBook, playerWorldBook, onlinePack, offlineRecent] = await Promise.all([
-      buildWorldBookTextForPrompt(character, 6000),
+      buildWorldBookTextForPrompt(character),
       boundPlayer
-        ? buildWorldBookTextForPrompt(boundPlayer, 4000, { voice: 'player_identity' })
+        ? buildWorldBookTextForPrompt(boundPlayer, undefined, { voice: 'player_identity' })
         : Promise.resolve(''),
       loadAlignOnlineRecentBlock({
         characterId: cid,
@@ -622,7 +624,7 @@ export async function runLifeAlignFromMemory(params: {
 
     const playerIdentityBlock = boundPlayer
       ? [
-          buildCharacterCard(boundPlayer, { bioMaxChars: 900 }).trim(),
+          buildCharacterCard(boundPlayer).trim(),
           playerWorldBook.trim() ? `【玩家身份世界书】\n${playerWorldBook.trim()}` : '',
         ]
           .filter(Boolean)
@@ -719,7 +721,7 @@ ${
 }${formatLifeSheetAsPlainLedgerText(params.sheet)}
 
 【人设世界书】
-${clip(charWorldBook, 6000) || '（无人设世界书）'}
+${charWorldBook.trim() || '（无人设世界书）'}
 
 【关系锚点 · 「对你的看法和态度」（硬 · 可能因总世界书截断而单独附上）】
 ${towardUserEvidence || '（无该条目；请仍根据人设世界书中对玩家的态度判断，禁止无依据写成普通熟人）'}
@@ -729,7 +731,7 @@ ${
   params.subject === 'player'
     ? '（背景基线：近端未提学校/专业/主业时用来补齐；近端已写「现在」动态时勿整段忽略近端）\n'
     : ''
-}${clip(playerIdentityBlock, 5000) || '（未绑定玩家身份）'}
+}${playerIdentityBlock.trim() || '（未绑定玩家身份）'}
 
 ${formatCounterpartSocialCircleBlock(
   params.counterpartSheet,
@@ -861,8 +863,8 @@ export async function runLifeAlignPairFromMemory(params: {
     })
 
     const [charWorldBook, playerWorldBook, onlinePack, offlineRecent] = await Promise.all([
-      buildWorldBookTextForPrompt(character, 6000),
-      buildWorldBookTextForPrompt(boundPlayer, 4000, { voice: 'player_identity' }),
+      buildWorldBookTextForPrompt(character),
+      buildWorldBookTextForPrompt(boundPlayer, undefined, { voice: 'player_identity' }),
       loadAlignOnlineRecentBlock({
         characterId: cid,
         wechatAccountId: wechatAccountId || null,
@@ -908,7 +910,7 @@ export async function runLifeAlignPairFromMemory(params: {
       snapshot: playerSnapshot,
     })
     const playerIdentityBlock = [
-      buildCharacterCard(boundPlayer, { bioMaxChars: 900 }).trim(),
+      buildCharacterCard(boundPlayer).trim(),
       playerWorldBook.trim() ? `【玩家身份世界书】\n${playerWorldBook.trim()}` : '',
     ]
       .filter(Boolean)
@@ -979,13 +981,13 @@ ${playerLedgerBlock}
 → 家庭/社交圈的 age 必须是「现在」；同龄人不得仍停在开篇岁数。
 
 【人设世界书（角色）】
-${clip(charWorldBook, 6000) || '（无人设世界书）'}
+${charWorldBook.trim() || '（无人设世界书）'}
 
 【关系锚点 · 「对你的看法和态度」（硬 · 可能因总世界书截断而单独附上）】
 ${towardUserEvidence || '（无该条目；请仍根据人设世界书中对玩家的态度判断，禁止无依据写成普通熟人）'}
 
 【玩家身份设定（背景基线）】
-${clip(playerIdentityBlock, 5000) || '（未绑定玩家身份）'}
+${playerIdentityBlock.trim() || '（未绑定玩家身份）'}
 
 【线上近端固定 · 最近 ${ALIGN_RECENT_ROUNDS} 轮】
 （须认真对照两边主体：感情/存款/住址/升学换工作等「现在」事实优先写入对应账本）

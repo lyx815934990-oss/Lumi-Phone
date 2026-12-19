@@ -68,7 +68,7 @@ export async function fetchCoupleDiaryCharAction(params: {
     return null
   }
 
-  const persona = buildCharacterCard(params.character, { bioMaxChars: 420 })
+  const persona = buildCharacterCard(params.character)
   const stagePrompt = buildWeChatSystemPrompt(stage)
   const task =
     kind === 'comment'

@@ -13,11 +13,16 @@ import { isMeetImportedWeChatMessageId } from '../../lumiMeet/meetMemoryConstant
 import { loadMeetPersisted } from '../../lumiMeet/meetPersistLoad'
 import { formatMeetLineUnsummarized } from '../../lumiMeet/meetMemoryPromptBlocks'
 
-const RECENT_REF_CHAR_CAP = 12_000
-
-function clipBodyFromStart(body: string, charCap: number): string {
-  if (body.length <= charCap) return body
-  return `${body.slice(0, charCap)}\n…（最近上下文参考已截断）`
+/**
+ * Lumi 对「最近轮」参考只做轮数限制，不做输入字数/token 截断。
+ * 显式传入有限 maxChars 时仍可截断（兼容旧调用）。
+ */
+function clipBodyFromStart(body: string, charCap?: number): string {
+  if (!body) return ''
+  if (typeof charCap !== 'number' || !Number.isFinite(charCap) || charCap <= 0) return body
+  const cap = Math.floor(charCap)
+  if (body.length <= cap) return body
+  return `${body.slice(0, cap)}\n…（最近上下文参考已截断）`
 }
 
 /**
@@ -40,7 +45,7 @@ export async function formatRecentAiRoundsPrivateChatReferenceBlock(params: {
     if (line) lines.push(line)
   }
   if (!lines.length) return ''
-  const body = clipBodyFromStart(lines.join('\n'), Math.floor(params.maxChars ?? RECENT_REF_CHAR_CAP))
+  const body = clipBodyFromStart(lines.join('\n'), params.maxChars)
   return (
     `【最近私聊原文参考（最近 ${MEMORY_RECENT_AI_ROUNDS_REFERENCE} 轮角色回复及其间用户输入；可能已写入长期记忆，仅供承接口吻，**非**待总结游标材料）】\n` +
     `${body}`
@@ -73,7 +78,7 @@ export async function formatRecentAiRoundsPrivateChatByCharacter(params: {
     if (line) lines.push(line)
   }
   if (!lines.length) return ''
-  const body = clipBodyFromStart(lines.join('\n'), Math.floor(params.maxChars ?? RECENT_REF_CHAR_CAP))
+  const body = clipBodyFromStart(lines.join('\n'), params.maxChars)
   return (
     `【最近私聊原文参考（最近 ${retainAiRounds} 轮角色回复及其间用户输入；可能已写入长期记忆，仅供承接口吻，**非**待总结游标材料）】\n` +
     `${body}`
@@ -101,7 +106,10 @@ function formatRecentOfflinePlotsAiRoundsBody(params: {
     borrowed: params.borrowed,
     rootName: params.rootName,
     peerLabel: params.peerLabel,
-    maxChars: Math.floor(params.maxChars ?? RECENT_REF_CHAR_CAP),
+    // 不传有限 maxChars → 不做字数截断，仅按轮数窗口
+    ...(typeof params.maxChars === 'number' && Number.isFinite(params.maxChars) && params.maxChars > 0
+      ? { maxChars: Math.floor(params.maxChars) }
+      : { maxChars: Number.POSITIVE_INFINITY }),
   }).trim()
   if (!body) return ''
   return (
@@ -161,7 +169,7 @@ export async function formatRecentMeetAiRoundsReferenceBlock(params: {
     if (line) lines.push(line)
   }
   if (!lines.length) return ''
-  const body = clipBodyFromStart(lines.join('\n'), Math.floor(params.maxChars ?? RECENT_REF_CHAR_CAP))
+  const body = clipBodyFromStart(lines.join('\n'), params.maxChars)
   return (
     `【最近遇见原文参考（最近 ${MEMORY_RECENT_AI_ROUNDS_REFERENCE} 轮 NPC 回复及其间用户输入；可能已写入长期记忆，仅供承接口吻，**非**待总结游标材料）】\n` +
     `${body}`

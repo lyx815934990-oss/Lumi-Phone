@@ -78,7 +78,7 @@ export async function fetchBindingInvitationResponse(params: {
     return fallback()
   }
 
-  const persona = buildCharacterCard(params.character, { bioMaxChars: 420 })
+  const persona = buildCharacterCard(params.character)
   const system = [
     buildBindingInvitationSystemPrompt(stage),
     persona ? `【你的人设卡】\n${persona}` : '',

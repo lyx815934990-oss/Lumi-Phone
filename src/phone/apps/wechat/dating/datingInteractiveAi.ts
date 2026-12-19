@@ -29,6 +29,7 @@ import { buildDatingWechatBlockRelationAppendix } from '../wechatBlock'
 import { buildOfflineDatingSlimMustInjectBody } from './offlineDatingMustInjectPrompts'
 import { getActiveCustomWritingInjectBody } from './datingWritingPresetStore'
 import { resolveOfflineReplyStyleAppendix } from '../../thinkingChain/cotAssemble'
+import { expandCotInjectMacros } from '../../thinkingChain/cotMacroExpand'
 import { buildDatingStyleSystemAppend } from './datingStylePrompt'
 import { loadDatingStyleTuning } from './styleTuningStorage'
 import { PROSE_FORBIDDEN_LEXICON_PROMPT, PROSE_FORBIDDEN_TOP_PRIORITY_PIN } from '../proseForbiddenLexiconPrompt'
@@ -43,11 +44,9 @@ export type DatingInteractiveBridgeContext = {
   storyCalendarAnchor: string
 }
 
-function clip(text: string, max: number): string {
-  const t = String(text ?? '').trim()
-  if (!t) return ''
-  if (t.length <= max) return t
-  return `${t.slice(0, Math.max(0, max - 1))}…`
+/** 互动式约会注入不做字数截断（Lumi 只限轮数） */
+function clip(text: string, _max?: number): string {
+  return String(text ?? '').trim()
 }
 
 function uid(prefix: string) {
@@ -213,22 +212,21 @@ async function loadPersonaBlocks(character: CharacterInfo): Promise<{
   const datingWbIds = [character.id].map((x) => String(x ?? '').trim()).filter(Boolean)
   const archiveBlock = clip(
     buildWorldbookContext(datingWbIds, getWorldbookLoreEntriesSnapshot(), 'offline_plot').trim(),
-    2800,
   )
   let personaWb = ''
-  let cardHint = clip(character.prompt || '', 1600)
+  let cardHint = clip(character.prompt || '')
   let blockAppendix = ''
   try {
     const row = await personaDb.getCharacter(character.id)
     if (row) {
-      personaWb = clip(buildWorldBookText(row, 2200), 2200)
+      personaWb = clip(buildWorldBookText(row))
       const card = buildCharacterCard(row).trim()
-      if (card) cardHint = clip(card, 1600)
+      if (card) cardHint = clip(card)
       else {
         const bits = [row.name?.trim(), row.wechatNickname?.trim(), row.bio?.trim(), row.identity?.trim()].filter(
           Boolean,
         )
-        if (bits.length) cardHint = clip(bits.join('\n'), 1600)
+        if (bits.length) cardHint = clip(bits.join('\n'))
       }
       blockAppendix = buildDatingWechatBlockRelationAppendix(row)
     }
@@ -236,7 +234,7 @@ async function loadPersonaBlocks(character: CharacterInfo): Promise<{
     /* keep dating CharacterInfo.prompt */
   }
   if (blockAppendix) {
-    cardHint = clip(`${cardHint}\n\n${blockAppendix}`, 2200)
+    cardHint = clip(`${cardHint}\n\n${blockAppendix}`)
   }
   return { personaWb, archiveBlock, cardHint }
 }
@@ -280,12 +278,14 @@ export async function generateInteractiveCharReply(params: {
   })
 
   /** 与普通约会推进同一套：扮演核心 + 写作板块 / 自定义写作 + 文风白描 + 禁词 */
-  const customWritingPrompt = getActiveCustomWritingInjectBody()
+  const customWritingRaw = getActiveCustomWritingInjectBody()
+  const customWritingPrompt =
+    typeof customWritingRaw === 'string' ? expandCotInjectMacros(customWritingRaw) : null
   const slimMustInject = buildOfflineDatingSlimMustInjectBody({
     customWritingPrompt,
     replyStyleOverride: resolveOfflineReplyStyleAppendix(),
   })
-  const usingCustomWriting = typeof customWritingPrompt === 'string'
+  const usingCustomWriting = typeof customWritingRaw === 'string'
   const proseTail = usingCustomWriting
     ? `\n\n${PROSE_FORBIDDEN_TOP_PRIORITY_PIN}\n\n${PROSE_FORBIDDEN_LEXICON_PROMPT}`
     : ''

@@ -13,13 +13,14 @@ import {
 import { getCharacterBoundPlayerIdentityId } from './wechatCharacterPlayerIdentity'
 import { resolvePrivateChatNetworkRootId } from './privateChatNetworkNpcPronoun'
 
-const DEFAULT_MAX_CHARS = 3800
+/** 人脉关系块不做字数截断（Lumi 只限轮数） */
+const DEFAULT_MAX_CHARS = Number.POSITIVE_INFINITY
 
 function clip(s: string, max: number): string {
   const t = String(s ?? '')
     .replace(/\s+/g, ' ')
     .trim()
-  if (t.length <= max) return t
+  if (!Number.isFinite(max) || max <= 0 || t.length <= max) return t
   return `${t.slice(0, max)}…`
 }
 
@@ -345,7 +346,7 @@ export async function loadPrivateChatNetworkRelationshipsBlock(params: {
     rootId,
     focusCharacterId: focusId,
     mainToNpcOnly: false,
-    maxChars: 3200,
+    maxChars: Number.POSITIVE_INFINITY,
   })
   if (relBlock.trim()) chunks.push(relBlock.trim())
 
@@ -444,7 +445,7 @@ export async function buildPrivateChatNetworkRelationshipsTrace(params: {
 
   const promptParts: string[] = []
   if (loaded) {
-    const relBlock = buildCliquePromptFromLoaded(loaded, 3200)
+    const relBlock = buildCliquePromptFromLoaded(loaded, Number.POSITIVE_INFINITY)
     if (relBlock.trim()) promptParts.push(relBlock.trim())
   }
   if (idenPromptChunks.length) {

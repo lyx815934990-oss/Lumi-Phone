@@ -60,9 +60,11 @@ function clipSnippet(s: string, max: number) {
 function clipReferenceTail(raw: string, cap: number, label: string): string {
   const t = String(raw ?? '').trim()
   if (!t) return ''
+  // 非有限正数 = 不做字数截断（Lumi 只限轮数）
+  if (!Number.isFinite(cap) || cap <= 0 || cap >= Number.MAX_SAFE_INTEGER) return t
   if (t.length <= cap) return t
   const marker = `…【${label}：过长已保留末尾最近内容】\n`
-  const budget = Math.max(0, cap - marker.length)
+  const budget = Math.max(0, Math.floor(cap) - marker.length)
   return marker + t.slice(-budget)
 }
 

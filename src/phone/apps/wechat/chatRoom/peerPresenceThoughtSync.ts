@@ -13,7 +13,8 @@ import {
   type PeerPresenceThoughtStatus,
 } from './peerPresenceThoughtStorage'
 
-const LATEST_BODY_MAX_CHARS = 4500
+/** @deprecated 近轮正文注入默认不截断；保留 Infinity 供旧调用兼容 */
+const LATEST_BODY_MAX_CHARS = Number.POSITIVE_INFINITY
 /** 想法对外状态文案：极短，朋友圈式 */
 const THOUGHT_TEXT_MAX = 12
 /**
@@ -211,7 +212,11 @@ export async function requestPeerPresenceThoughtPerRoundPatch(params: {
 
   let latest = String(params.latestRoundBody ?? '').trim()
   if (!latest || latest.length < 4) return null
-  if (latest.length > LATEST_BODY_MAX_CHARS) {
+  if (
+    Number.isFinite(LATEST_BODY_MAX_CHARS) &&
+    LATEST_BODY_MAX_CHARS > 0 &&
+    latest.length > LATEST_BODY_MAX_CHARS
+  ) {
     latest = `${latest.slice(0, LATEST_BODY_MAX_CHARS)}\n\n（以下因长度已截断）`
   }
 

@@ -100,27 +100,24 @@ export const DATING_PLOT_COMPLETION_TIMEOUT_MS = 0
 export const DATING_PLOT_PREPARE_TIMEOUT_MS = 90_000
 
 /**
- * 参考资料汉字总预算（按 {@link DATING_AI_MAX_CONTEXT_TOKENS} 估算，预留 system/思维链指令）。
- * 各段独立裁剪，合计可接近该预算。
+ * Lumi 不做输入字数/token 截断（只限轮数）；下列常量保留为 Infinity 供旧调用兼容。
  */
-export const DATING_AI_REFERENCE_TOTAL_CHAR_BUDGET = 150_000
+export const DATING_AI_REFERENCE_TOTAL_CHAR_BUDGET = Number.POSITIVE_INFINITY
+
+/** @deprecated 档案室等参考段已不再用此做硬截断 */
+export const DATING_AI_REFERENCE_SECTION_CHAR_CAP = Number.POSITIVE_INFINITY
+
+/** 线下未总结原文：默认不按字数截断（Lumi 只限轮数） */
+export const DATING_AI_OFFLINE_UNSUMMARIZED_CHAR_CAP = Number.POSITIVE_INFINITY
+
+/** 「最近剧情」「场景人物线索」：不做字数截断 */
+export const DATING_AI_HISTORY_PROMPT_MAX = Number.POSITIVE_INFINITY
+
+export const DATING_AI_SCENE_HINTS_PROMPT_MAX = Number.POSITIVE_INFINITY
 
 /**
- * 长期记忆 / 尚未总结·私聊 / 群聊 等按段软上限。
- */
-export const DATING_AI_REFERENCE_SECTION_CHAR_CAP = 30_000
-
-/** 「尚未总结·线下剧情」正文摘录软上限（游标后全文） */
-export const DATING_AI_OFFLINE_UNSUMMARIZED_CHAR_CAP = 80_000
-
-/** 「最近剧情」「场景人物线索」注入软上限 */
-export const DATING_AI_HISTORY_PROMPT_MAX = 60_000
-
-export const DATING_AI_SCENE_HINTS_PROMPT_MAX = 20_000
-
-/**
- * 按用户设定的最大上下文 token，等比缩放各段汉字注入上限。
- * 满档（200k）= 现有硬编码预算；调低则各段同步收紧。
+ * 兼容旧 API：仍返回 tokens 字段；各段汉字预算一律不截断（Infinity）。
+ * 实际上下文容量由用户所选模型决定，Lumi 只做轮数限制。
  */
 export function datingContextCharBudgetsFromTokens(rawTokens: number): {
   tokens: number
@@ -131,16 +128,13 @@ export function datingContextCharBudgetsFromTokens(rawTokens: number): {
   referenceTotal: number
 } {
   const tokens = clampDatingMaxContextTokens(rawTokens)
-  const ratio = tokens / DATING_AI_MAX_CONTEXT_TOKENS
-  const scale = (base: number, floor: number) =>
-    Math.max(floor, Math.round(base * ratio))
   return {
     tokens,
-    referenceSection: scale(DATING_AI_REFERENCE_SECTION_CHAR_CAP, 2_000),
-    offlineUnsummarized: scale(DATING_AI_OFFLINE_UNSUMMARIZED_CHAR_CAP, 4_000),
-    historyPrompt: scale(DATING_AI_HISTORY_PROMPT_MAX, 3_000),
-    sceneHints: scale(DATING_AI_SCENE_HINTS_PROMPT_MAX, 1_000),
-    referenceTotal: scale(DATING_AI_REFERENCE_TOTAL_CHAR_BUDGET, 8_000),
+    referenceSection: Number.POSITIVE_INFINITY,
+    offlineUnsummarized: Number.POSITIVE_INFINITY,
+    historyPrompt: Number.POSITIVE_INFINITY,
+    sceneHints: Number.POSITIVE_INFINITY,
+    referenceTotal: Number.POSITIVE_INFINITY,
   }
 }
 export type NarrativeGenOptions = {

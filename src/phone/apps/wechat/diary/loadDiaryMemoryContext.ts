@@ -30,10 +30,12 @@ function resolveUnsummarizedFromTimestamp(
 
 function clipLinesPreferRecent(lines: string[], charCap: number): string {
   if (!lines.length) return ''
+  if (!Number.isFinite(charCap) || charCap <= 0) return lines.join('\n')
+  const cap = Math.floor(charCap)
   let parts = [...lines]
-  while (parts.join('\n').length > charCap && parts.length > 4) parts.shift()
+  while (parts.join('\n').length > cap && parts.length > 4) parts.shift()
   let body = parts.join('\n')
-  if (body.length > charCap) body = `${body.slice(-charCap)}\n…（更早未总结私聊已截断）`
+  if (body.length > cap) body = `${body.slice(-cap)}\n…（更早未总结私聊已截断）`
   return body
 }
 

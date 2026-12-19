@@ -37,7 +37,7 @@ function buildCharacterPersonaBlock(character: Character | null, characterName: 
   if (!character) {
     return `【角色人设】\n姓名/常用称呼：${characterName}\n（未加载完整档案，语气仍须贴合已知称呼）`
   }
-  const card = buildCharacterCard(character, { bioMaxChars: 900 })
+  const card = buildCharacterCard(character)
   const wb = buildWorldBookText(character, CHARACTER_WB_MAX).trim()
   const chunks = [`【角色人设档案】\n${card}`]
   if (wb) chunks.push(`【角色世界书】\n${wb}`)
@@ -48,7 +48,7 @@ function buildPlayerPersonaBlock(playerIdentity: PlayerIdentity | null): string 
   if (!playerIdentity) return ''
   const cardBlock = buildWeChatPlayerIdentityPromptBlock(playerIdentity).trim()
   if (cardBlock) return cardBlock
-  const card = buildCharacterCard(playerIdentity, { bioMaxChars: 700 })
+  const card = buildCharacterCard(playerIdentity)
   const wb = buildWorldBookText(playerIdentity, PLAYER_WB_MAX, { voice: 'player_identity' }).trim()
   const chunks = [`【用户（玩家身份）档案】\n${card}`]
   if (wb) chunks.push(`【用户世界书】\n${wb}`)

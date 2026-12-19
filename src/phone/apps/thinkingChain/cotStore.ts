@@ -21,7 +21,8 @@ const LS_KEY = 'lumi-thinking-chain-presets:v1'
 const MAX_PRESETS = 48
 const MAX_NAME = 40
 const MAX_TITLE = 64
-const MAX_CONTENT = 100_000
+/** 文心条目正文不做输入字数截断；存盘仍受浏览器配额约束 */
+const MAX_CONTENT = Number.MAX_SAFE_INTEGER
 const MAX_TAG = 16
 const MAX_TAGS = 12
 const MAX_REGEX_RULES = 64

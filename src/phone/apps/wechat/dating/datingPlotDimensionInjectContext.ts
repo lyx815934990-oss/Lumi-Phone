@@ -29,12 +29,8 @@ import {
   type DatingIfInjectOptions,
 } from './types'
 
-const CHAR_BIO_MAX = 4000
-const CHAR_WB_MAX = 12_000
-const PLAYER_BIO_MAX = 4000
-const PLAYER_WB_MAX = 12_000
-const ONLINE_RECENT_CHAR_CAP = 14_000
-const OFFLINE_RECENT_CHAR_CAP = 16_000
+const CHAR_BIO_MAX = Number.POSITIVE_INFINITY
+const PLAYER_BIO_MAX = Number.POSITIVE_INFINITY
 const OFFLINE_SUMMARY_LINE_MAX = 120
 
 export type DatingIfWritingSource = 'wenxin' | 'dating_custom' | 'default'
@@ -80,7 +76,7 @@ function buildPlayerPersonaBlock(
     lifeOverlay: lifeOverlay ?? undefined,
   })}`
   const wbBlock = (() => {
-    const t = buildWorldBookText(identity, PLAYER_WB_MAX, { voice: 'player_identity' }).trim()
+    const t = buildWorldBookText(identity, undefined, { voice: 'player_identity' }).trim()
     return t ? `\n【用户身份·世界书】\n${t}` : ''
   })()
   const occupationIronRule = role
@@ -125,7 +121,7 @@ async function buildCharacterPersonaBlock(
         .filter(Boolean)
         .join('\n')
   const worldBook = mainCharRow
-    ? buildWorldBookText(mainCharRow, CHAR_WB_MAX).trim()
+    ? buildWorldBookText(mainCharRow).trim()
     : ''
   const blockAppendix = buildDatingWechatBlockRelationAppendix(mainCharRow)
   return { profileCore, worldBook, blockAppendix }
@@ -289,7 +285,7 @@ export async function loadDatingIfInjectContext(params: {
     onlineRecentBlock = await formatRecentAiRoundsPrivateChatByCharacter({
       characterId: params.character.id,
       retainAiRounds: options.onlineRecentAiRounds,
-      maxChars: ONLINE_RECENT_CHAR_CAP,
+      maxChars: Number.POSITIVE_INFINITY,
     }).catch(() => '')
   }
 
@@ -306,7 +302,7 @@ export async function loadDatingIfInjectContext(params: {
         params.character.id,
         charName,
         options.offlineRecentAiRounds,
-        OFFLINE_RECENT_CHAR_CAP,
+        Number.POSITIVE_INFINITY,
       ).catch(() => '')
       offlineRecentBlock = body.trim()
         ? `【最近线下剧情原文参考（最近 ${options.offlineRecentAiRounds} 轮 AI 剧情及其间玩家输入；仅供承接口吻，勿整段复述）】\n${body.trim()}`

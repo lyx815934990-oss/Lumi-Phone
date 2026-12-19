@@ -634,9 +634,6 @@ export function PostDetail({
       if (parsed?.kind === 'char') {
         const characterId = parsed.rawId
         const { character, personaSummary } = await loadPulseCharacterPersonaContext(characterId, {
-          bioMaxChars: 900,
-          worldBookMaxChars: 900,
-          worldBackgroundMaxChars: 500,
           includeBoundPlayerIdentity: true,
         })
         const postImageDataUrls = await collectPulsePostVisionImageDataUrls(post)

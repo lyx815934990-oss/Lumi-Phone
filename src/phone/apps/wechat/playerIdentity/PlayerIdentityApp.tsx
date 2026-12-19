@@ -1699,7 +1699,7 @@ function IdentityEditPage({
         initialEntries={data.scheduleEntries ?? null}
         initialCalendarEvents={data.scheduleCalendarEvents ?? null}
         initialCalendarAutoUpdateEnabled={data.scheduleCalendarAutoUpdateEnabled === true}
-        personaContext={buildCharacterCard(data, { bioMaxChars: 900 })}
+        personaContext={buildCharacterCard(data)}
         characterId={data.id?.trim() || null}
         onClose={() => setScheduleOpen(false)}
         onSave={async (payload) => {

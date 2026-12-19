@@ -52,10 +52,11 @@ export type ContinueDraftTimeAdvanceCustom = {
   unit: DatingPlotPaceUnit
 }
 
-function clip(text: string, max: number): string {
+/** 剧情/人设注入：默认不截断；仅显式有限 max 时截断 */
+function clip(text: string, max: number = Number.POSITIVE_INFINITY): string {
   const t = String(text ?? '').trim()
   if (!t) return ''
-  if (t.length <= max) return t
+  if (!Number.isFinite(max) || max <= 0 || t.length <= max) return t
   return `${t.slice(0, Math.max(0, max - 1))}…`
 }
 
@@ -89,13 +90,13 @@ function buildContinueContext(plots: PlotItem[]): { tail: string; anchor: string
   const lines: string[] = []
   for (const { p, body } of prior) {
     const who = p.type === 'player' ? '玩家/导演输入' : '剧情'
-    lines.push(`【${who}】\n${clip(body, 700)}`)
+    lines.push(`【${who}】\n${clip(body)}`)
   }
   lines.push(
-    `【${latest.p.type === 'player' ? '玩家/导演输入（最新）' : '剧情（最新）'}】\n${clip(anchorFull, 1200)}`,
+    `【${latest.p.type === 'player' ? '玩家/导演输入（最新）' : '剧情（最新）'}】\n${clip(anchorFull)}`,
   )
   return {
-    tail: clip(lines.join('\n\n'), 4200),
+    tail: clip(lines.join('\n\n')),
     anchor,
     anchorWho: latest.p.type === 'player' ? '玩家/导演输入' : '剧情',
   }
@@ -411,7 +412,7 @@ ${anchor}
     : '【时间推进｜界面已选】不推进（同场下一拍）；禁止跳时跳场（除非续写偏向明文要求）。\n'
 
   const user = `角色：${charName}
-人设摘要：${clip(params.character.prompt, 900)}
+人设摘要：${clip(params.character.prompt)}
 
 【近期剧情（含最新全文）】
 ${tail}

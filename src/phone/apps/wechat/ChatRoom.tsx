@@ -3881,11 +3881,11 @@ export function ChatRoomInner({
                 boundPlayerIdentityId: digestBoundPid,
                 anchorGroupId,
                 maxMessagesPerGroup: 50,
-                charCap: 4200,
+                charCap: MEMORY_UNSUMMARIZED_BLOCK_CHAR_CAP,
                 includeMessageTimestamps: true,
               }).then((s) => s.trim()),
           fromMeet
-            ? formatUnsummarizedMeetChatBlock({ characterId: pc, maxMessages: 120, maxChars: 3200 }).then((s) =>
+            ? formatUnsummarizedMeetChatBlock({ characterId: pc, maxMessages: 120, maxChars: MEMORY_UNSUMMARIZED_BLOCK_CHAR_CAP }).then((s) =>
                 s.trim(),
               )
             : Promise.resolve(''),
@@ -9563,11 +9563,11 @@ export function ChatRoomInner({
         roster,
         userAliasesToStrip,
         nowMs: getCurrentTimeMs(),
-        longTermMemoryNotes: memPieces.join('\n\n').trim().slice(0, 14000) || undefined,
+        longTermMemoryNotes: memPieces.join('\n\n').trim() || undefined,
         longTermMemoryMomentImages: groupPsycheMomentImages.length ? groupPsycheMomentImages : undefined,
-        offlineDatingPlotsContext: offlinePieces.join('\n\n').trim().slice(0, 12000) || undefined,
+        offlineDatingPlotsContext: offlinePieces.join('\n\n').trim() || undefined,
         recentGroupChatsReference: groupRef || undefined,
-        unsummarizedPrivateNotes: unsPrivPieces.join('\n\n').trim().slice(0, 12000) || undefined,
+        unsummarizedPrivateNotes: unsPrivPieces.join('\n\n').trim() || undefined,
         unsummarizedGroupNotes: groupUnsForPsyche || undefined,
         chatMemberIds: wbGroupPsycheIds,
       })
@@ -11201,7 +11201,7 @@ export function ChatRoomInner({
                   groupNickname: m.groupNickname,
                   wechatNickname: ch?.wechatNickname?.trim() || undefined,
                   characterCard: buildCharacterCard(ch),
-                  worldBook: buildWorldBookText(ch, 3200),
+                  worldBook: buildWorldBookText(ch),
                   memoryNotes: memNotes,
                   worldBackground: wbp || undefined,
                   relationshipRomanceProfile: relRomanceProfile || undefined,
@@ -15748,8 +15748,8 @@ export function ChatRoomInner({
         if (pc && pc !== WECHAT_LUMI_PEER_CHARACTER_ID && !useLumiProjectAssistantPrompt) {
           try {
             const ch = await personaDb.getCharacter(pc)
-            const card = buildCharacterCard(ch, { bioMaxChars: 420 }).trim()
-            const wb = buildWorldBookText(ch, 2400).trim()
+            const card = buildCharacterCard(ch).trim()
+            const wb = buildWorldBookText(ch).trim()
             characterPersonaBlock = [card ? `【角色名片】\n${card}` : '', wb ? `【角色世界书】\n${wb}` : '']
               .filter(Boolean)
               .join('\n\n')

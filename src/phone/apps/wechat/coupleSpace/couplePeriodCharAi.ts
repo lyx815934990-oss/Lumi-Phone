@@ -106,7 +106,7 @@ export async function fetchCouplePeriodCharCare(params: {
     return null
   }
 
-  const persona = buildCharacterCard(params.character, { bioMaxChars: 420 })
+  const persona = buildCharacterCard(params.character)
   const stagePrompt = buildWeChatSystemPrompt(stage)
   const task = [
     '【任务·经期暖心关心】',
