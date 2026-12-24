@@ -183,7 +183,10 @@
         function paintXfer(detail) {
           if (!xferEl) return
           if (!detail || !(detail.totalBytes > 0 || detail.loadedBytes > 0)) {
-            if (!reactOwnsProgress && !bytesLoaded) xferEl.textContent = ''
+            // 没字节时也留一句状态，别空白让人以为卡死
+            if (!reactOwnsProgress && !bytesLoaded) {
+              xferEl.textContent = retryShown ? '主程序未启动' : '正在下载主程序…'
+            }
             return
           }
           var loaded = Number(detail.loadedBytes) || 0
@@ -229,14 +232,52 @@
           retryShown = true
           if (labelEl && msg) labelEl.textContent = msg
           if (retryBtn) retryBtn.className = 'lumi-boot__retry lumi-boot__retry--show'
-          if (bytesLoaded > 0) {
-            paintXfer({
-              loadedBytes: bytesLoaded,
-              totalBytes: bytesSeen,
-              speedBps: lastSpeedBps,
-            })
+          paintXfer({
+            loadedBytes: bytesLoaded,
+            totalBytes: bytesSeen,
+            speedBps: lastSpeedBps,
+          })
+        }
+
+        function isMobileLike() {
+          try {
+            return (
+              /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '') ||
+              (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+            )
+          } catch (_) {
+            return false
           }
         }
+
+        /** 资源还在进 / 字节还在涨 → 别急着判失败 */
+        function bootStillActive() {
+          try {
+            var entries = performance.getEntriesByType('resource') || []
+            var now = performance.now()
+            for (var i = 0; i < entries.length; i++) {
+              var e = entries[i]
+              var name = String(e.name || '')
+              if (
+                name.indexOf('/assets/') === -1 &&
+                name.indexOf('/src/') === -1 &&
+                name.indexOf('main') === -1 &&
+                name.indexOf('/@fs/') === -1 &&
+                name.indexOf('/node_modules/') === -1 &&
+                name.indexOf('/.vite/') === -1
+              ) {
+                continue
+              }
+              if (isSkippedBootAsset(name)) continue
+              // 未完成，或刚结束不久
+              if (!(e.responseEnd > 0)) return true
+              if (now - e.responseEnd < 4000) return true
+            }
+          } catch (_) {}
+          return Date.now() - lastResourceAt < 5000
+        }
+
+        var lastResourceAt = Date.now()
 
         function isSkippedBootAsset(name) {
           return /JBSGameFlow|jubensha|Jubensha|jbsChat|剧本杀|\.mp4(?:$|\?)|聊天室背景/i.test(name)
@@ -266,6 +307,7 @@
             var entries = performance.getEntriesByType('resource') || []
             var loaded = 0
             var pending = 0
+            var sawRelevant = false
             for (var i = 0; i < entries.length; i++) {
               var e = entries[i]
               var name = String(e.name || '')
@@ -275,11 +317,14 @@
                 name.indexOf('/@fs/') === -1 &&
                 name.indexOf('/node_modules/') === -1 &&
                 name.indexOf('/.vite/') === -1 &&
-                name.indexOf('/@id/') === -1
+                name.indexOf('/@id/') === -1 &&
+                !/\.(?:m?js|css)(?:$|\?)/i.test(name)
               ) {
                 continue
               }
               if (isSkippedBootAsset(name)) continue
+              sawRelevant = true
+              lastResourceAt = Date.now()
               var size = resourceByteSize(e)
               if (size > 0) {
                 if (e.responseEnd > 0) loaded += size
@@ -288,18 +333,24 @@
                   pending += size * 0.65
                 }
               } else if (!(e.responseEnd > 0)) {
-                pending += 80000
+                pending += 120000
+              } else {
+                // Safari 常给 0：按已完成脚本记一笔，至少能显示「有在下」
+                loaded += 64000
               }
             }
             bytesLoaded = Math.round(loaded)
-            bytesSeen = Math.max(bytesSeen, Math.round(loaded + pending + 80000))
+            bytesSeen = Math.max(bytesSeen, Math.round(loaded + pending + (sawRelevant ? 0 : 80000)))
             var speed = noteSpeed(bytesLoaded)
-            if (bytesSeen <= 0 && bytesLoaded <= 0) {
-              if (xferEl && !reactOwnsProgress) xferEl.textContent = '正在连接…'
+            if (bytesLoaded <= 0 && pending <= 0) {
+              if (xferEl && !reactOwnsProgress && !retryShown) {
+                xferEl.textContent = '正在下载主程序…'
+              }
               return
             }
+            // 早期假进度别顶到 70+，留给真正启动后的 76%
             var ratio = Math.min(1, bytesLoaded / Math.max(bytesSeen, bytesLoaded + 1))
-            setProgress(8 + ratio * 62, retryShown ? null : '正在加载资源…', {
+            setProgress(8 + ratio * 55, retryShown ? null : '正在加载资源…', {
               loadedBytes: bytesLoaded,
               totalBytes: bytesSeen,
               speedBps: speed,
@@ -317,25 +368,59 @@
         }
 
         setProgress(4, '正在连接…')
-        if (xferEl) xferEl.textContent = '正在统计下载…'
+        if (xferEl) xferEl.textContent = '正在下载主程序…'
         estimateFromResources()
         creepTimer = window.setInterval(function () {
           // React 接管后禁止墙钟假爬升；仍刷新字节/网速行
           if (hidden || reactAlive || reactOwnsProgress) return
-          if (progress < 70 && !retryShown) {
-            setProgress(progress + 0.35, '正在加载资源…')
+          // 假爬升封顶更低，避免还没启动就显示 70%+ 像「卡死」
+          if (progress < 58 && !retryShown) {
+            setProgress(progress + 0.22, '正在加载资源…')
           }
           estimateFromResources()
         }, 280)
 
         if (retryBtn) {
           retryBtn.addEventListener('click', function () {
+            var go = function () {
+              try {
+                var u = new URL(window.location.href)
+                u.searchParams.set('__boot_retry', String(Date.now()))
+                window.location.replace(u.toString())
+              } catch (_) {
+                window.location.reload()
+              }
+            }
+            // 重试前尽量清壳缓存 / 卸 SW，避免手机反复吃到坏包
             try {
-              var u = new URL(window.location.href)
-              u.searchParams.set('__boot_retry', String(Date.now()))
-              window.location.replace(u.toString())
+              var tasks = []
+              if (typeof caches !== 'undefined' && caches.keys) {
+                tasks.push(
+                  caches.keys().then(function (ks) {
+                    return Promise.all(
+                      ks.map(function (k) {
+                        return caches.delete(k)
+                      }),
+                    )
+                  }),
+                )
+              }
+              if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+                tasks.push(
+                  navigator.serviceWorker.getRegistrations().then(function (rs) {
+                    return Promise.all(
+                      rs.map(function (r) {
+                        return r.unregister()
+                      }),
+                    )
+                  }),
+                )
+              }
+              Promise.all(tasks)
+                .catch(function () {})
+                .then(go)
             } catch (_) {
-              window.location.reload()
+              go()
             }
           })
         }
@@ -374,14 +459,32 @@
           },
         }
 
-        // 主程序未起来：只显示重试，绝不拆加载层变白屏
-        window.setTimeout(function () {
-          if (hidden) return
-          if (!reactAlive) {
-            showRetry('加载过慢或失败，请点下方重试')
+        // 主程序未起来：手机首包常远超 16s，再等；仍有下载活动就继续等
+        // 绝不拆加载层变白屏
+        var reactWaitMs = isMobileLike() ? 90000 : 45000
+        var reactDeadline = Date.now() + reactWaitMs
+        var reactWatch = window.setInterval(function () {
+          if (hidden || reactAlive) {
+            window.clearInterval(reactWatch)
             return
           }
-          // React 已接管：尽量等 BootResourceGate 收尾；卡住则提前强制进桌面（原 120s 过久）
+          if (bootStillActive() && Date.now() < reactDeadline + 60000) {
+            if (labelEl && !retryShown) labelEl.textContent = '主程序较大，仍在下载…'
+            return
+          }
+          if (Date.now() < reactDeadline) return
+          window.clearInterval(reactWatch)
+          showRetry('加载过慢或失败，请点下方重试')
+        }, 1200)
+
+        // React 已接管后：尽量等 BootResourceGate；卡住则先进桌面
+        var afterAliveWatch = window.setInterval(function () {
+          if (hidden) {
+            window.clearInterval(afterAliveWatch)
+            return
+          }
+          if (!reactAlive) return
+          window.clearInterval(afterAliveWatch)
           window.setTimeout(function () {
             if (hidden) return
             try {
@@ -397,7 +500,7 @@
                 )
             } catch (_) {}
           }, 45000)
-        }, 16000)
+        }, 500)
       })()
     </script>
     <script
