@@ -2,6 +2,7 @@
 
 import type { ComponentType } from 'react'
 import { importNamedWithRetry } from '../lazyWithRetry'
+import { ensureBootAssetsDownloaded } from './meteredAssetDownload'
 
 type WeChatAppProps = { onBack: () => void }
 type WeChatMod = { WeChatApp: ComponentType<WeChatAppProps> }
@@ -11,12 +12,22 @@ let wechatModulePromise: Promise<WeChatMod> | null = null
 let wechatDefaultPromise: Promise<WeChatLazyDefault> | null = null
 let wechatReady = false
 
+async function prefetchWeChatAssetsThenImport(): Promise<WeChatMod> {
+  // 生产包：先按清单计量下载（真实体积/网速）；失败仍尝试 import
+  try {
+    await ensureBootAssetsDownloaded({ label: '正在下载微信…', concurrency: 3 })
+  } catch {
+    /* ignore — 下面 import 再试 */
+  }
+  return importNamedWithRetry(
+    () => import('../apps/wechat/WeChatApp') as Promise<WeChatMod>,
+    { retries: 5, baseDelayMs: 700 },
+  )
+}
+
 export function loadWeChatAppModule(): Promise<WeChatMod> {
   if (!wechatModulePromise) {
-    wechatModulePromise = importNamedWithRetry(
-      () => import('../apps/wechat/WeChatApp') as Promise<WeChatMod>,
-      { retries: 5, baseDelayMs: 700 },
-    ).catch((err) => {
+    wechatModulePromise = prefetchWeChatAssetsThenImport().catch((err) => {
       wechatModulePromise = null
       wechatDefaultPromise = null
       wechatReady = false

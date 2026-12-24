@@ -5,7 +5,7 @@
     <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=overlays-content"
+      content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-visual"
     />
     <meta name="theme-color" content="#f2f2f4" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -101,6 +101,15 @@
         color: rgba(28, 28, 30, 0.55);
         font-family: "SF Pro Text", "Helvetica Neue", sans-serif;
       }
+      .lumi-boot__xfer {
+        margin-top: 8px;
+        font-size: 10px;
+        letter-spacing: 0.06em;
+        color: rgba(28, 28, 30, 0.38);
+        font-variant-numeric: tabular-nums;
+        font-family: "SF Pro Text", "Helvetica Neue", sans-serif;
+        min-height: 1.2em;
+      }
       .lumi-boot__retry {
         display: none;
         margin-top: 18px;
@@ -127,6 +136,7 @@
           <span aria-hidden="true"> · </span>
           <span id="lumi-boot-label">正在加载资源…</span>
         </div>
+        <div class="lumi-boot__xfer" id="lumi-boot-xfer" aria-live="polite"></div>
         <button type="button" class="lumi-boot__retry" id="lumi-boot-retry">重新加载</button>
       </div>
     </div>
@@ -137,6 +147,7 @@
         var fill = document.getElementById('lumi-boot-fill')
         var pctEl = document.getElementById('lumi-boot-pct')
         var labelEl = document.getElementById('lumi-boot-label')
+        var xferEl = document.getElementById('lumi-boot-xfer')
         var retryBtn = document.getElementById('lumi-boot-retry')
         var progress = 0
         var hidden = false
@@ -144,6 +155,30 @@
         var bytesLoaded = 0
         var bytesSeen = 0
         var reactAlive = false
+        var reactOwnsProgress = false
+
+        function formatBytes(n) {
+          if (!isFinite(n) || n < 0) return '—'
+          if (n < 1024) return Math.round(n) + ' B'
+          if (n < 1048576) return (n / 1024).toFixed(1) + ' KB'
+          return (n / 1048576).toFixed(1) + ' MB'
+        }
+
+        function paintXfer(detail) {
+          if (!xferEl) return
+          if (!detail || !(detail.totalBytes > 0 || detail.loadedBytes > 0)) {
+            if (!reactOwnsProgress) xferEl.textContent = ''
+            return
+          }
+          var loaded = Number(detail.loadedBytes) || 0
+          var total = Number(detail.totalBytes) || 0
+          var speed = Number(detail.speedBps) || 0
+          var parts = []
+          if (total > 0) parts.push(formatBytes(loaded) + ' / ' + formatBytes(total))
+          else if (loaded > 0) parts.push(formatBytes(loaded))
+          if (speed > 0) parts.push(formatBytes(speed) + '/s')
+          xferEl.textContent = parts.join(' · ')
+        }
 
         function paint() {
           if (!fill || !pctEl || !boot) return
@@ -153,12 +188,15 @@
           boot.setAttribute('aria-valuenow', String(Math.round(p)))
         }
 
-        function setProgress(next, label) {
+        function setProgress(next, label, detail) {
           if (hidden) return
           var n = Number(next)
           if (!isFinite(n)) return
-          progress = Math.max(progress, Math.min(100, n))
+          // React 接管后允许如实下调/停在未满，避免只能涨不能降的假进度
+          if (reactOwnsProgress) progress = Math.max(0, Math.min(100, n))
+          else progress = Math.max(progress, Math.min(100, n))
           if (label && labelEl) labelEl.textContent = label
+          if (detail) paintXfer(detail)
           paint()
         }
 
@@ -215,7 +253,8 @@
         setProgress(4, '正在连接…')
         estimateFromResources()
         creepTimer = window.setInterval(function () {
-          if (hidden || reactAlive || progress >= 70) return
+          // React 接管后禁止墙钟假爬升
+          if (hidden || reactAlive || reactOwnsProgress || progress >= 70) return
           setProgress(progress + 0.7, '正在加载资源…')
           estimateFromResources()
         }, 280)
@@ -242,14 +281,18 @@
           },
           markReactAlive: function () {
             reactAlive = true
-            setProgress(74, '正在启动应用…')
+            reactOwnsProgress = true
+            window.clearInterval(creepTimer)
+            setProgress(Math.max(progress, 8), '正在启动应用…')
           },
-          done: function (onHidden) {
+          done: function (onHidden, opts) {
             if (hidden) {
               if (onHidden) onHidden()
               return
             }
-            setProgress(100, '准备就绪')
+            var force = opts && opts.forceComplete === true
+            if (force) setProgress(100, (opts && opts.label) || '准备就绪')
+            else if (opts && opts.label && labelEl) labelEl.textContent = opts.label
             window.clearInterval(creepTimer)
             hidden = true
             if (boot) boot.classList.add('lumi-boot--hide')
@@ -275,11 +318,14 @@
             try {
               if (labelEl) labelEl.textContent = '加载较慢，正在进入桌面…'
               window.__lumiBoot &&
-                window.__lumiBoot.done(function () {
-                  try {
-                    window.dispatchEvent(new CustomEvent('lumi-boot-timeout'))
-                  } catch (_) {}
-                })
+                window.__lumiBoot.done(
+                  function () {
+                    try {
+                      window.dispatchEvent(new CustomEvent('lumi-boot-timeout'))
+                    } catch (_) {}
+                  },
+                  { forceComplete: false, label: '加载较慢，正在进入桌面…' },
+                )
             } catch (_) {}
           }, 45000)
         }, 16000)

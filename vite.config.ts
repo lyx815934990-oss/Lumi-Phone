@@ -86,6 +86,117 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 const PWA_MANIFEST_SRC = path.resolve(__dirname, 'pwa-manifest.template.json')
 
+/**
+ * 构建期：按微信入口 chunk 闭包产出带字节的下载清单，供开屏/进微信做真实网速与体积进度。
+ * 写入 dist/boot-download-manifest.json
+ */
+function bootDownloadManifestPlugin(): Plugin {
+  const ENTRY_HINTS = [/WeChatApp\.[tj]sx?$/i, /[\\/]apps[\\/]wechat[\\/]WeChatApp\./i]
+  let outDir = 'dist'
+
+  const isWeChatEntry = (id: string | null | undefined) => {
+    if (!id) return false
+    const norm = id.replace(/\\/g, '/')
+    return ENTRY_HINTS.some((re) => re.test(norm))
+  }
+
+  return {
+    name: 'boot-download-manifest',
+    apply: 'build',
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir)
+    },
+    writeBundle(_options, bundle) {
+      type ChunkLike = {
+        type: string
+        fileName: string
+        facadeModuleId?: string | null
+        modules?: Record<string, unknown>
+        imports?: string[]
+        dynamicImports?: string[]
+        viteMetadata?: { importedCss?: Set<string> | string[] }
+      }
+
+      const chunks: ChunkLike[] = []
+      for (const item of Object.values(bundle)) {
+        const c = item as ChunkLike
+        if (c && c.type === 'chunk' && c.fileName) chunks.push(c)
+      }
+
+      const byFile = new Map<string, ChunkLike>()
+      for (const c of chunks) byFile.set(c.fileName, c)
+
+      const entryNames: string[] = []
+      for (const c of chunks) {
+        const ids = [c.facadeModuleId, ...Object.keys(c.modules ?? {})].filter(Boolean) as string[]
+        if (ids.some(isWeChatEntry)) entryNames.push(c.fileName)
+      }
+      if (entryNames.length === 0) {
+        console.warn('[boot-download-manifest] WeChatApp chunk not found; skip manifest')
+        return
+      }
+
+      const needed = new Set<string>()
+      const queue = [...entryNames]
+      while (queue.length) {
+        const name = queue.pop()!
+        if (needed.has(name)) continue
+        needed.add(name)
+        const chunk = byFile.get(name)
+        if (!chunk) continue
+        for (const dep of [...(chunk.imports ?? []), ...(chunk.dynamicImports ?? [])]) {
+          if (dep && !needed.has(dep)) queue.push(dep)
+        }
+        const css = chunk.viteMetadata?.importedCss
+        if (css) {
+          for (const href of css) {
+            if (href) needed.add(String(href))
+          }
+        }
+      }
+
+      const files: Array<{ file: string; bytes: number }> = []
+      for (const fileName of needed) {
+        const abs = path.join(outDir, fileName)
+        let bytes = 0
+        try {
+          if (fs.existsSync(abs)) bytes = fs.statSync(abs).size
+        } catch {
+          bytes = 0
+        }
+        // bundle 里的 asset 也可能只有 name
+        if (bytes <= 0) {
+          const asset = bundle[fileName] as { type?: string; source?: string | Uint8Array } | undefined
+          if (asset?.type === 'asset' && asset.source != null) {
+            bytes =
+              typeof asset.source === 'string'
+                ? Buffer.byteLength(asset.source)
+                : asset.source.byteLength
+          }
+        }
+        if (bytes > 0) files.push({ file: fileName.replace(/\\/g, '/'), bytes })
+      }
+
+      files.sort((a, b) => a.file.localeCompare(b.file))
+      const totalBytes = files.reduce((s, f) => s + f.bytes, 0)
+      const payload = {
+        generatedAt: new Date().toISOString(),
+        totalBytes,
+        files,
+      }
+      fs.mkdirSync(outDir, { recursive: true })
+      fs.writeFileSync(
+        path.join(outDir, 'boot-download-manifest.json'),
+        `${JSON.stringify(payload, null, 2)}\n`,
+        'utf8',
+      )
+      console.log(
+        `[boot-download-manifest] ${files.length} files · ${Math.round(totalBytes / 1024)} KB (WeChat closure)`,
+      )
+    },
+  }
+}
+
 /** 按 Vite base 生成 manifest，避免 iOS 把「添加到主屏幕」当成普通书签（scope/start_url 不匹配） */
 function pwaManifestPlugin(): Plugin {
   let resolvedBase = '/'
@@ -632,6 +743,7 @@ export default defineConfig(({ command, mode }) => {
     syncBgmToPublicPlugin(),
     syncWechatEmojisToPublicPlugin(),
     syncHandwritingFontsToPublicPlugin(),
+    bootDownloadManifestPlugin(),
     pwaManifestPlugin(),
     {
       name: 'dev-lan-hint',
