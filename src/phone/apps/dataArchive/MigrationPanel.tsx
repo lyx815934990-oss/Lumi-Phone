@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Copy, Download, Eraser, FileJson, RotateCcw, Upload } from 'lucide-react'
 import { clearAllUserData } from './clearAllUserData'
 import { LUMI_ARCHIVE_IMPORT_BEGIN_EVENT, PLATINUM } from './constants'
@@ -11,7 +12,8 @@ import {
   buildLumiArchiveDownloadFilename,
   convertLegacyJsonBlobToV3Lumi,
   defaultLumiArchiveBaseName,
-  downloadBlob,
+  beginShareFileFromUserGesture,
+  buildShareableArchiveFile,
   estimateLocalStorageChars,
   exportDataToFile,
   importDataFromFileBlob,
@@ -48,11 +50,12 @@ function CeremonyOverlay({
   /** 导出大数据时关掉 blur，避免和 JSON 拼装一起把手机内存顶爆 */
   lightweight?: boolean
 }) {
-  return (
+  if (typeof document === 'undefined') return null
+  return createPortal(
     <AnimatePresence>
       {open ? (
         <motion.div
-          className="fixed inset-0 z-[2000] flex items-center justify-center px-6"
+          className="fixed inset-0 z-[62000] flex items-center justify-center px-6"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -92,8 +95,15 @@ function CeremonyOverlay({
           </div>
         </motion.div>
       ) : null}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   )
+}
+
+/** 数据中心弹层：必须 portal 到 body，避免被 PhoneApp transform / overflow 裁切成「点了没反应」 */
+function ArchiveModalPortal({ children }: { children: ReactNode }) {
+  if (typeof document === 'undefined') return null
+  return createPortal(children, document.body)
 }
 
 export function MigrationPanel() {
@@ -109,6 +119,15 @@ export function MigrationPanel() {
   const [exportNameOpen, setExportNameOpen] = useState(false)
   const [exportNameDraft, setExportNameDraft] = useState('')
   const exportNameInputRef = useRef<HTMLInputElement>(null)
+  /** 打包完成后挂起 File + 下载链接，由用户再点保存（恢复闪退修复前的可用机制） */
+  const pendingExportFileRef = useRef<File | null>(null)
+  const pendingExportUrlRef = useRef<string | null>(null)
+  const [exportSaveReady, setExportSaveReady] = useState<{
+    filename: string
+    url: string
+    bytes: number
+  } | null>(null)
+  const [exportSaveStatus, setExportSaveStatus] = useState('')
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false)
   const [busy, setBusy] = useState<'export' | 'import' | 'cleanup' | 'clear' | 'convert' | null>(null)
   const convertInputRef = useRef<HTMLInputElement>(null)
@@ -124,8 +143,68 @@ export function MigrationPanel() {
     setExportNameOpen(true)
   }, [])
 
+  const clearPendingExportBlob = useCallback(() => {
+    pendingExportFileRef.current = null
+    if (pendingExportUrlRef.current) {
+      try {
+        URL.revokeObjectURL(pendingExportUrlRef.current)
+      } catch {
+        /* ignore */
+      }
+      pendingExportUrlRef.current = null
+    }
+    setExportSaveReady(null)
+    setExportSaveStatus('')
+  }, [])
+
+  const armPendingExportFile = useCallback((file: File) => {
+    if (pendingExportUrlRef.current) {
+      try {
+        URL.revokeObjectURL(pendingExportUrlRef.current)
+      } catch {
+        /* ignore */
+      }
+      pendingExportUrlRef.current = null
+    }
+    const url = URL.createObjectURL(file)
+    pendingExportFileRef.current = file
+    pendingExportUrlRef.current = url
+    setExportSaveStatus('')
+    setExportSaveReady({ filename: file.name, url, bytes: file.size })
+  }, [])
+
+  /** 系统分享（可选）；主路径请用弹窗里的下载链接 */
+  const trySystemShareFromGesture = useCallback(() => {
+    const file = pendingExportFileRef.current
+    if (!file) {
+      setExportSaveStatus('备份已失效，请关闭后重新点「备份导出」。')
+      return
+    }
+    let pending: Promise<'saved' | 'aborted' | 'triggered' | 'not-allowed'>
+    try {
+      pending = beginShareFileFromUserGesture(file)
+    } catch (e) {
+      setExportSaveStatus(e instanceof Error ? e.message : '无法启动系统分享，请改用「下载备份文件」。')
+      return
+    }
+    setExportSaveStatus('若出现系统分享，请选「存储到文件」。')
+    void pending
+      .then((dl) => {
+        if (dl === 'saved') setExportSaveStatus('系统分享已完成。可点「关闭」。')
+        else if (dl === 'triggered') setExportSaveStatus('已触发下载。可点「关闭」。')
+        else if (dl === 'not-allowed') setExportSaveStatus('系统未允许分享，请改用「下载备份文件」。')
+        else setExportSaveStatus('已关闭分享。可改用「下载备份文件」。')
+      })
+      .catch((e) => {
+        setExportSaveStatus(
+          `${e instanceof Error ? e.message : '分享失败'}。请改用「下载备份文件」。`,
+        )
+      })
+  }, [])
+
   const runExportWithChosenName = useCallback(async (displayName: string) => {
     setExportNameOpen(false)
+    clearPendingExportBlob()
 
     // 桌面组件大图 / 名片字体会把归档撑到几十 MB，iPhone 上易 OOM 并触发「模块加载失败」整页崩
     const lsChars = estimateLocalStorageChars()
@@ -150,39 +229,23 @@ export function MigrationPanel() {
       setLineIdx((i) => Math.min(i + 1, EXPORT_LINES.length - 1))
     }, 900)
 
-    let blob: Blob | null = null
-    let filename = ''
     try {
       // 边做导出边播仪式动画，避免先空等 2.8s 再一次性撑爆内存
       const result = await exportDataToFile({ displayName })
-      blob = result.blob
-      filename = result.filename
+      clearLineTimers()
+      setCeremonyOpen(false)
+      setBusy(null)
+      setLineIdx(0)
+      // 打包完成后预建 File + 下载链接
+      armPendingExportFile(buildShareableArchiveFile(result.blob, result.filename))
     } catch (e) {
       window.alert(e instanceof Error ? e.message : '导出失败')
       clearLineTimers()
       setCeremonyOpen(false)
       setBusy(null)
       setLineIdx(0)
-      return
     }
-
-    clearLineTimers()
-    setCeremonyOpen(false)
-    setBusy(null)
-    setLineIdx(0)
-
-    // 先卸掉全屏动画，再触发下载，降低 iOS 上后续动态 import 失败概率
-    await new Promise((r) => window.setTimeout(r, 120))
-    try {
-      if (blob) await downloadBlob(blob, filename)
-    } catch (e) {
-      window.alert(e instanceof Error ? e.message : '保存文件失败')
-    } finally {
-      blob = null
-      // 再让出几帧给 Safari 回收 Blob/File，减少紧接着路由切换时的 chunk 加载失败
-      await new Promise((r) => window.setTimeout(r, isIos ? 280 : 60))
-    }
-  }, [])
+  }, [armPendingExportFile, clearPendingExportBlob])
 
   const runLocalCleanup = useCallback(async () => {
     const ok = window.confirm(
@@ -352,12 +415,12 @@ export function MigrationPanel() {
       })
       clearLineTimers()
       setCeremonyOpen(false)
-      await downloadBlob(blob, filename)
       const slimNote = slim
         ? `\n已自动精简（去掉字体/大图/语音等 ${slimDropped} 项），聊天与人设保留。`
         : ''
-      window.alert(
-        `已流式转为 v3 分片包（源 v${fromVersion}）并开始下载：\n${filename}${slimNote}\n\n请用「恢复导入」选择这份 .lumi（不要再选原 .json）。`,
+      armPendingExportFile(buildShareableArchiveFile(blob, filename))
+      setExportSaveStatus(
+        `已转为 v3（源 v${fromVersion}）。${slimNote}请用下方按钮或蓝色链接保存，再「恢复导入」。`,
       )
     } catch (e) {
       clearLineTimers()
@@ -377,7 +440,7 @@ export function MigrationPanel() {
     } finally {
       setBusy(null)
     }
-  }, [])
+  }, [armPendingExportFile])
 
   const copyAiConvertPrompt = useCallback(async () => {
     const ok = await copyLegacyConvertAiPrompt()
@@ -400,194 +463,281 @@ export function MigrationPanel() {
       />
 
       {exportNameOpen ? (
-        <div
-          className="fixed inset-0 z-[2100] flex items-center justify-center px-5"
-          style={{ background: 'rgba(28,28,30,0.35)', backdropFilter: 'blur(10px)' }}
-        >
-          <form
-            className="w-full max-w-[320px] rounded-2xl border px-5 py-5 shadow-xl"
-            style={{
-              borderColor: PLATINUM.line,
-              background: 'rgba(255,255,255,0.92)',
-            }}
-            onSubmit={(e) => {
-              e.preventDefault()
-              void runExportWithChosenName(exportNameDraft)
-            }}
+        <ArchiveModalPortal>
+          <div
+            className="fixed inset-0 z-[62000] flex items-center justify-center px-5"
+            style={{ background: 'rgba(28,28,30,0.35)', backdropFilter: 'blur(10px)' }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="命名备份文件"
           >
-            <p className="text-[15px] font-semibold" style={{ color: PLATINUM.ink }}>
-              命名备份文件
-            </p>
-            <p className="mt-2 text-[12px] leading-relaxed" style={{ color: PLATINUM.ash }}>
-              只保存用户活动数据（不含代码默认资源与临时缓存）。手机上请在分享面板选「存储到文件」。预览：
-              <span className="mt-1 block font-mono text-[11px]" style={{ color: PLATINUM.ink }}>
-                {buildLumiArchiveDownloadFilename(exportNameDraft)}
-              </span>
-            </p>
-            <input
-              ref={exportNameInputRef}
-              type="text"
-              autoComplete="off"
-              spellCheck={false}
-              value={exportNameDraft}
-              onChange={(e) => setExportNameDraft(e.target.value)}
-              className="mt-3 w-full rounded-xl border px-3 py-2.5 text-[14px] outline-none ring-0 focus:border-opacity-80"
-              style={{ borderColor: PLATINUM.line, color: PLATINUM.ink }}
-              placeholder={defaultLumiArchiveBaseName()}
-            />
-            <div className="mt-5 flex gap-2">
-              <button
-                type="button"
-                className="flex-1 rounded-xl border py-2.5 text-[13px] font-medium"
+            <form
+              className="w-full max-w-[320px] rounded-2xl border px-5 py-5 shadow-xl"
+              style={{
+                borderColor: PLATINUM.line,
+                background: 'rgba(255,255,255,0.92)',
+              }}
+              onSubmit={(e) => {
+                e.preventDefault()
+                void runExportWithChosenName(exportNameDraft)
+              }}
+            >
+              <p className="text-[15px] font-semibold" style={{ color: PLATINUM.ink }}>
+                命名备份文件
+              </p>
+              <p className="mt-2 text-[12px] leading-relaxed" style={{ color: PLATINUM.ash }}>
+                只保存用户活动数据（不含代码默认资源与临时缓存）。手机上请在分享面板选「存储到文件」。预览：
+                <span className="mt-1 block font-mono text-[11px]" style={{ color: PLATINUM.ink }}>
+                  {buildLumiArchiveDownloadFilename(exportNameDraft)}
+                </span>
+              </p>
+              <input
+                ref={exportNameInputRef}
+                type="text"
+                autoComplete="off"
+                spellCheck={false}
+                value={exportNameDraft}
+                onChange={(e) => setExportNameDraft(e.target.value)}
+                className="mt-3 w-full rounded-xl border px-3 py-2.5 text-[14px] outline-none ring-0 focus:border-opacity-80"
                 style={{ borderColor: PLATINUM.line, color: PLATINUM.ink }}
+                placeholder={defaultLumiArchiveBaseName()}
+              />
+              <div className="mt-5 flex gap-2">
+                <button
+                  type="button"
+                  className="flex-1 rounded-xl border py-2.5 text-[13px] font-medium"
+                  style={{ borderColor: PLATINUM.line, color: PLATINUM.ink }}
+                  onClick={() => {
+                    setExportNameOpen(false)
+                    setExportNameDraft('')
+                  }}
+                >
+                  取消
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 rounded-xl py-2.5 text-[13px] font-semibold text-white"
+                  style={{ background: PLATINUM.ink }}
+                >
+                  开始导出
+                </button>
+              </div>
+            </form>
+          </div>
+        </ArchiveModalPortal>
+      ) : null}
+
+      {exportSaveReady ? (
+        <ArchiveModalPortal>
+          <div
+            className="fixed inset-0 z-[62000] flex items-center justify-center px-5"
+            style={{ background: 'rgba(28,28,30,0.45)', backdropFilter: 'blur(10px)' }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="保存备份文件"
+          >
+            <div
+              className="w-full max-w-[320px] rounded-2xl border px-5 py-5 shadow-xl"
+              style={{
+                borderColor: PLATINUM.line,
+                background: 'rgba(255,255,255,0.96)',
+              }}
+            >
+              <p className="text-[15px] font-semibold" style={{ color: PLATINUM.ink }}>
+                备份已打包完成
+              </p>
+              <p className="mt-2 text-[13px] leading-relaxed" style={{ color: PLATINUM.ash }}>
+                请先点「下载备份文件」保存。iPhone 上若打开了新页，存好后从多任务切回 Lumi 即可；也可再试「系统分享」。
+                <span className="mt-1.5 block font-mono text-[11px]" style={{ color: PLATINUM.ink }}>
+                  {exportSaveReady.filename}
+                  {exportSaveReady.bytes > 0
+                    ? ` · ${(exportSaveReady.bytes / (1024 * 1024)).toFixed(2)} MB`
+                    : ''}
+                </span>
+              </p>
+              {exportSaveStatus ? (
+                <p
+                  className="mt-3 rounded-xl px-3 py-2 text-[12px] leading-relaxed"
+                  style={{ background: 'rgba(197,168,128,0.16)', color: PLATINUM.ink }}
+                >
+                  {exportSaveStatus}
+                </p>
+              ) : null}
+              <a
+                href={exportSaveReady.url}
+                download={exportSaveReady.filename}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-4 flex w-full items-center justify-center rounded-xl py-3.5 text-[14px] font-semibold text-white no-underline"
+                style={{ background: PLATINUM.ink }}
                 onClick={() => {
-                  setExportNameOpen(false)
-                  setExportNameDraft('')
+                  setExportSaveStatus(
+                    '已点击下载。若未开始：请长按此按钮 →「下载已链接的文件」/「存储到文件」。',
+                  )
                 }}
               >
-                取消
+                下载备份文件
+              </a>
+              <button
+                type="button"
+                className="mt-2 w-full rounded-xl border py-3 text-[13px] font-semibold"
+                style={{
+                  borderColor: PLATINUM.gold,
+                  color: PLATINUM.ink,
+                  background: 'rgba(255,255,255,0.9)',
+                }}
+                onClick={trySystemShareFromGesture}
+              >
+                尝试系统分享
               </button>
               <button
-                type="submit"
-                className="flex-1 rounded-xl py-2.5 text-[13px] font-semibold text-white"
-                style={{ background: PLATINUM.ink }}
+                type="button"
+                className="mt-2 w-full rounded-xl py-2.5 text-[13px] font-medium"
+                style={{ color: PLATINUM.ash }}
+                onClick={() => clearPendingExportBlob()}
               >
-                开始导出
+                关闭
               </button>
             </div>
-          </form>
-        </div>
+          </div>
+        </ArchiveModalPortal>
       ) : null}
 
       {importConfirmOpen ? (
-        <div
-          className="fixed inset-0 z-[2100] flex items-center justify-center px-5"
-          style={{ background: 'rgba(28,28,30,0.35)', backdropFilter: 'blur(10px)' }}
-        >
+        <ArchiveModalPortal>
           <div
-            className="max-w-[320px] rounded-2xl border px-5 py-5 shadow-xl"
-            style={{
-              borderColor: PLATINUM.line,
-              background: 'rgba(255,255,255,0.92)',
-            }}
+            className="fixed inset-0 z-[62000] flex items-center justify-center px-5"
+            style={{ background: 'rgba(28,28,30,0.35)', backdropFilter: 'blur(10px)' }}
           >
-            <p className="text-[15px] font-semibold" style={{ color: PLATINUM.ink }}>
-              检测到世界线变动
-            </p>
-            <p className="mt-2 text-[13px] leading-relaxed" style={{ color: PLATINUM.ash }}>
-              主数据写入 IndexedDB（聊天 / 人设 / 媒体等）；设置类小键再写入 localStorage。若是旧版整包
-              JSON，会先自动转为 v3 分片包再写入。
-              {pendingImportLabel ? (
-                <span className="mt-1.5 block" style={{ color: PLATINUM.ink }}>
-                  当前文件：{pendingImportLabel}
-                </span>
-              ) : null}
-              是否确认？
-            </p>
-            <div className="mt-5 flex gap-2">
-              <button
-                type="button"
-                className="flex-1 rounded-xl border py-2.5 text-[13px] font-medium"
-                style={{ borderColor: PLATINUM.line, color: PLATINUM.ink }}
-                onClick={() => {
-                  setImportConfirmOpen(false)
-                  pendingImportFileRef.current = null
-                  setPendingImportLabel('')
-                }}
-              >
-                取消
-              </button>
-              <button
-                type="button"
-                className="flex-1 rounded-xl py-2.5 text-[13px] font-semibold text-white"
-                style={{ background: PLATINUM.ink }}
-                onClick={() => void executeImport()}
-              >
-                确认覆盖
-              </button>
+            <div
+              className="max-w-[320px] rounded-2xl border px-5 py-5 shadow-xl"
+              style={{
+                borderColor: PLATINUM.line,
+                background: 'rgba(255,255,255,0.92)',
+              }}
+            >
+              <p className="text-[15px] font-semibold" style={{ color: PLATINUM.ink }}>
+                检测到世界线变动
+              </p>
+              <p className="mt-2 text-[13px] leading-relaxed" style={{ color: PLATINUM.ash }}>
+                主数据写入 IndexedDB（聊天 / 人设 / 媒体等）；设置类小键再写入 localStorage。若是旧版整包
+                JSON，会先自动转为 v3 分片包再写入。
+                {pendingImportLabel ? (
+                  <span className="mt-1.5 block" style={{ color: PLATINUM.ink }}>
+                    当前文件：{pendingImportLabel}
+                  </span>
+                ) : null}
+                是否确认？
+              </p>
+              <div className="mt-5 flex gap-2">
+                <button
+                  type="button"
+                  className="flex-1 rounded-xl border py-2.5 text-[13px] font-medium"
+                  style={{ borderColor: PLATINUM.line, color: PLATINUM.ink }}
+                  onClick={() => {
+                    setImportConfirmOpen(false)
+                    pendingImportFileRef.current = null
+                    setPendingImportLabel('')
+                  }}
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  className="flex-1 rounded-xl py-2.5 text-[13px] font-semibold text-white"
+                  style={{ background: PLATINUM.ink }}
+                  onClick={() => void executeImport()}
+                >
+                  确认覆盖
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        </ArchiveModalPortal>
       ) : null}
 
       {importSuccessOpen ? (
-        <div
-          className="fixed inset-0 z-[2100] flex items-center justify-center px-5"
-          style={{ background: 'rgba(28,28,30,0.35)', backdropFilter: 'blur(10px)' }}
-        >
+        <ArchiveModalPortal>
           <div
-            className="max-w-[320px] rounded-2xl border px-5 py-5 shadow-xl"
-            style={{
-              borderColor: PLATINUM.line,
-              background: 'rgba(255,255,255,0.92)',
-            }}
+            className="fixed inset-0 z-[62000] flex items-center justify-center px-5"
+            style={{ background: 'rgba(28,28,30,0.35)', backdropFilter: 'blur(10px)' }}
           >
-            <p className="text-[15px] font-semibold" style={{ color: PLATINUM.ink }}>
-              导入数据成功
-            </p>
-            <p className="mt-2 text-[13px] leading-relaxed" style={{ color: PLATINUM.ash }}>
-              {importSuccessDetail || '备份已写入本机。'}
-            </p>
-            <div className="mt-5">
-              <button
-                type="button"
-                className="w-full rounded-xl py-2.5 text-[13px] font-semibold text-white"
-                style={{ background: PLATINUM.ink }}
-                onClick={() => setImportSuccessOpen(false)}
-              >
-                知道了
-              </button>
+            <div
+              className="max-w-[320px] rounded-2xl border px-5 py-5 shadow-xl"
+              style={{
+                borderColor: PLATINUM.line,
+                background: 'rgba(255,255,255,0.92)',
+              }}
+            >
+              <p className="text-[15px] font-semibold" style={{ color: PLATINUM.ink }}>
+                导入数据成功
+              </p>
+              <p className="mt-2 text-[13px] leading-relaxed" style={{ color: PLATINUM.ash }}>
+                {importSuccessDetail || '备份已写入本机。'}
+              </p>
+              <div className="mt-5">
+                <button
+                  type="button"
+                  className="w-full rounded-xl py-2.5 text-[13px] font-semibold text-white"
+                  style={{ background: PLATINUM.ink }}
+                  onClick={() => setImportSuccessOpen(false)}
+                >
+                  知道了
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        </ArchiveModalPortal>
       ) : null}
 
       {clearConfirmOpen ? (
-        <div
-          className="fixed inset-0 z-[2100] flex items-center justify-center px-5"
-          style={{ background: 'rgba(28,28,30,0.35)', backdropFilter: 'blur(10px)' }}
-        >
+        <ArchiveModalPortal>
           <div
-            className="max-w-[320px] rounded-2xl border px-5 py-5 shadow-xl"
-            style={{
-              borderColor: 'rgba(196, 72, 72, 0.35)',
-              background: 'rgba(255,255,255,0.94)',
-            }}
+            className="fixed inset-0 z-[62000] flex items-center justify-center px-5"
+            style={{ background: 'rgba(28,28,30,0.35)', backdropFilter: 'blur(10px)' }}
           >
-            <p className="text-[15px] font-semibold" style={{ color: '#B42318' }}>
-              确认清除全部使用数据？
-            </p>
-            <p className="mt-2 text-[13px] leading-relaxed" style={{ color: PLATINUM.ash }}>
-              将清空本浏览器中的聊天、人设、外观、约会剧情、缓存等全部使用数据，网页恢复为初始状态。此操作不可撤销。
-              <span className="mt-1.5 block" style={{ color: PLATINUM.ink }}>
-                若需要保留，请先点「备份导出」。
-              </span>
-            </p>
-            <div className="mt-5 flex gap-2">
-              <button
-                type="button"
-                className="flex-1 rounded-xl border py-2.5 text-[13px] font-medium"
-                style={{ borderColor: PLATINUM.line, color: PLATINUM.ink }}
-                onClick={() => setClearConfirmOpen(false)}
-              >
-                取消
-              </button>
-              <button
-                type="button"
-                className="flex-1 rounded-xl py-2.5 text-[13px] font-semibold text-white"
-                style={{ background: '#B42318' }}
-                onClick={() => void executeClearAllUserData()}
-              >
-                确认清除
-              </button>
+            <div
+              className="max-w-[320px] rounded-2xl border px-5 py-5 shadow-xl"
+              style={{
+                borderColor: 'rgba(196, 72, 72, 0.35)',
+                background: 'rgba(255,255,255,0.94)',
+              }}
+            >
+              <p className="text-[15px] font-semibold" style={{ color: '#B42318' }}>
+                确认清除全部使用数据？
+              </p>
+              <p className="mt-2 text-[13px] leading-relaxed" style={{ color: PLATINUM.ash }}>
+                将清空本浏览器中的聊天、人设、外观、约会剧情、缓存等全部使用数据，网页恢复为初始状态。此操作不可撤销。
+                <span className="mt-1.5 block" style={{ color: PLATINUM.ink }}>
+                  若需要保留，请先点「备份导出」。
+                </span>
+              </p>
+              <div className="mt-5 flex gap-2">
+                <button
+                  type="button"
+                  className="flex-1 rounded-xl border py-2.5 text-[13px] font-medium"
+                  style={{ borderColor: PLATINUM.line, color: PLATINUM.ink }}
+                  onClick={() => setClearConfirmOpen(false)}
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  className="flex-1 rounded-xl py-2.5 text-[13px] font-semibold text-white"
+                  style={{ background: '#B42318' }}
+                  onClick={() => void executeClearAllUserData()}
+                >
+                  确认清除
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        </ArchiveModalPortal>
       ) : null}
 
       <button
         type="button"
-        disabled={busy !== null || exportNameOpen || clearConfirmOpen}
+        disabled={busy !== null || exportNameOpen || !!exportSaveReady || clearConfirmOpen}
         onClick={() => void runLocalCleanup()}
         className="flex w-full items-center justify-center gap-2 rounded-2xl border py-3.5 text-[14px] font-semibold transition-opacity disabled:opacity-50"
         style={{
@@ -606,7 +756,7 @@ export function MigrationPanel() {
 
       <button
         type="button"
-        disabled={busy !== null || exportNameOpen || clearConfirmOpen}
+        disabled={busy !== null || exportNameOpen || !!exportSaveReady || clearConfirmOpen}
         onClick={() => openExportNameDialog()}
         className="flex w-full items-center justify-center gap-2 rounded-2xl border py-3.5 text-[14px] font-semibold transition-opacity disabled:opacity-50"
         style={{
@@ -617,7 +767,7 @@ export function MigrationPanel() {
         }}
       >
         <Download className="size-4" style={{ color: PLATINUM.gold }} />
-        备份导出 · Lumi 数据包
+        {exportSaveReady ? '请先完成上方保存' : '备份导出 · Lumi 数据包'}
       </button>
 
       <label
@@ -636,7 +786,7 @@ export function MigrationPanel() {
         恢复导入 · Restore
         <input
           type="file"
-          accept=".lumi,.json,application/json,application/octet-stream"
+          accept=".lumi,.zip,.json,application/json,application/zip,application/octet-stream"
           className="hidden"
           onChange={(e) => {
             const input = e.currentTarget

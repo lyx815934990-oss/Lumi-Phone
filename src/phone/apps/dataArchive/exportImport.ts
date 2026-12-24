@@ -158,49 +158,109 @@ type ShareNavigator = Navigator & {
  * 触发下载。
  * iOS：只用系统分享保存文件；禁止再走 a.download（Safari 会无视文件名，另存成「文本」）。
  * 桌面：a.download。
+ *
+ * 重要：iOS 上 `navigator.share` 必须在用户点击的同步调用栈里发起（不能先 await 再 share），
+ * 否则会 NotAllowed / Abort，表现为「加载完什么都没有」。
  */
-export async function downloadBlob(blob: Blob, filename: string): Promise<void> {
-  const nav = navigator as ShareNavigator
-  const ios = isIosLike()
-  const safeName = /\.(json|lumi)$/i.test(filename) ? filename : `${filename}.lumi`
-  const binaryBlob =
-    blob.type === 'application/octet-stream'
+export type DownloadBlobResult = 'saved' | 'aborted' | 'triggered' | 'not-allowed'
+
+/** iOS 对未知后缀 .lumi 的 canShare 常为 false；分享时用 .zip（内容仍是同一份 ZIP）更稳 */
+export function buildShareableArchiveFile(blob: Blob, filename: string): File {
+  const raw = (filename || 'Lumi_Archive').trim() || 'Lumi_Archive'
+  const base = raw.replace(/\.(lumi|zip|json)$/i, '') || 'Lumi_Archive'
+  const bytes =
+    blob.type === 'application/zip' || blob.type === 'application/octet-stream'
       ? blob
-      : new Blob([blob], { type: 'application/octet-stream' })
+      : new Blob([blob], { type: 'application/zip' })
 
-  if (ios && typeof nav.share === 'function') {
-    try {
-      const file = new File([binaryBlob], safeName, {
-        type: 'application/octet-stream',
-      })
-      const data: ShareData = { files: [file] }
-      if (typeof nav.canShare !== 'function' || nav.canShare(data)) {
-        await nav.share(data)
-        return
-      }
-    } catch (e) {
-      if (e instanceof Error && e.name === 'AbortError') return
-      throw new Error(
-        '无法打开系统分享面板保存文件。请点分享里的「存储到文件」，不要选「拷贝」或「备忘录」（会变成文本）。',
-      )
-    }
-    throw new Error(
-      '当前系统不支持分享保存文件。请换用电脑浏览器导出，或升级 iOS 后再试。',
-    )
+  if (isIosLike()) {
+    // Files App 认 .zip；导入侧仍接受改后缀后的 zip 魔数
+    return new File([bytes], `${base}.zip`, {
+      type: 'application/zip',
+      lastModified: Date.now(),
+    })
   }
+  const safeName = /\.(json|lumi|zip)$/i.test(raw) ? raw : `${base}.lumi`
+  return new File([bytes], safeName, {
+    type: 'application/octet-stream',
+    lastModified: Date.now(),
+  })
+}
 
-  const url = URL.createObjectURL(binaryBlob)
+function shareFileFromUserGesture(file: File): Promise<DownloadBlobResult> {
+  const nav = navigator as ShareNavigator
+  if (typeof nav.share !== 'function') {
+    return Promise.reject(new Error('当前浏览器不支持系统分享。'))
+  }
+  // 尽量少做事：不要在 share 前跑 canShare（部分 iOS 上会干扰手势）
+  const data: ShareData = { files: [file] }
+  return nav
+    .share(data)
+    .then(() => 'saved' as const)
+    .catch((e: unknown) => {
+      const name = e instanceof Error ? e.name : ''
+      if (name === 'AbortError') return 'aborted' as const
+      if (name === 'NotAllowedError') return 'not-allowed' as const
+      throw new Error(
+        e instanceof Error && e.message
+          ? e.message
+          : '无法打开系统分享面板。请再点「保存到文件」，或换电脑导出。',
+      )
+    })
+}
+
+/** 同步触发 <a download>（作 iOS share 失败时的兜底；须在用户手势里调用） */
+export function triggerAnchorDownloadFromUserGesture(file: File): void {
+  const url = URL.createObjectURL(file)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = file.name
+  a.rel = 'noopener'
+  a.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
+/**
+ * 用预先建好的 File 分享（推荐：打包结束时建好，点击时零准备）。
+ * 必须在用户点击的同步调用栈里调用。
+ */
+export function beginShareFileFromUserGesture(file: File): Promise<DownloadBlobResult> {
+  if (isIosLike()) {
+    return shareFileFromUserGesture(file)
+  }
+  const url = URL.createObjectURL(file)
   try {
     const a = document.createElement('a')
     a.href = url
-    a.download = safeName
+    a.download = file.name
     a.rel = 'noopener'
     document.body.appendChild(a)
     a.click()
     a.remove()
+    return Promise.resolve('triggered')
   } finally {
     window.setTimeout(() => URL.revokeObjectURL(url), 2500)
   }
+}
+
+/** 在用户点击回调里同步调用；返回的 Promise 可再 await 结果 */
+export function beginDownloadBlobFromUserGesture(
+  blob: Blob,
+  filename: string,
+): Promise<DownloadBlobResult> {
+  const file = buildShareableArchiveFile(blob, filename)
+  return beginShareFileFromUserGesture(file)
+}
+
+export async function downloadBlob(blob: Blob, filename: string): Promise<DownloadBlobResult> {
+  // 兼容旧调用：非手势场景在桌面仍可用 a.download；iOS 会失败，调用方应改走「点按保存」
+  if (isIosLike()) {
+    return beginDownloadBlobFromUserGesture(blob, filename)
+  }
+  return beginDownloadBlobFromUserGesture(blob, filename)
 }
 
 export type ImportArchiveResult = {
