@@ -2,7 +2,7 @@
 
 import type { ComponentType } from 'react'
 import { importNamedWithRetry } from '../lazyWithRetry'
-import { ensureBootAssetsDownloaded } from './meteredAssetDownload'
+import { ensureBootAssetsDownloaded, meterDevNetworkDuring } from './meteredAssetDownload'
 
 type WeChatAppProps = { onBack: () => void }
 type WeChatMod = { WeChatApp: ComponentType<WeChatAppProps> }
@@ -14,15 +14,22 @@ let wechatReady = false
 
 async function prefetchWeChatAssetsThenImport(): Promise<WeChatMod> {
   // 生产包：先按清单计量下载（真实体积/网速）；失败仍尝试 import
+  let listed = false
   try {
-    await ensureBootAssetsDownloaded({ concurrency: 3 })
+    listed = await ensureBootAssetsDownloaded({ concurrency: 3 })
   } catch {
     /* ignore — 下面 import 再试 */
   }
-  return importNamedWithRetry(
-    () => import('../apps/wechat/WeChatApp') as Promise<WeChatMod>,
-    { retries: 5, baseDelayMs: 700 },
-  )
+  const load = () =>
+    importNamedWithRetry(
+      () => import('../apps/wechat/WeChatApp') as Promise<WeChatMod>,
+      { retries: 5, baseDelayMs: 700 },
+    )
+  // 本地 vite dev 无生产清单：边拉模块边显示真实已传输字节与网速
+  if (!listed) {
+    return meterDevNetworkDuring('正在加载微信模块…', load)
+  }
+  return load()
 }
 
 export function loadWeChatAppModule(): Promise<WeChatMod> {

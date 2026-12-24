@@ -41,8 +41,8 @@ function paintDownloadProgress(labelFallback?: string) {
     })
     return
   }
-  if (p.totalBytes > 0) {
-    const pct = Math.max(1, Math.min(99, Math.round(p.ratio * 100)))
+  if (p.totalBytes > 0 || p.loadedBytes > 0) {
+    const pct = Math.max(1, Math.min(99, Math.round(p.ratio * 100) || (p.loadedBytes > 0 ? 8 : 1)))
     markBootProgress(pct, p.label || labelFallback || '正在下载…', {
       loadedBytes: p.loadedBytes,
       totalBytes: p.totalBytes,

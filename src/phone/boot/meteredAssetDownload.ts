@@ -277,12 +277,15 @@ export async function ensureBootAssetsDownloaded(
 
     const manifest = await loadBootDownloadManifest()
     if (!manifest) {
+      // 本地 vite dev 没有生产清单：不假装有总大小，由 meterDevNetworkDuring 在 import 时计量
       setProgress({
         loadedBytes: 0,
         totalBytes: 0,
         ratio: 0,
         speedBps: 0,
-        label: '清单不可用，改用模块加载…',
+        label: import.meta.env.DEV
+          ? '开发模式：按模块实时计量…'
+          : '清单不可用，改用模块加载…',
         assetsReady: false,
         active: false,
         isUpdate: false,
@@ -442,6 +445,119 @@ export async function ensureBootAssetsDownloaded(
   })
 
   return downloadPromise
+}
+
+/**
+ * 本地 dev / 无清单时：在 Promise 执行期间用 PerformanceObserver 计量真实传输字节与网速。
+ * 没有「总大小」（Vite 按需编译，事先不知全量），但会显示已加载量与 MB/s。
+ */
+export async function meterDevNetworkDuring<T>(
+  label: string,
+  work: () => Promise<T>,
+): Promise<T> {
+  speedSamples.length = 0
+  let loadedBytes = 0
+  const seen = new Set<string>()
+
+  const considerEntry = (e: PerformanceResourceTiming) => {
+    const name = String(e.name || '')
+    if (!name || seen.has(name)) return
+    // vite dev：/src、/@fs、/@id、node_modules/.vite、/assets
+    if (
+      !name.includes('/src/') &&
+      !name.includes('/@fs/') &&
+      !name.includes('/@id/') &&
+      !name.includes('/node_modules/') &&
+      !name.includes('/.vite/') &&
+      !name.includes('/assets/')
+    ) {
+      return
+    }
+    const size = Number(e.transferSize || e.encodedBodySize || e.decodedBodySize || 0)
+    if (size <= 0 && !(e.responseEnd > 0)) return
+    seen.add(name)
+    const add = size > 0 ? size : 32_768
+    loadedBytes += add
+    const speedBps = noteSpeedSample(loadedBytes)
+    // 无总大小：用缓增假顶估计进度上限，但不假装精确总包
+    const softTotal = Math.max(loadedBytes + 200_000, loadedBytes * 1.15)
+    setProgress({
+      loadedBytes,
+      totalBytes: softTotal,
+      ratio: Math.min(0.95, loadedBytes / softTotal),
+      speedBps,
+      label,
+      active: true,
+      assetsReady: false,
+      isUpdate: false,
+      error: null,
+    })
+  }
+
+  // 已有资源
+  try {
+    for (const e of performance.getEntriesByType('resource') as PerformanceResourceTiming[]) {
+      considerEntry(e)
+    }
+  } catch {
+    /* ignore */
+  }
+
+  let observer: PerformanceObserver | null = null
+  if (typeof PerformanceObserver !== 'undefined') {
+    try {
+      observer = new PerformanceObserver((list) => {
+        for (const e of list.getEntries() as PerformanceResourceTiming[]) {
+          considerEntry(e)
+        }
+      })
+      observer.observe({ type: 'resource', buffered: true } as PerformanceObserverInit)
+    } catch {
+      try {
+        observer = new PerformanceObserver((list) => {
+          for (const e of list.getEntries() as PerformanceResourceTiming[]) {
+            considerEntry(e)
+          }
+        })
+        observer.observe({ entryTypes: ['resource'] })
+      } catch {
+        observer = null
+      }
+    }
+  }
+
+  setProgress({
+    loadedBytes,
+    totalBytes: Math.max(loadedBytes + 200_000, 1),
+    ratio: loadedBytes > 0 ? Math.min(0.5, loadedBytes / (loadedBytes + 200_000)) : 0.02,
+    speedBps: 0,
+    label,
+    active: true,
+    assetsReady: false,
+    isUpdate: false,
+    error: null,
+  })
+
+  try {
+    return await work()
+  } finally {
+    try {
+      observer?.disconnect()
+    } catch {
+      /* ignore */
+    }
+    setProgress({
+      loadedBytes,
+      totalBytes: loadedBytes > 0 ? loadedBytes : progress.totalBytes,
+      ratio: 1,
+      speedBps: 0,
+      label: '模块已加载',
+      active: false,
+      assetsReady: false,
+      isUpdate: false,
+      error: null,
+    })
+  }
 }
 
 /** 测试或清数据后可重置内存态 */

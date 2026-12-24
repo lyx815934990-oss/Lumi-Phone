@@ -102,13 +102,14 @@
         font-family: "SF Pro Text", "Helvetica Neue", sans-serif;
       }
       .lumi-boot__xfer {
-        margin-top: 8px;
-        font-size: 10px;
-        letter-spacing: 0.06em;
-        color: rgba(28, 28, 30, 0.38);
+        margin-top: 10px;
+        font-size: 11px;
+        letter-spacing: 0.04em;
+        color: rgba(28, 28, 30, 0.5);
         font-variant-numeric: tabular-nums;
         font-family: "SF Pro Text", "Helvetica Neue", sans-serif;
-        min-height: 1.2em;
+        min-height: 1.35em;
+        line-height: 1.35;
       }
       .lumi-boot__retry {
         display: none;
@@ -156,6 +157,9 @@
         var bytesSeen = 0
         var reactAlive = false
         var reactOwnsProgress = false
+        var retryShown = false
+        var speedSamples = []
+        var lastSpeedBps = 0
 
         function formatBytes(n) {
           if (!isFinite(n) || n < 0) return '—'
@@ -164,10 +168,22 @@
           return (n / 1048576).toFixed(1) + ' MB'
         }
 
+        function noteSpeed(loaded) {
+          var t = Date.now()
+          speedSamples.push({ t: t, loaded: loaded })
+          while (speedSamples.length > 1 && t - speedSamples[0].t > 1200) speedSamples.shift()
+          if (speedSamples.length < 2) return lastSpeedBps
+          var a = speedSamples[0]
+          var b = speedSamples[speedSamples.length - 1]
+          var dt = Math.max(1, b.t - a.t) / 1000
+          lastSpeedBps = Math.max(0, (b.loaded - a.loaded) / dt)
+          return lastSpeedBps
+        }
+
         function paintXfer(detail) {
           if (!xferEl) return
           if (!detail || !(detail.totalBytes > 0 || detail.loadedBytes > 0)) {
-            if (!reactOwnsProgress) xferEl.textContent = ''
+            if (!reactOwnsProgress && !bytesLoaded) xferEl.textContent = ''
             return
           }
           var loaded = Number(detail.loadedBytes) || 0
@@ -175,7 +191,7 @@
           var speed = Number(detail.speedBps) || 0
           var parts = []
           if (total > 0) parts.push(formatBytes(loaded) + ' / ' + formatBytes(total))
-          else if (loaded > 0) parts.push(formatBytes(loaded))
+          else if (loaded > 0) parts.push('已加载 ' + formatBytes(loaded))
           if (speed > 0) parts.push(formatBytes(speed) + '/s')
           xferEl.textContent = parts.join(' · ')
         }
@@ -195,49 +211,99 @@
           // React 接管后允许如实下调/停在未满，避免只能涨不能降的假进度
           if (reactOwnsProgress) progress = Math.max(0, Math.min(100, n))
           else progress = Math.max(progress, Math.min(100, n))
-          if (label && labelEl) labelEl.textContent = label
+          // 已出重试后不要再被「正在加载资源…」盖掉
+          if (label && labelEl && !retryShown) labelEl.textContent = label
           if (detail) paintXfer(detail)
+          else if (!reactOwnsProgress && bytesLoaded > 0) {
+            paintXfer({
+              loadedBytes: bytesLoaded,
+              totalBytes: bytesSeen,
+              speedBps: lastSpeedBps,
+            })
+          }
           paint()
         }
 
         function showRetry(msg) {
           if (hidden) return
+          retryShown = true
           if (labelEl && msg) labelEl.textContent = msg
           if (retryBtn) retryBtn.className = 'lumi-boot__retry lumi-boot__retry--show'
+          if (bytesLoaded > 0) {
+            paintXfer({
+              loadedBytes: bytesLoaded,
+              totalBytes: bytesSeen,
+              speedBps: lastSpeedBps,
+            })
+          }
         }
 
         function isSkippedBootAsset(name) {
           return /JBSGameFlow|jubensha|Jubensha|jbsChat|剧本杀|\.mp4(?:$|\?)|聊天室背景/i.test(name)
         }
 
+        function resourceByteSize(e) {
+          // iOS Safari 常把 transferSize 置 0；依次回退
+          var n =
+            Number(e.transferSize) ||
+            Number(e.encodedBodySize) ||
+            Number(e.decodedBodySize) ||
+            0
+          if (n > 0) return n
+          if (e.responseEnd > 0 && e.startTime >= 0) {
+            var dur = Math.max(0, e.responseEnd - (e.requestStart || e.startTime || 0))
+            // 按时长粗估，避免完全空白
+            if (dur > 0) return Math.min(800000, Math.max(24000, dur * 4000))
+            return 48000
+          }
+          return 0
+        }
+
         function estimateFromResources() {
-          // React 已接管后禁止再改文案/进度，否则会盖成「正在加载资源…」并看起来像卡死在 82%
-          if (reactAlive || progress >= 74) return
+          // React 已接管后禁止再改文案/进度
+          if (reactAlive || reactOwnsProgress) return
           try {
             var entries = performance.getEntriesByType('resource') || []
             var loaded = 0
-            var total = 0
+            var pending = 0
             for (var i = 0; i < entries.length; i++) {
               var e = entries[i]
               var name = String(e.name || '')
-              if (name.indexOf('/assets/') === -1 && name.indexOf('/src/') === -1) continue
+              if (
+                name.indexOf('/assets/') === -1 &&
+                name.indexOf('/src/') === -1 &&
+                name.indexOf('/@fs/') === -1 &&
+                name.indexOf('/node_modules/') === -1 &&
+                name.indexOf('/.vite/') === -1 &&
+                name.indexOf('/@id/') === -1
+              ) {
+                continue
+              }
               if (isSkippedBootAsset(name)) continue
-              var size = e.transferSize || e.encodedBodySize || 0
+              var size = resourceByteSize(e)
               if (size > 0) {
-                total += size
-                loaded += size
-              } else if (e.responseEnd > 0) {
-                total += 120000
-                loaded += 120000
-              } else {
-                total += 120000
+                if (e.responseEnd > 0) loaded += size
+                else {
+                  loaded += size * 0.35
+                  pending += size * 0.65
+                }
+              } else if (!(e.responseEnd > 0)) {
+                pending += 80000
               }
             }
-            bytesLoaded = loaded
-            bytesSeen = Math.max(bytesSeen, total)
-            if (bytesSeen <= 0) return
-            var ratio = Math.min(1, bytesLoaded / Math.max(bytesSeen, bytesLoaded + 80000))
-            setProgress(8 + ratio * 64, '正在加载资源…')
+            bytesLoaded = Math.round(loaded)
+            bytesSeen = Math.max(bytesSeen, Math.round(loaded + pending + 80000))
+            var speed = noteSpeed(bytesLoaded)
+            if (bytesSeen <= 0 && bytesLoaded <= 0) {
+              if (xferEl && !reactOwnsProgress) xferEl.textContent = '正在连接…'
+              return
+            }
+            var ratio = Math.min(1, bytesLoaded / Math.max(bytesSeen, bytesLoaded + 1))
+            setProgress(8 + ratio * 62, retryShown ? null : '正在加载资源…', {
+              loadedBytes: bytesLoaded,
+              totalBytes: bytesSeen,
+              speedBps: speed,
+            })
           } catch (_) {}
         }
 
@@ -251,11 +317,14 @@
         }
 
         setProgress(4, '正在连接…')
+        if (xferEl) xferEl.textContent = '正在统计下载…'
         estimateFromResources()
         creepTimer = window.setInterval(function () {
-          // React 接管后禁止墙钟假爬升
-          if (hidden || reactAlive || reactOwnsProgress || progress >= 70) return
-          setProgress(progress + 0.7, '正在加载资源…')
+          // React 接管后禁止墙钟假爬升；仍刷新字节/网速行
+          if (hidden || reactAlive || reactOwnsProgress) return
+          if (progress < 70 && !retryShown) {
+            setProgress(progress + 0.35, '正在加载资源…')
+          }
           estimateFromResources()
         }, 280)
 
