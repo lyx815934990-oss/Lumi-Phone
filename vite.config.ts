@@ -283,6 +283,9 @@ function syncHandwritingFontsToPublicPlugin(): Plugin {
   const destDir = path.resolve(__dirname, 'public/fonts')
   const copies: Array<{ src: string; dest: string }> = [
     { src: path.resolve(__dirname, '中文字体', '七夕字体.ttf'), dest: 'qixi-letter.ttf' },
+    { src: path.resolve(__dirname, '日语字体', '日语手写体.ttf'), dest: 'christmas-ja-letter.ttf' },
+    { src: path.resolve(__dirname, '韩文字体', 'Griun_Oksooni-Rg.ttf'), dest: 'christmas-ko-letter.ttf' },
+    { src: path.resolve(__dirname, '英文字体', 'Love-is-free-2.ttf'), dest: 'christmas-en-letter.ttf' },
     { src: path.resolve(__dirname, '中文字体', 'AaShiGeMingXinPian-2.ttf'), dest: 'obs-aa-shige-mingxinpian.ttf' },
     {
       src: path.resolve(__dirname, '写字好看的行书字体', 'YunFengJingLongXingShu', 'YunFengJingLongXingShu-2.ttf'),
@@ -364,6 +367,24 @@ function syncHandwritingFontsToPublicPlugin(): Plugin {
   )
   const obsSrc = path.resolve(__dirname, '中文字体', 'AaShiGeMingXinPian-2.ttf')
 
+  const christmasLangFonts: Array<{ id: string; src: string; moduleBase: string }> = [
+    {
+      id: 'christmas-ja',
+      src: path.resolve(__dirname, '日语字体', '日语手写体.ttf'),
+      moduleBase: path.resolve(__dirname, 'src/phone/apps/christmas/christmas-ja-letter'),
+    },
+    {
+      id: 'christmas-ko',
+      src: path.resolve(__dirname, '韩文字体', 'Griun_Oksooni-Rg.ttf'),
+      moduleBase: path.resolve(__dirname, 'src/phone/apps/christmas/christmas-ko-letter'),
+    },
+    {
+      id: 'christmas-en',
+      src: path.resolve(__dirname, '英文字体', 'Love-is-free-2.ttf'),
+      moduleBase: path.resolve(__dirname, 'src/phone/apps/christmas/christmas-en-letter'),
+    },
+  ]
+
   const prepareQixiModuleFont = async () => {
     const qixiSrc = copies[0]?.src
     if (!qixiSrc || !fs.existsSync(qixiSrc)) return
@@ -391,6 +412,52 @@ function syncHandwritingFontsToPublicPlugin(): Plugin {
       console.log(`[hand-fonts] qixi woff2 ${Math.round(woff2.length / 1024)}KB`)
     } catch (err) {
       console.warn('[hand-fonts] woff2 compress failed', err)
+    }
+  }
+
+  /** 圣诞多语言手写体：TTF → 修 vhea → woff2（模块内 + public/fonts） */
+  const prepareChristmasLangModuleFont = async (item: {
+    id: string
+    src: string
+    moduleBase: string
+  }) => {
+    if (!fs.existsSync(item.src)) {
+      console.warn(`[hand-fonts] missing ${item.id} source`, item.src)
+      return
+    }
+    const moduleTtf = `${item.moduleBase}.ttf`
+    const moduleWoff2 = `${item.moduleBase}.woff2`
+    const publicName = path.basename(item.moduleBase)
+    fs.mkdirSync(path.dirname(moduleTtf), { recursive: true })
+    const patched = patchTtfVheaForBrowser(fs.readFileSync(item.src))
+    fs.writeFileSync(moduleTtf, patched)
+    fs.mkdirSync(destDir, { recursive: true })
+    fs.writeFileSync(path.join(destDir, `${publicName}.ttf`), patched)
+
+    const srcStat = fs.statSync(item.src)
+    let needWoff2 = !fs.existsSync(moduleWoff2)
+    if (!needWoff2) {
+      try {
+        needWoff2 = fs.statSync(moduleWoff2).mtimeMs < srcStat.mtimeMs
+      } catch {
+        needWoff2 = true
+      }
+    }
+    if (!needWoff2) return
+    try {
+      const { compress } = await import('wawoff2')
+      const woff2 = Buffer.from(await compress(patched))
+      fs.writeFileSync(moduleWoff2, woff2)
+      fs.writeFileSync(path.join(destDir, `${publicName}.woff2`), woff2)
+      console.log(`[hand-fonts] ${item.id} woff2 ${Math.round(woff2.length / 1024)}KB`)
+    } catch (err) {
+      console.warn(`[hand-fonts] ${item.id} woff2 compress failed`, err)
+    }
+  }
+
+  const prepareChristmasLangModuleFonts = async () => {
+    for (const item of christmasLangFonts) {
+      await prepareChristmasLangModuleFont(item)
     }
   }
 
@@ -432,6 +499,7 @@ function syncHandwritingFontsToPublicPlugin(): Plugin {
     fs.mkdirSync(destDir, { recursive: true })
     for (const item of copies) copyOne(item.src, item.dest)
     void prepareQixiModuleFont()
+    void prepareChristmasLangModuleFonts()
     void prepareObsHandFont()
   }
 
@@ -442,6 +510,7 @@ function syncHandwritingFontsToPublicPlugin(): Plugin {
       fs.mkdirSync(destDir, { recursive: true })
       for (const item of copies) copyOne(item.src, item.dest)
       await prepareQixiModuleFont()
+      await prepareChristmasLangModuleFonts()
       await prepareObsHandFont()
     },
     configureServer() {

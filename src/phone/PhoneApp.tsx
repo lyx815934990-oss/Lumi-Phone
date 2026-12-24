@@ -21,6 +21,10 @@ import { BootResourceGate } from './components/BootResourceGate'
 import { SplashScreen } from './components/SplashScreen'
 import { isQixiEnvelopeEventDay } from './apps/qixi/qixiEnvelopeStorage'
 import { warmQixiLetterFont } from './apps/qixi/qixiFont'
+import {
+  isChristmasBlessingSplashDay,
+  isChristmasGiftEventDay,
+} from './apps/christmas/christmasStorage'
 import { useCustomization } from './CustomizationContext'
 import {
   canEnterHomeOffline,
@@ -63,6 +67,14 @@ import {
   QIXI_OPEN_EVENT,
   type QixiOpenEventDetail,
 } from './apps/qixi/qixiEnvelopeStorage'
+import {
+  shouldOfferChristmasGift,
+  shouldOfferChristmasBlessing,
+  resetChristmasGiftDismissals,
+  resetChristmasBlessingDismissals,
+  CHRISTMAS_OPEN_EVENT,
+  type ChristmasOpenEventDetail,
+} from './apps/christmas/christmasStorage'
 import { LUMI_PULSE_NAVIGATE_EVENT } from './apps/lumiPulse/lumiPulseNavigation'
 import { WorldbookLoreProvider } from './worldbook/worldbookLoreStore'
 import type { AppSlot } from './types'
@@ -144,6 +156,16 @@ const EvolutionUpdatePushModal = lazyWithRetry(() =>
 const QixiEnvelopeModal = lazyWithRetry(() =>
   import('./apps/qixi/QixiEnvelopeModal').then((m) => ({
     default: m.QixiEnvelopeModal,
+  })),
+)
+const ChristmasGiftModal = lazyWithRetry(() =>
+  import('./apps/christmas/ChristmasGiftModal').then((m) => ({
+    default: m.ChristmasGiftModal,
+  })),
+)
+const ChristmasBlessingModal = lazyWithRetry(() =>
+  import('./apps/christmas/ChristmasBlessingModal').then((m) => ({
+    default: m.ChristmasBlessingModal,
   })),
 )
 const CoupleRemindCeremonyModal = lazyWithRetry(() =>
@@ -267,10 +289,17 @@ export function PhoneApp() {
   >(null)
   const [showQixiEnvelope, setShowQixiEnvelope] = useState(false)
   const [qixiWithCeremony, setQixiWithCeremony] = useState(true)
+  const [showChristmasGift, setShowChristmasGift] = useState(false)
+  const [christmasWithCeremony, setChristmasWithCeremony] = useState(true)
+  const [showChristmasBlessing, setShowChristmasBlessing] = useState(false)
   /** 演进面板本轮已结束（未弹或已关），才允许情侣提醒 / 七夕跟进 */
   const [evolutionPushSettled, setEvolutionPushSettled] = useState(false)
   /** 情侣提醒本轮已结束（未弹或已关），才允许七夕跟进 */
   const [coupleRemindSettled, setCoupleRemindSettled] = useState(false)
+  /** 七夕本轮已结束（未弹或已关），才允许圣诞跟进 */
+  const [qixiSettled, setQixiSettled] = useState(false)
+  /** 圣诞祝福本轮已结束（未弹或已关），才允许圣诞彩蛋跟进 */
+  const [christmasBlessingSettled, setChristmasBlessingSettled] = useState(false)
   /** Splash 结束后再挂听一听 / 宴席等次要运行时，减轻首开 */
   const [deferSecondaryRuntime, setDeferSecondaryRuntime] = useState(false)
   /** 微信 lazy 失败后递增，强制换新实例（否则「再试一次」仍命中旧的 rejected Promise） */
@@ -282,9 +311,11 @@ export function PhoneApp() {
 
   const enableSplashScreen = state.ui.enableSplashScreen !== false
 
-  /** 七夕当天：组件一挂载就开下信纸字库，尽量赶在拆信封前就绪 */
+  /** 七夕 / 圣诞祝福日或彩蛋窗：组件一挂载就开下信纸字库 */
   useEffect(() => {
-    if (isQixiEnvelopeEventDay()) warmQixiLetterFont()
+    if (isQixiEnvelopeEventDay() || isChristmasBlessingSplashDay() || isChristmasGiftEventDay()) {
+      warmQixiLetterFont()
+    }
   }, [])
 
   const handleBootReady = useCallback(() => {
@@ -773,7 +804,10 @@ export function PhoneApp() {
       }
     }
 
-    if (!shouldOfferQixiEnvelope()) return
+    if (!shouldOfferQixiEnvelope()) {
+      setQixiSettled(true)
+      return
+    }
     setQixiWithCeremony(true)
     setShowQixiEnvelope(true)
   }, [
@@ -782,6 +816,85 @@ export function PhoneApp() {
     evolutionPushSettled,
     showCoupleRemindPush,
     coupleRemindSettled,
+  ])
+
+  /** 12/24–12/25 开屏：圣诞祝福弹窗（含彩蛋开启/结束倒计时） */
+  useEffect(() => {
+    if (!canOfferEvolutionPush) {
+      setShowChristmasBlessing(false)
+      setChristmasBlessingSettled(false)
+      return
+    }
+    if (showEvolutionPush || !evolutionPushSettled) return
+    if (showCoupleRemindPush || !coupleRemindSettled) return
+    if (showQixiEnvelope || !qixiSettled) return
+
+    if (import.meta.env.DEV) {
+      try {
+        const q = new URLSearchParams(window.location.search)
+        if (q.get('xmasBless') === '1' || q.get('christmasBless') === '1') {
+          resetChristmasBlessingDismissals()
+          setShowChristmasBlessing(true)
+          return
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    if (!shouldOfferChristmasBlessing()) {
+      setShowChristmasBlessing(false)
+      setChristmasBlessingSettled(true)
+      return
+    }
+    setShowChristmasBlessing(true)
+  }, [
+    canOfferEvolutionPush,
+    showEvolutionPush,
+    evolutionPushSettled,
+    showCoupleRemindPush,
+    coupleRemindSettled,
+    showQixiEnvelope,
+    qixiSettled,
+  ])
+
+  useEffect(() => {
+    if (!canOfferEvolutionPush) {
+      setShowChristmasGift(false)
+      return
+    }
+    if (showEvolutionPush || !evolutionPushSettled) return
+    if (showCoupleRemindPush || !coupleRemindSettled) return
+    if (showQixiEnvelope || !qixiSettled) return
+    if (showChristmasBlessing || !christmasBlessingSettled) return
+
+    if (import.meta.env.DEV) {
+      try {
+        const q = new URLSearchParams(window.location.search)
+        if (q.get('xmas') === '1' || q.get('christmas') === '1') {
+          resetChristmasGiftDismissals()
+          setChristmasWithCeremony(true)
+          setShowChristmasGift(true)
+          return
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    if (!shouldOfferChristmasGift()) return
+    setChristmasWithCeremony(true)
+    setShowChristmasGift(true)
+  }, [
+    canOfferEvolutionPush,
+    showEvolutionPush,
+    evolutionPushSettled,
+    showCoupleRemindPush,
+    coupleRemindSettled,
+    showQixiEnvelope,
+    qixiSettled,
+    showChristmasBlessing,
+    christmasBlessingSettled,
   ])
 
   /** 桌面入口：当日可重复打开 */
@@ -793,6 +906,16 @@ export function PhoneApp() {
     }
     window.addEventListener(QIXI_OPEN_EVENT, onOpen)
     return () => window.removeEventListener(QIXI_OPEN_EVENT, onOpen)
+  }, [])
+
+  useEffect(() => {
+    const onOpen = (ev: Event) => {
+      const detail = (ev as CustomEvent<ChristmasOpenEventDetail>).detail
+      setChristmasWithCeremony(detail?.withCeremony === true)
+      setShowChristmasGift(true)
+    }
+    window.addEventListener(CHRISTMAS_OPEN_EVENT, onOpen)
+    return () => window.removeEventListener(CHRISTMAS_OPEN_EVENT, onOpen)
   }, [])
 
   /** 情侣空间主页「预览提醒」：随时可看全局仪式效果 */
@@ -1076,7 +1199,30 @@ export function PhoneApp() {
             <QixiEnvelopeModal
               open={showQixiEnvelope}
               withCeremony={qixiWithCeremony}
-              onClose={() => setShowQixiEnvelope(false)}
+              onClose={() => {
+                setShowQixiEnvelope(false)
+                setQixiSettled(true)
+              }}
+            />
+          </Suspense>
+        ) : null}
+        {showChristmasBlessing ? (
+          <Suspense fallback={null}>
+            <ChristmasBlessingModal
+              open={showChristmasBlessing}
+              onClose={() => {
+                setShowChristmasBlessing(false)
+                setChristmasBlessingSettled(true)
+              }}
+            />
+          </Suspense>
+        ) : null}
+        {showChristmasGift ? (
+          <Suspense fallback={null}>
+            <ChristmasGiftModal
+              open={showChristmasGift}
+              withCeremony={christmasWithCeremony}
+              onClose={() => setShowChristmasGift(false)}
             />
           </Suspense>
         ) : null}

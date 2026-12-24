@@ -5,6 +5,11 @@ import {
   preloadAllNonJubenshaBootResources,
   scheduleBackgroundAppWarm,
 } from '../boot/warmShellCache'
+import { isChristmasGiftEventDay } from '../apps/christmas/christmasStorage'
+import {
+  ensureChristmasLetterFontsLoaded,
+  warmChristmasLetterFonts,
+} from '../apps/christmas/christmasLetterFont'
 import { isQixiEnvelopeEventDay } from '../apps/qixi/qixiEnvelopeStorage'
 import { ensureQixiLetterFontLoaded, warmQixiLetterFont } from '../apps/qixi/qixiFont'
 
@@ -74,14 +79,16 @@ export function BootResourceGate({ enabled, onReady }: BootResourceGateProps) {
         // 须高于 main.tsx 的 82，否则 Math.max 进度条看起来一直不动
         markBootProgress(84, '核心模块就绪…')
 
-        // 七夕当天：一进开屏就开下信纸字库（约 7MB），与后续预热并行
-        const qixiDay = isQixiEnvelopeEventDay()
-        if (qixiDay) {
-          warmQixiLetterFont()
-          markBootProgress(85, '正在准备七夕信纸…')
+        // 七夕 / 圣诞彩蛋窗：一进开屏就开下信纸字库，与后续预热并行
+        const letterFontDay = isQixiEnvelopeEventDay() || isChristmasGiftEventDay()
+        const christmasDay = isChristmasGiftEventDay()
+        if (letterFontDay) {
+          if (christmasDay) warmChristmasLetterFonts()
+          else warmQixiLetterFont()
+          markBootProgress(85, christmasDay ? '正在准备圣诞手写信…' : '正在准备七夕信纸…')
         }
 
-        // 系统字体最多等 400ms；七夕手写体另算
+        // 系统字体最多等 400ms；节日手写体另算
         await Promise.race([
           typeof document !== 'undefined' && document.fonts?.ready
             ? document.fonts.ready.catch(() => undefined)
@@ -111,9 +118,10 @@ export function BootResourceGate({ enabled, onReady }: BootResourceGateProps) {
           const pct = 86 + Math.round(p.ratio * 12)
           markBootProgress(Math.min(pct, 98), p.label || '正在准备应用资源…')
         })
-        // 七夕日额外等信纸（最多约 50s），尽量进信封前就就绪
-        if (qixiDay) {
-          void ensureQixiLetterFontLoaded()
+        // 节日额外等信纸（最多约 50s），尽量进弹窗前就就绪
+        if (letterFontDay) {
+          if (christmasDay) void ensureChristmasLetterFontsLoaded()
+          else void ensureQixiLetterFontLoaded()
         }
         await Promise.race([
           bootWarm,
@@ -126,9 +134,12 @@ export function BootResourceGate({ enabled, onReady }: BootResourceGateProps) {
         }
         if (sealedRef.current) return
 
-        if (qixiDay && !cancelled) {
-          markBootProgress(98, '正在铺开七夕信纸…')
-          await Promise.race([ensureQixiLetterFontLoaded(), sleep(mobile ? 20_000 : 18_000)])
+        if (letterFontDay && !cancelled) {
+          markBootProgress(98, christmasDay ? '正在铺开圣诞手写信…' : '正在铺开七夕信纸…')
+          await Promise.race([
+            christmasDay ? ensureChristmasLetterFontsLoaded() : ensureQixiLetterFontLoaded(),
+            sleep(mobile ? 20_000 : 18_000),
+          ])
         }
         if (sealedRef.current) return
 

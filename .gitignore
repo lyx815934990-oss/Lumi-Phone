@@ -14,6 +14,9 @@ public/BGM
 public/wechat-emojis
 public/fonts
 src/phone/apps/qixi/qixi-letter.ttf
+src/phone/apps/christmas/christmas-ja-letter.ttf
+src/phone/apps/christmas/christmas-ko-letter.ttf
+src/phone/apps/christmas/christmas-en-letter.ttf
 *.local
 .dev.vars
 **/.dev.vars

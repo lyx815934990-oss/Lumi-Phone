@@ -43,6 +43,8 @@ import {
 } from '../widgetGallery/galleryGrid'
 import { isQixiEnvelopeEventDay } from '../apps/qixi/qixiEnvelopeStorage'
 import { QixiHomeFab } from '../apps/qixi/QixiHomeFab'
+import { isChristmasGiftEventDay } from '../apps/christmas/christmasStorage'
+import { ChristmasHomeFab } from '../apps/christmas/ChristmasHomeFab'
 
 type Props = {
   onOpenApp: (id: AppSlot['id']) => void
@@ -3476,6 +3478,7 @@ export function HomeScreen({ onOpenApp, onOpenUserAccount }: Props) {
       />
 
       {isQixiEnvelopeEventDay() && !isEditMode ? <QixiHomeFab /> : null}
+      {isChristmasGiftEventDay() && !isEditMode ? <ChristmasHomeFab preview={false} /> : null}
     </div>
   )
 }

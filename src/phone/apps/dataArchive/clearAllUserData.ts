@@ -9,6 +9,7 @@ const KNOWN_IDB_NAMES = [
   'lumi-home-oc-models',
   'lumi-qixi-envelope-v1',
   'lumi-qixi-font-v1',
+  'lumi-christmas-gift-v1',
 ] as const
 
 function deleteIndexedDb(name: string): Promise<void> {
