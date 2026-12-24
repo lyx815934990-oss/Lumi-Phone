@@ -179,8 +179,16 @@ function bootDownloadManifestPlugin(): Plugin {
 
       files.sort((a, b) => a.file.localeCompare(b.file))
       const totalBytes = files.reduce((s, f) => s + f.bytes, 0)
+      // 稳定指纹：发版 hash 文件名一变 revision 就会变，客户端据此判断是否有更新
+      const fingerprint = files.map((f) => `${f.file}:${f.bytes}`).join('|')
+      let revisionHash = 5381
+      for (let i = 0; i < fingerprint.length; i += 1) {
+        revisionHash = (revisionHash * 33) ^ fingerprint.charCodeAt(i)
+      }
+      const revision = (revisionHash >>> 0).toString(16)
       const payload = {
         generatedAt: new Date().toISOString(),
+        revision,
         totalBytes,
         files,
       }
@@ -191,7 +199,7 @@ function bootDownloadManifestPlugin(): Plugin {
         'utf8',
       )
       console.log(
-        `[boot-download-manifest] ${files.length} files · ${Math.round(totalBytes / 1024)} KB (WeChat closure)`,
+        `[boot-download-manifest] ${files.length} files · ${Math.round(totalBytes / 1024)} KB · rev=${revision}`,
       )
     },
   }

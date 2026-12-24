@@ -33,6 +33,14 @@ function sleep(ms: number) {
 
 function paintDownloadProgress(labelFallback?: string) {
   const p = getBootDownloadProgress()
+  if (p.assetsReady && !p.active) {
+    markBootProgress(Math.min(99, Math.max(40, Math.round(p.ratio * 100) || 99)), p.label || '资源已缓存', {
+      loadedBytes: p.loadedBytes || p.totalBytes,
+      totalBytes: p.totalBytes || p.loadedBytes,
+      speedBps: 0,
+    })
+    return
+  }
   if (p.totalBytes > 0) {
     const pct = Math.max(1, Math.min(99, Math.round(p.ratio * 100)))
     markBootProgress(pct, p.label || labelFallback || '正在下载…', {
@@ -149,7 +157,7 @@ export function BootResourceGate({ enabled, onReady }: BootResourceGateProps) {
         ])
         if (cancelled || sealedRef.current) return
 
-        markBootProgress(12, mobile ? '正在下载微信…' : '正在准备应用资源…')
+        markBootProgress(12, '正在检查资源版本…')
 
         stuckWatch = window.setInterval(() => {
           if (sealedRef.current) return

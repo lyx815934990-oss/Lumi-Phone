@@ -1,6 +1,8 @@
 /**
- * 游戏下载式真实进度：已下字节 / 总大小 / 网速。
- * 构建期 manifest → fetch 流式计量 → 再 import（走 HTTP 缓存）。
+ * 游戏下载式真实进度 + 版本化本地缓存。
+ * - 首次：按清单下载并写入 Cache Storage（与 SW 同名，下次 cache-first）
+ * - 再次打开：revision 未变且缓存齐全 → 跳过下载
+ * - 有更新：只拉缺失/新 hash 文件，开屏提示「发现更新 · XX MB」
  */
 
 export type BootDownloadFile = {
@@ -11,7 +13,8 @@ export type BootDownloadFile = {
 export type BootDownloadManifest = {
   totalBytes: number
   files: BootDownloadFile[]
-  /** 构建时间戳，仅调试 */
+  /** 内容指纹：文件名+体积；发版 hash 一变就会变 */
+  revision: string
   generatedAt?: string
 }
 
@@ -23,14 +26,27 @@ export type BootDownloadProgress = {
   /** 最近约 1s 的字节/秒 */
   speedBps: number
   label: string
-  /** true：清单计量下载已全部成功 */
+  /** true：本机已对齐当前清单（缓存命中或刚下完） */
   assetsReady: boolean
-  /** true：正在下载或等待 */
+  /** true：正在下载 */
   active: boolean
+  /** 本次是增量更新（非首次全量） */
+  isUpdate: boolean
   error: string | null
 }
 
+/** 必须与 public/sw.js 的 ASSET_CACHE 一致，才能被 SW cache-first 命中 */
+const ASSET_CACHE = 'lumi-runtime-assets-v8'
 const MANIFEST_NAME = 'boot-download-manifest.json'
+const INSTALLED_KEY = 'lumi-boot-assets-installed-v1'
+
+type InstalledRecord = {
+  revision: string
+  totalBytes: number
+  files: string[]
+  installedAt: number
+}
+
 const EMPTY: BootDownloadProgress = {
   loadedBytes: 0,
   totalBytes: 0,
@@ -39,6 +55,7 @@ const EMPTY: BootDownloadProgress = {
   label: '准备下载…',
   assetsReady: false,
   active: false,
+  isUpdate: false,
   error: null,
 }
 
@@ -110,6 +127,64 @@ function resolveAssetUrl(file: string): string {
   return `${base}${clean}`
 }
 
+function readInstalled(): InstalledRecord | null {
+  if (typeof localStorage === 'undefined') return null
+  try {
+    const raw = localStorage.getItem(INSTALLED_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as InstalledRecord
+    if (!parsed?.revision || !Array.isArray(parsed.files)) return null
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+function writeInstalled(rec: InstalledRecord) {
+  if (typeof localStorage === 'undefined') return
+  try {
+    localStorage.setItem(INSTALLED_KEY, JSON.stringify(rec))
+  } catch {
+    /* ignore */
+  }
+}
+
+export function clearBootAssetsInstalledMark() {
+  if (typeof localStorage === 'undefined') return
+  try {
+    localStorage.removeItem(INSTALLED_KEY)
+  } catch {
+    /* ignore */
+  }
+}
+
+async function openAssetCache(): Promise<Cache | null> {
+  if (typeof caches === 'undefined') return null
+  try {
+    return await caches.open(ASSET_CACHE)
+  } catch {
+    return null
+  }
+}
+
+async function cacheHas(cache: Cache, url: string): Promise<boolean> {
+  try {
+    const hit = await cache.match(url, { ignoreSearch: false })
+    return Boolean(hit)
+  } catch {
+    return false
+  }
+}
+
+function notifySwCacheUrls(urls: string[]) {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return
+  void navigator.serviceWorker.ready
+    .then((reg) => {
+      reg.active?.postMessage({ type: 'lumi-cache-urls', urls })
+    })
+    .catch(() => {})
+}
+
 export async function loadBootDownloadManifest(): Promise<BootDownloadManifest | null> {
   if (!manifestPromise) {
     manifestPromise = (async () => {
@@ -132,7 +207,11 @@ export async function loadBootDownloadManifest(): Promise<BootDownloadManifest |
           Number(raw.totalBytes) > 0
             ? Number(raw.totalBytes)
             : files.reduce((s, f) => s + f.bytes, 0)
-        return { totalBytes, files, generatedAt: raw.generatedAt }
+        const revision =
+          String(raw.revision || '').trim() ||
+          // 旧清单无 revision：用文件列表凑一个稳定指纹
+          files.map((f) => `${f.file}:${f.bytes}`).join('|')
+        return { totalBytes, files, revision, generatedAt: raw.generatedAt }
       } catch {
         return null
       }
@@ -166,7 +245,6 @@ async function readBodyWithProgress(
       onChunk(n)
     }
   }
-  // 缓存命中时有时 body 为空流但已完整
   if (received === 0 && totalHint > 0 && res.ok) {
     onChunk(totalHint)
     return totalHint
@@ -175,8 +253,7 @@ async function readBodyWithProgress(
 }
 
 /**
- * 按清单流式下载关键资源到 HTTP 缓存；返回是否全部成功。
- * 可重复调用；已成功则立即 true。
+ * 按清单确保资源在本地 Cache；已安装且无更新则秒过。
  */
 export async function ensureBootAssetsDownloaded(
   opts?: { label?: string; concurrency?: number },
@@ -186,7 +263,8 @@ export async function ensureBootAssetsDownloaded(
       assetsReady: true,
       active: false,
       ratio: 1,
-      label: opts?.label || '资源已就绪',
+      isUpdate: false,
+      label: opts?.label || '资源已缓存',
       error: null,
     })
     return true
@@ -194,13 +272,11 @@ export async function ensureBootAssetsDownloaded(
   if (downloadPromise) return downloadPromise
 
   downloadPromise = (async () => {
-    const label = opts?.label || '正在下载微信…'
     const concurrency = Math.max(1, Math.min(opts?.concurrency ?? 3, 4))
     speedSamples.length = 0
 
     const manifest = await loadBootDownloadManifest()
     if (!manifest) {
-      // 开发态 / 旧部署：无清单，不假装有总大小
       setProgress({
         loadedBytes: 0,
         totalBytes: 0,
@@ -209,44 +285,93 @@ export async function ensureBootAssetsDownloaded(
         label: '清单不可用，改用模块加载…',
         assetsReady: false,
         active: false,
+        isUpdate: false,
         error: null,
       })
       return false
     }
 
-    const totalBytes = Math.max(
+    const cache = await openAssetCache()
+    const installed = readInstalled()
+    const missing: BootDownloadFile[] = []
+
+    if (cache) {
+      for (const f of manifest.files) {
+        const url = resolveAssetUrl(f.file)
+        const ok = await cacheHas(cache, url)
+        if (!ok) missing.push(f)
+      }
+    } else {
+      // 无 Cache API：每次都当需要下载（仍尽量走 HTTP 缓存）
+      missing.push(...manifest.files)
+    }
+
+    const revisionMatch = Boolean(installed?.revision && installed.revision === manifest.revision)
+    const fullyCached = missing.length === 0
+
+    if (fullyCached && (revisionMatch || !installed)) {
+      // 缓存齐全：记一次安装标记，下次 revision 对比更快
+      writeInstalled({
+        revision: manifest.revision,
+        totalBytes: manifest.totalBytes,
+        files: manifest.files.map((f) => f.file),
+        installedAt: Date.now(),
+      })
+      assetsReadyFlag = true
+      notifySwCacheUrls(manifest.files.map((f) => resolveAssetUrl(f.file)))
+      setProgress({
+        loadedBytes: manifest.totalBytes,
+        totalBytes: manifest.totalBytes,
+        ratio: 1,
+        speedBps: 0,
+        label: '资源已缓存，无需下载',
+        assetsReady: true,
+        active: false,
+        isUpdate: false,
+        error: null,
+      })
+      return true
+    }
+
+    const isUpdate = Boolean(installed?.revision && installed.revision !== manifest.revision)
+    const jobBytes = Math.max(
       1,
-      manifest.totalBytes || manifest.files.reduce((s, f) => s + f.bytes, 0),
+      missing.reduce((s, f) => s + f.bytes, 0),
     )
+    const label = isUpdate
+      ? `发现更新 · ${formatBytes(jobBytes)}，正在下载…`
+      : opts?.label || `正在下载资源 · ${formatBytes(jobBytes)}…`
+
     let loadedBytes = 0
     setProgress({
       loadedBytes: 0,
-      totalBytes,
+      totalBytes: jobBytes,
       ratio: 0,
       speedBps: 0,
       label,
       assetsReady: false,
       active: true,
+      isUpdate,
       error: null,
     })
 
     const bump = (n: number) => {
-      loadedBytes = Math.min(totalBytes, loadedBytes + n)
+      loadedBytes = Math.min(jobBytes, loadedBytes + n)
       const speedBps = noteSpeedSample(loadedBytes)
-      const ratio = Math.min(0.99, loadedBytes / totalBytes)
       setProgress({
         loadedBytes,
-        totalBytes,
-        ratio,
+        totalBytes: jobBytes,
+        ratio: Math.min(0.99, loadedBytes / jobBytes),
         speedBps,
         label,
         active: true,
         assetsReady: false,
+        isUpdate,
         error: null,
       })
     }
 
-    const queue = [...manifest.files]
+    const queue = [...missing]
     let failed = 0
 
     const worker = async () => {
@@ -255,8 +380,16 @@ export async function ensureBootAssetsDownloaded(
         if (!item) break
         const url = resolveAssetUrl(item.file)
         try {
-          const res = await fetch(url, { credentials: 'same-origin' })
+          const res = await fetch(url, { credentials: 'same-origin', cache: 'no-cache' })
           if (!res.ok) throw new Error(`HTTP ${res.status}`)
+          // 先 clone 进 Cache，再读 body 计量（clone 共享底层数据）
+          if (cache) {
+            try {
+              await cache.put(url, res.clone())
+            } catch {
+              /* quota — 仍继续读，至少热 HTTP 缓存 */
+            }
+          }
           await readBodyWithProgress(res, item.bytes, bump)
         } catch {
           failed += 1
@@ -266,18 +399,42 @@ export async function ensureBootAssetsDownloaded(
 
     await Promise.all(Array.from({ length: concurrency }, () => worker()))
 
-    const ok = failed === 0
-    assetsReadyFlag = ok
-    loadedBytes = ok ? totalBytes : loadedBytes
+    // 再核对缺失
+    let stillMissing = 0
+    if (cache) {
+      for (const f of manifest.files) {
+        if (!(await cacheHas(cache, resolveAssetUrl(f.file)))) stillMissing += 1
+      }
+    } else {
+      stillMissing = failed
+    }
+
+    const ok = stillMissing === 0 && failed === 0
+    if (ok) {
+      assetsReadyFlag = true
+      writeInstalled({
+        revision: manifest.revision,
+        totalBytes: manifest.totalBytes,
+        files: manifest.files.map((f) => f.file),
+        installedAt: Date.now(),
+      })
+      notifySwCacheUrls(manifest.files.map((f) => resolveAssetUrl(f.file)))
+    }
+
     setProgress({
-      loadedBytes,
-      totalBytes,
-      ratio: ok ? 1 : Math.min(0.99, loadedBytes / totalBytes),
+      loadedBytes: ok ? jobBytes : loadedBytes,
+      totalBytes: jobBytes,
+      ratio: ok ? 1 : Math.min(0.99, loadedBytes / jobBytes),
       speedBps: 0,
-      label: ok ? '资源下载完成' : '部分资源下载失败',
+      label: ok
+        ? isUpdate
+          ? '更新完成，已写入缓存'
+          : '下载完成，已写入缓存'
+        : '部分资源下载失败',
       assetsReady: ok,
       active: false,
-      error: ok ? null : `有 ${failed} 个文件未下完`,
+      isUpdate,
+      error: ok ? null : `仍有 ${stillMissing || failed} 个文件未就绪`,
     })
     return ok
   })().finally(() => {
@@ -287,7 +444,7 @@ export async function ensureBootAssetsDownloaded(
   return downloadPromise
 }
 
-/** 测试或强刷后可清状态（一般不需要） */
+/** 测试或清数据后可重置内存态 */
 export function resetBootDownloadState() {
   assetsReadyFlag = false
   downloadPromise = null

@@ -3,6 +3,8 @@
  * 不删服务端；仅清本浏览器 localStorage / IndexedDB / sessionStorage / Cache Storage。
  */
 
+import { clearBootAssetsInstalledMark, resetBootDownloadState } from '../../boot/meteredAssetDownload'
+
 const KNOWN_IDB_NAMES = [
   'wechat-personas-v1',
   'wechat-voice-call-sessions-v1',
@@ -98,6 +100,12 @@ export async function clearAllUserData(): Promise<ClearAllUserDataResult> {
   }
   await clearCacheStorage()
   const { localKeys, sessionKeys } = clearWebStorage()
+  try {
+    clearBootAssetsInstalledMark()
+    resetBootDownloadState()
+  } catch {
+    /* ignore */
+  }
   return {
     indexedDbNames,
     localStorageKeysCleared: localKeys,

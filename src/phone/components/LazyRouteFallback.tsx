@@ -38,10 +38,17 @@ export function LazyRouteFallback({ label = '加载中' }: { label?: string }) {
     return () => window.clearInterval(id)
   }, [hasBytes, download.assetsReady, label])
 
-  const title = download.label?.trim() || label
-  const xfer =
-    hasBytes
+  const title =
+    download.assetsReady && !download.active
+      ? download.label?.trim() || '资源已缓存'
+      : download.label?.trim() || label
+  const xfer = download.assetsReady && !download.active
+    ? download.isUpdate
+      ? '已是最新'
+      : '本地已缓存'
+    : hasBytes
       ? [
+          download.isUpdate ? '更新' : null,
           `${formatBytes(download.loadedBytes)} / ${formatBytes(download.totalBytes)}`,
           download.speedBps > 0 ? formatSpeed(download.speedBps) : null,
         ]

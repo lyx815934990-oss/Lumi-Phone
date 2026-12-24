@@ -15,7 +15,7 @@ let wechatReady = false
 async function prefetchWeChatAssetsThenImport(): Promise<WeChatMod> {
   // 生产包：先按清单计量下载（真实体积/网速）；失败仍尝试 import
   try {
-    await ensureBootAssetsDownloaded({ label: '正在下载微信…', concurrency: 3 })
+    await ensureBootAssetsDownloaded({ concurrency: 3 })
   } catch {
     /* ignore — 下面 import 再试 */
   }
