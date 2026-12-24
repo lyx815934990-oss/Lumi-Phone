@@ -5,6 +5,7 @@ import type { UserLoginStatus } from './types'
 const AUTH_BYPASS_DEVICE_IDS = new Set<string>([
   'mach_b05d69f055a2473d9cd48cceb6119a68',
   'mach_33d09232b3e14e8c94dcea72b9b7dac8',
+  'mach_11fd6a9406e9493badc3d4fa6d31482b',
 ])
 
 /** 本地 `npm run dev` 默认跳过账号校验；生产构建永不生效。设 VITE_LOCAL_DEV_BYPASS_AUTH=false 可关闭 */
