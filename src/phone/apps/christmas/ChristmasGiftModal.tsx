@@ -110,7 +110,7 @@ export function ChristmasGiftModal(props: {
   const [confirmRegenOpen, setConfirmRegenOpen] = useState(false)
   const [saveAlbumChoiceOpen, setSaveAlbumChoiceOpen] = useState(false)
   const [letterView, setLetterView] = useState<ChristmasLetterViewMode>('original')
-  const [letterFocus, setLetterFocus] = useState<LetterFocus>('main')
+  const [, setLetterFocus] = useState<LetterFocus>('main')
   const [archiveTab, setArchiveTab] = useState<ArchiveTab>('main')
   const [consoleOpen, setConsoleOpen] = useState(false)
   const [giftParticles, setGiftParticles] = useState(false)
@@ -1399,7 +1399,7 @@ export function ChristmasGiftModal(props: {
                     <button
                       type="button"
                       disabled={theaterWriting}
-                      onClick={openTheaterLengthPanel}
+                      onClick={() => openTheaterLengthPanel()}
                       className="mt-5 rounded-full bg-[#c9a227] px-8 py-2.5 text-[13px] font-medium tracking-[0.12em] text-[#0c1a14] disabled:opacity-45"
                     >
                       生成圣诞小剧场

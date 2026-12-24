@@ -150,7 +150,7 @@ function insertStickerIntoParagraph(para: string, mark: string): string {
 export function ensureChristmasStickersInBody(body: string): string {
   // 先按宽松规则清掉无法识别的 ※…※ 残渣，再解析正式贴纸
   const preCleaned = String(body ?? '')
-    .replace(CHRISTMAS_STICKER_MARK_RE, (full, name: string) => {
+    .replace(CHRISTMAS_STICKER_MARK_RE, (_full, name: string) => {
       const kind = normalizeChristmasStickerKind(name)
       return kind ? stickerMark(kind) : ''
     })
