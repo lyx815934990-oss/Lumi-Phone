@@ -29,9 +29,10 @@ const IDB_NAME = 'lumi-christmas-gift-v1'
 const IDB_STORE = 'letters'
 const IDB_VERSION = 1
 const AUTO_OFFER_KEY = 'lumi-christmas-auto-offered-by-user-v1'
-/** 12/24–12/25 开屏祝福弹窗：每用户每天一次 */
+/** 旧版「每天一次」标记；开屏祝福已改为活动期内每次进桌面都弹，仅清理用 */
 const BLESSING_OFFER_KEY = 'lumi-christmas-blessing-offered-by-user-v1'
 
+/** 本页生命周期内已弹过祝福（关掉后不连环弹；刷新后再弹，对齐开屏动画） */
 let sessionBlessingOffered = false
 
 export type ChristmasOpenEventDetail = {
@@ -95,13 +96,16 @@ export function isChristmasGiftEventDay(d = new Date()): boolean {
   return t >= start.getTime() && t < end.getTime()
 }
 
-/** 12 月 24 / 25 日开屏祝福弹窗日（本地日历，全天） */
+/**
+ * 开屏祝福提醒窗口：本地 12/24 0:00（含）～ 彩蛋活动结束（12/26 0:00 不含）。
+ * 活动期内每次进桌面都会弹（同开屏动画），不按「每天一次」限流。
+ */
 export function isChristmasBlessingSplashDay(d = new Date()): boolean {
-  return (
-    d.getFullYear() === CHRISTMAS_EVENT_YEAR &&
-    d.getMonth() + 1 === 12 &&
-    (d.getDate() === 24 || d.getDate() === 25)
-  )
+  if (d.getFullYear() !== CHRISTMAS_EVENT_YEAR) return false
+  const start = new Date(CHRISTMAS_EVENT_YEAR, 11, 24, 0, 0, 0, 0)
+  const { end } = getChristmasGiftEventWindow(CHRISTMAS_EVENT_YEAR)
+  const t = d.getTime()
+  return t >= start.getTime() && t < end.getTime()
 }
 
 export type ChristmasGiftCountdown = {
@@ -149,17 +153,20 @@ function readBlessingOfferMap(): Record<string, string> {
   }
 }
 
-export function wasChristmasBlessingOfferedTodayForUser(d = new Date()): boolean {
-  const map = readBlessingOfferMap()
-  return map[christmasUserKey()] === christmasCalendarDayKey(d)
+/** @deprecated 祝福已改为活动期内每次进桌面都弹；保留空实现以免外部引用报错 */
+export function wasChristmasBlessingOfferedTodayForUser(_d = new Date()): boolean {
+  return false
 }
 
-export function markChristmasBlessingOfferedTodayForUser(d = new Date()): void {
-  if (typeof window === 'undefined') return
+/** 本页已展示祝福；关掉后本轮不再弹，刷新后可再弹 */
+export function markChristmasBlessingOfferedTodayForUser(_d = new Date()): void {
   sessionBlessingOffered = true
+  // 清掉旧版「每天一次」残留，避免误伤其它逻辑
+  if (typeof window === 'undefined') return
   try {
     const map = readBlessingOfferMap()
-    map[christmasUserKey()] = christmasCalendarDayKey(d)
+    if (!(christmasUserKey() in map)) return
+    delete map[christmasUserKey()]
     window.localStorage.setItem(BLESSING_OFFER_KEY, JSON.stringify(map))
   } catch {
     /* ignore */
@@ -169,7 +176,6 @@ export function markChristmasBlessingOfferedTodayForUser(d = new Date()): void {
 export function shouldOfferChristmasBlessing(d = new Date()): boolean {
   if (!isChristmasBlessingSplashDay(d)) return false
   if (sessionBlessingOffered) return false
-  if (wasChristmasBlessingOfferedTodayForUser(d)) return false
   return true
 }
 

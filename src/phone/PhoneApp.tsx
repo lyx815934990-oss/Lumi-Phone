@@ -818,7 +818,7 @@ export function PhoneApp() {
     coupleRemindSettled,
   ])
 
-  /** 12/24–12/25 开屏：圣诞祝福弹窗（含彩蛋开启/结束倒计时） */
+  /** 活动期内开屏：圣诞祝福弹窗（含彩蛋开启/结束倒计时；每次进桌面都弹） */
   useEffect(() => {
     if (!canOfferEvolutionPush) {
       setShowChristmasBlessing(false)
