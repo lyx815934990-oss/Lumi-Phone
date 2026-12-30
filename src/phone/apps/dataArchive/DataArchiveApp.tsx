@@ -34,7 +34,7 @@ export function DataArchiveApp({ onBack }: Props) {
     rebuildableCacheBytes,
     tokensTotal,
     refresh,
-  } = useStorageScanner(6000)
+  } = useStorageScanner()
 
   const archiveEstimateBytes = localStorageTotalBytes + indexedDbTotalBytes
 

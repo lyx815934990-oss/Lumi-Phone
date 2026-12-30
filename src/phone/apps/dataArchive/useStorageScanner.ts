@@ -14,7 +14,8 @@ function readTokensTotal(): number {
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0
 }
 
-export function useStorageScanner(pollMs = 8000) {
+/** 打开数据中心时扫一次；之后仅手动 refresh（删除/导入后由页面显式调用） */
+export function useStorageScanner() {
   const [segmentsIndexedDb, setSegmentsIndexedDb] = useState<StorageSegment[]>([])
   const [segmentsLocalStorage, setSegmentsLocalStorage] = useState<StorageSegment[]>([])
   const [segmentsMerged, setSegmentsMerged] = useState<StorageSegment[]>([])
@@ -23,6 +24,7 @@ export function useStorageScanner(pollMs = 8000) {
   const [rebuildableCacheBytes, setRebuildableCacheBytes] = useState(0)
   const [tokensTotal, setTokensTotal] = useState(0)
   const refreshGen = useRef(0)
+  const didMountScan = useRef(false)
 
   const refresh = useCallback(async () => {
     const id = ++refreshGen.current
@@ -45,23 +47,10 @@ export function useStorageScanner(pollMs = 8000) {
   }, [])
 
   useEffect(() => {
+    if (didMountScan.current) return
+    didMountScan.current = true
     void refresh()
-    const onStorage = (e: StorageEvent) => {
-      if (e.storageArea === localStorage) void refresh()
-    }
-    const onWeChatIdb = () => void refresh()
-    const onSysMetrics = () => void refresh()
-    window.addEventListener('storage', onStorage)
-    window.addEventListener('wechat-storage-changed', onWeChatIdb)
-    window.addEventListener('lumi-sys-metrics-changed', onSysMetrics)
-    const id = window.setInterval(() => void refresh(), pollMs)
-    return () => {
-      window.removeEventListener('storage', onStorage)
-      window.removeEventListener('wechat-storage-changed', onWeChatIdb)
-      window.removeEventListener('lumi-sys-metrics-changed', onSysMetrics)
-      window.clearInterval(id)
-    }
-  }, [pollMs, refresh])
+  }, [refresh])
 
   return {
     segmentsIndexedDb,
