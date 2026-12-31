@@ -1,0 +1,70 @@
+Lumi Phone Proprietary License
+版权所有 © 2024–2026 Lumi Phone 作者（GitHub: lyx815934990-oss）
+All rights reserved.
+
+================================================================================
+中文
+================================================================================
+
+本仓库「Lumi Phone」及其全部源代码、资源文件、文案、文档与衍生材料
+（合称「本软件」）之著作权及其他知识产权归版权方所有。
+
+一、允许
+1. 通过版权方官方渠道（含官方网站与版权方明确授权的发布地址）免费使用
+   官方提供的成品，用于个人非商业娱乐。
+2. 仅为个人学习、研究目的查看本仓库公开代码。
+
+二、禁止（未经版权方事先书面许可，一律不得）
+1. 复制、镜像、重新上传、再分发本软件之全部或实质性部分
+   （含但不限于：另建 GitHub / Gitee / 网盘 / 网盘群 等公开或半公开仓库）。
+2. 对本软件进行商业使用、付费倒卖、捆绑销售、收取访问费/安装费，
+   或以「二传」「改皮」「换皮」「源码包」等形式牟利。
+3. 删除、篡改或掩盖本软件中的版权声明、署名、许可证或权利标识。
+4. 对外发布基于本软件的修改版、衍生版或「二次开发成品」并提供给第三人
+   （无论是否收费）。
+
+三、说明
+1. 「官方成品可免费使用」不等于「源代码可自由再分发或商用」。
+2. 本仓库若曾以公开形式托管，并不构成对上述禁止行为的默示许可。
+3. 违反本许可的行为，版权方有权依据适用法律与平台规则（含但不限于
+   GitHub DMCA）要求删除、下架并追究责任。
+4. 本软件按「现状」提供，版权方不对间接损失作额外保证；依法不得排除的
+   权利不受影响。
+
+如需授权、合作或举报侵权，请通过版权方官方渠道联系。
+
+================================================================================
+English
+================================================================================
+
+Copyright © 2024–2026 Lumi Phone Author (GitHub: lyx815934990-oss)
+All rights reserved.
+
+The Lumi Phone repository, including all source code, assets, text, documentation,
+and related materials (the "Software"), is proprietary to the copyright holder.
+
+PERMITTED (without a separate written license):
+1. Personal, non-commercial use of official builds obtained from official channels.
+2. Viewing publicly available source code solely for personal study/research.
+
+PROHIBITED without prior written permission:
+1. Copying, mirroring, re-uploading, or redistributing the Software in whole or in
+   substantial part (including new public/private mirrors on GitHub, Gitee, cloud
+   drives, chat groups, etc.).
+2. Commercial use, paid resale, bundling, charging access/install fees, or otherwise
+   monetizing redistributed or rebranded copies.
+3. Removing or altering copyright, attribution, or license notices.
+4. Publishing modified or derivative redistributions to third parties
+   (whether free or paid).
+
+NOTES:
+1. Free official end-user access does not grant rights to redistribute or commercialize
+   the source code.
+2. Public hosting of this repository does not imply a license to the prohibited acts above.
+3. The copyright holder may pursue removal and remedies under applicable law and
+   platform policies (including GitHub DMCA).
+4. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, to the extent
+   permitted by law.
+
+For licensing, partnership, or infringement reports, contact the copyright holder
+via official channels.
